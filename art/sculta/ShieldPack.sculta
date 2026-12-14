@@ -1,0 +1,43 @@
+# Mobile shield carrier. +Y forward. Four hover shoes, split halo and floating lens.
+def panel(w,l,h,c,t) = box(w,l,h) | bevel(vertical,c) | bevel(top_rim,t)
+def shoes(w,l,h,c,t,z) = panel(w,l,h,c,t) | move(-.95,-.72,z) | array(2,(1.90,0,0)) | array(2,(0,1.44,0))
+
+# Central frame and hard-shell nose.
+keel = panel(1.78,2.54,.47,.32,.10) | move(0,0,.425) | mat("Ink",color=(.098,.169,.251))
+deck = panel(1.64,2.50,.37,.34,.16) | move(0,0,.705) | mat("Alloy",color=(.337,.408,.467))
+fairing = panel(1.27,.82,.23,.18,.086) | move(0,.84,.895) | mat("Hull",color=(.682,.733,.776))
+canopy_seal = panel(.96,.46,.07,.13,.024) | move(0,.91,1.028) | mat("Ink",color=(.098,.169,.251))
+canopy = panel(.86,.39,.12,.105,.055) | move(0,.92,1.066) | mat("Glass",color=(.051,.325,.408))
+visor = box(.55,.034,.014) | move(0,1.01,1.128) | mat("Steel",color=(.545,.671,.718))
+chin = panel(.70,.17,.12,.045,.033) | move(0,1.181,.518) | mat("Steel",color=(.545,.671,.718))
+nose_lamp = box(.42,.024,.048) | move(0,1.263,.518) | mat("Light",color=(.871,.929,.945))
+
+# Four independent lift units. Faction panels frame pale vent covers.
+lift = shoes(.51,1.09,.14,.105,.035,.15) | mat("Plasma",color=(.451,.937,1))
+chassis = shoes(.59,1.16,.49,.125,.076,.445) | mat("Track",color=(.176,.275,.349))
+armor = shoes(.58,1.12,.21,.128,.06,.715) | mat("Team",color=(.012,.773,.937))
+shrouds = shoes(.34,.69,.08,.074,.025,.85) | mat("Hull",color=(.682,.733,.776))
+vents = box(.245,.07,.045) | move(-.95,-.91,.892) | array(3,(0,.19,0)) | array(2,(1.9,0,0)) | array(2,(0,1.44,0)) | mat("Ink",color=(.098,.169,.251))
+headlamps = box(.29,.075,.12) | move(-.95,1.285,.48) | array(2,(1.90,0,0)) | mat("Light",color=(.871,.929,.945))
+tail_lamps = box(.26,.075,.08) | move(-.95,-1.285,.46) | array(2,(1.90,0,0)) | mat("Amber",color=(1,.682,.263))
+
+# Rear power bus and service hatch.
+hatch = panel(1.02,.43,.086,.078,.027) | move(0,-.916,.896) | mat("Ink",color=(.098,.169,.251))
+rails = box(.073,.36,.043) | move(-.39,-.91,.941) | array(2,(.78,0,0)) | mat("Team",color=(.012,.773,.937))
+sink = box(.54,.052,.035) | move(0,-1.03,.939) | array(4,(0,.078,0)) | mat("Steel",color=(.545,.671,.718))
+link = box(.47,.042,.114) | move(0,-1.258,.447) | mat("Track",color=(.176,.275,.349))
+ports = box(.073,.024,.061) | move(-.12,-1.273,.447) | array(3,(.12,0,0)) | mat("Plasma",color=(.451,.937,1))
+
+# Stepped emitter and three hovering arcs. The shader spins the arcs independently of the lens.
+drum = cone(.697,.586,.213,segs=12,z0=.88) | mat("Ink",color=(.098,.169,.251))
+belt = cyl(.590,.082,segs=12,z0=1.085) | mat("Team",color=(.012,.773,.937))
+collar = cone(.607,.510,.098,segs=12,z0=1.167) | mat("Steel",color=(.545,.671,.718))
+well = cone(.476,.418,.098,segs=12,z0=1.265) | mat("Glass",color=(.051,.325,.408))
+aperture = cone(.377,.328,.115,segs=12,z0=1.363) | mat("Plasma",color=(.451,.937,1))
+lens = cone(.213,.156,.057,segs=12,z0=1.478) | mat("Light",color=(.871,.929,.945))
+def halo(z,h) = extrude2d([(.545,-.545),(.641,-.428),(.712,-.295),(.756,-.150),(.771,0),(.756,.150),(.712,.295),(.641,.428),(.545,.545),(.467,.467),(.549,.367),(.610,.253),(.648,.129),(.660,0),(.648,-.129),(.610,-.253),(.549,-.367),(.467,-.467)],z,z+h) | radial(3,r=0)
+motion2_halo = halo(1.503,.123) | mat("Team",color=(.012,.773,.937))
+motion2_trace = halo(1.626,.033) | mat("Light",color=(.871,.929,.945))
+motion1_lower = cone(.037,.295,.369,segs=6,z0=1.634) | mat("Plasma",color=(.451,.937,1))
+motion1_girdle = cyl(.295,.066,segs=6,z0=2.003) | mat("Light",color=(.871,.929,.945))
+motion1_upper = cone(.295,.035,.369,segs=6,z0=2.069) | mat("Plasma",color=(.451,.937,1))

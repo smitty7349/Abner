@@ -1,0 +1,11 @@
+/tmp/
+/build/
+/out/
+*.blend
+*.blend[0-9]*
+/art/references/
+/references/
+__pycache__/
+*.pdb
+*.obj
+*.res

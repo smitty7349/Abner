@@ -1,0 +1,16 @@
+# Surveyed ore seam. Ground at z = 0. The buried skirt meets the shore.
+skirt = cone(1.27,1.16,.39,segs=8,z0=-.23) | mat("Track",color=(.18,.27,.35))
+bed = cone(1.10,.91,.22,segs=8,z0=.15) | mat("Stone",color=(.41,.45,.49))
+rim = pipe(1.18,1.07,.10,segs=8,z0=.13) | mat("Amber",color=(1,.68,.26))
+
+# Broken silver jaws around the survey ring, dark inset on each.
+jaws = box(.36,.46,.28) | bevel(vertical,.075) | move(1.09,0,.19) | radial(4,r=0) | mat("Steel",color=(.55,.67,.72))
+insets = box(.14,.29,.035) | move(1.12,0,.335) | radial(4,r=0) | mat("Ink",color=(.1,.17,.25))
+
+# The cluster is deliberately uneven. Keep the tallest crystal off center.
+def shard(r,h) = revolve([(r,.00),(.91*r,.76*h),(.13*r,h)],segs=6) | mat("Ore",color=(.95,.71,.26))
+crown = shard(.41,1.43) | rot(-6,4,12) | move(.03,.13,.23)
+west = shard(.34,1.03) | rot(2,-21,5) | move(-.43,.06,.24)
+east = shard(.28,.73) | rot(2,25,11) | move(.48,-.04,.22)
+south = shard(.35,.84) | rot(18,5,-13) | move(-.09,-.39,.23)
+north = shard(.23,.54) | rot(-15,-5,0) | move(-.26,.57,.26)

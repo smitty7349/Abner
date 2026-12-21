@@ -33,6 +33,7 @@
 - M5 | [T-031 Adaptive commanders](tasks/T-031-adaptive-ai.md) | high | local candidate
 - M5 | [T-032 AI scouting and early strategy](tasks/T-032-intelligence.md) | high | local candidate
 - M5 | [T-033 Rare Earths and Tech Core research](tasks/T-033-rare-earths.md) | high | local candidate
+- M5 | [T-034 Patrol lines and resilient construction](tasks/T-034-patrol-and-build.md) | high | local candidate
 - M4 | Run private LAN playtests on separate PCs and review onboarding, late-game variety, officer spending and saved games with human players before public distribution.
 - M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.

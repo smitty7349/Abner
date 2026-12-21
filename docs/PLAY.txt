@@ -6,7 +6,20 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-FIELD COMMAND    /    VERSION 3.0.3
+FIELD COMMAND    /    VERSION 3.0.4
+
+Select a unit or group. Hold Ctrl and right-drag to guard fixed posts,
+or hold P and right-drag to patrol the yellow line. Release the mouse
+to commit. Ready weapons fire at identified enemies they can hit in
+range. X stops the order. A plain right-drag still pans the map.
+
+Auto crew starts on for new engineers. Press B to build, then B again
+to switch between Auto crew and Solo builder. Auto crew can pass work
+to another engineer if the builder dies. If nobody is free, the HQ
+queues one relief engineer for 90 metal and 1 power. It tries again
+after another loss. Press H and click Stop retries to end the request.
+Select an engineer and right-click an unpaid site marked Awaiting
+engineer to assign it directly. Paid sites keep their original progress.
 
 Press M to find violet diamonds. Select a hover engineer, press B then
 1 and click one of those deposits. The extractor still pays metal and
@@ -175,7 +188,7 @@ ARMIES AND OFFICERS
 
 Select two or more mobile units to clear the panels. Right-click the
 ground, including where the minimap used to be, to move the group.
-Right-drag to pan. Hold Ctrl and right-drag for a line formation.
+Right-drag to pan. Add Ctrl to hold a line or P to patrol it.
 The small bar disappears during a drag. Press M for the whole map.
 Open Commands or press End for the full panels and minimap. Click
 Hide HUD or press End again to get back to the field. Practice and
@@ -229,7 +242,9 @@ FIELD CONTROLS
 Left-click or drag       Select one unit or a group. Shift adds to it.
 Right-click              Order a move, attack or capture.
 Right-drag or WASD       Pan the camera. Scroll to zoom.
-Ctrl + right-drag        Spread selected units along the yellow line.
+Ctrl + right-drag        Hold assigned positions on the yellow line.
+P + right-drag           Patrol sections of the line back and forth.
+P + right-click          Patrol from here to a point and back.
 End                      Show or hide the battlefield panels.
 M                        See the whole battlefield.
 Q                        Toggle queued orders. Press again to finish.

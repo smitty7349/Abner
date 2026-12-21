@@ -14,6 +14,7 @@ namespace riven {
 inline constexpr int maxOrders=24;
 inline constexpr int maxBuilderOrders=256; // Room for all 160 Colossal deposits plus existing jobs.
 inline constexpr int autoSiteRadius=60;
+inline constexpr int maxBuildReserve=65536; // Safety bound for saved orders across lost workers.
 inline constexpr int engineerRepairRate=9;
 inline constexpr int maxLayout=100;
 inline constexpr int deckCapacity=4;
@@ -33,7 +34,7 @@ inline bool overlaps(PlannedSite a,PlannedSite b){
 struct Order {
     V p;
     int focus=0;
-    bool patrol=false;
+    bool patrol=false; // One point holds a post. Consecutive patrol points loop.
     int beacon=-1;
     bool construction=false;
     Kind planned=MeshCount; // Unpaid construction keeps the exact footprint center in p.
@@ -80,11 +81,12 @@ struct TrainingOrder {
     int squad=0;
     Cargo cargo=loaded?defaultCargo(kind):Cargo{};
     bool experimental=false;
+    bool replacement=false; // Paid HQ engineer assigned to interrupted construction.
     operator Kind()const{return kind;}
     bool operator==(const TrainingOrder& other)const{
-        return experimental==other.experimental&&kind==other.kind&&origin==other.origin&&loaded==other.loaded&&squad==other.squad&&cargo==other.cargo;
+        return replacement==other.replacement&&experimental==other.experimental&&kind==other.kind&&origin==other.origin&&loaded==other.loaded&&squad==other.squad&&cargo==other.cargo;
     }
-    const char* name()const{return experimental?prototype(kind).name:loaded?(kind==LandingShip?"Loaded carrier":"Loaded drop"):spec[kind].name;}
+    const char* name()const{return replacement?"Relief engineer":experimental?prototype(kind).name:loaded?(kind==LandingShip?"Loaded carrier":"Loaded drop"):spec[kind].name;}
     bool needsCore()const{return experimental||heavy(kind)||std::any_of(cargo.begin(),cargo.end(),heavy);}
     // One job pays for the transport and exactly the requested passengers.
     float cost()const{
@@ -524,6 +526,9 @@ struct Game {
     void load(MapId map){nav.load(map);reset(mode);}
     // Completing a job may append a unit while its producer is still in use.
     std::deque<Entity> all;
+    vector<Order> buildReserve; // Player's unassigned automatic jobs survive the loss of their builder.
+    void stopBuildRecovery();
+    bool takeWaitingSite(Entity& worker,V point);
     Neighborhood nearby;
     vector<Beacon> beacons;
     std::array<Flag,2> flags;
@@ -637,14 +642,15 @@ struct Game {
     vector<int> launch(Entity& ship,Kind filter=MeshCount);
     Access access(Kind k,V from,V target,float radius=0,V* destination=nullptr)const;
     bool command(Entity& e,V p,bool append=false,int focus=0,bool patrol=false,int beacon=-1);
-    string place(Entity& eng,Kind k,V& p,bool commit,bool append=false);
+    bool guardLine(Entity& e,V start,V end,bool append);
+    string place(Entity& eng,Kind k,V& p,bool commit,bool append=false,bool automatic=false);
     string relocate(Entity& unit,V& p,bool commit);
     bool waterTile(V p)const{return nav.depth[nav.cell(p)]<0;}
     int pulseCount(int side)const;
     bool retirePulse(int side,V p);
     string placePulse(Entity& worker,V p,bool commit,bool append=false);
     string checkSite(const Entity& eng,Kind k,V& p,bool planning=false)const;
-    string stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool automatic=false,bool fromProfile=false);
+    string stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool automatic=false,bool fromProfile=false,bool solo=false);
     void cancelSite(Entity& site);
     Entity* siteBuilder(const Entity& site);
     Entity* idleEngineer(const Entity& site,bool automatic=false);
@@ -682,6 +688,9 @@ private:
     bool reconCovers(int side,V point)const;
     void shareProduction();
     void shareConstruction();
+    void saveBuildOrders(Entity& worker);
+    void dispatchBuildReserve();
+    void assignBuildReserve(Entity& worker);
     bool stageUnit(const Entity& producer,Entity& child);
     void updateWaves();
     Entity& addAt(int side,Kind k,V p);

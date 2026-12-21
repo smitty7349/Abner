@@ -393,6 +393,30 @@ void App::testClient(){
     log<<"Passed wheel anchor, shore bounds, overhead map, resize, minimap, optional edge pan and unit focus.\n";
     log<<"Passed right-drag pan, order preservation, click tolerance, placement preview and Ctrl-drag formations.\n";
     {
+        action(Start);r.resize(1440,850,v);v.span=34;v.focus({39,99});
+        selected={game.add(0,Jet,{31,103}).id};
+        V anchor=v.center,begin{340,290},end{1100,290};
+        mouse=begin;mouseDown(2,false,false,true);
+        mouse=end;navigate(.02f,{},true);
+        ensure(drag==PatrolLine&&dist(anchor,v.center)<.01f);
+        record="build/patrol-preview.bmp";draw();mouseUp(2);
+        auto& route=first()->orders;
+        ensure(route.size()==2&&route.front().patrol&&route.back().patrol);
+        ensure(dist(route.front().p,v.world(begin))<.01f&&dist(route.back().p,v.world(end))<.01f);
+        key('X');ensure(route.empty());
+        mouse=begin;mouseDown(2,false,false,true);mouseUp(2);
+        ensure(route.size()==2&&dist(route.front().p,first()->p)<.01f);
+        selected.push_back(game.add(0,Jet,{47,103}).id);
+        mouse=begin;mouseDown(2,false,true,true);mouse=end;mouseUp(2);
+        auto& otherRoute=game.get(selected.back())->orders;
+        ensure(route.size()==2&&otherRoute.size()==2);
+        ensure(dist(route.front().p,v.world(begin))<.01f&&dist(otherRoute.back().p,v.world(end))<.01f);
+        ensure(dist(route.back().p,otherRoute.front().p)<.01f);
+        record="build/patrol-active.bmp";draw();
+        key('X');ensure(route.empty()&&otherRoute.empty());
+        log<<"Passed single and group patrol drag, point patrol, camera lock and stop.\n";
+    }
+    {
         // Show the yellow preview and check the interior slots, not just both ends.
         action(Start);r.resize(1440,850,v);v.span=34;v.focus({39,99});
         selected.clear();notice=0;
@@ -632,6 +656,33 @@ void App::testClient(){
         click(Cancel);ensure(source.queue.size()+helper.queue.size()==9);
         r.resize(1440,850,v);
         log<<"Passed automatic 5/5 sharing, opt out, combined selection and removal.\n";
+    }
+    action(Reset);action(Start);
+    {
+        game.bots[1]=false;game.team[0].metal=0;
+        auto& lead=game.add(0,Engineer,{57,100});
+        selected={lead.id};v.span=52;v.center={67,96};v.adjust();
+        key('T');draw();click(PickBase);ensure(planner.crew);action(Back);
+        key('B');draw();ensure(build&&lead.assist);
+        key('B');ensure(!lead.assist);draw();click(Construct+Power);
+        auto placeAt=[&](V p){
+            mouse=v.screen(p,game.nav.height(p));draw();ensure(issue.empty());
+            mouseDown(1,false);mouseUp(1);
+        };
+        placeAt({63,100});ensure(lead.orders.size()==1&&!lead.orders.back().autoBuild);
+        key('B');draw();click(AssistBuild);ensure(lead.assist);
+        draw();click(Construct+Power);mouse={};notice=0;record="build/crew-place.bmp";draw();
+        placeAt({79,100});ensure(lead.orders.size()==2&&lead.orders.back().autoBuild);
+        game.hit(lead,10000);play(3);
+        ensure(game.buildReserve.size()==1);
+        auto* home=game.find(0,HQ);
+        ensure(home&&home->queue.size()==1&&home->queue.front().replacement);
+        key('H');ensure(first()==home);
+        r.resize(960,624,v);notice=0;mouse={};record="build/crew-relief.bmp";draw();
+        click(CancelRelief);play(3);
+        ensure(game.buildReserve.empty()&&game.find(0,HQ)->queue.empty());
+        r.resize(1440,850,v);
+        log<<"Passed default Auto crew, Solo placement and stop retries at HQ.\n";
     }
     action(Reset);action(Start);
     {

@@ -668,7 +668,12 @@ void App::action(int id){
     case Cancel:{
         Entity* longest=nullptr;
         for(auto f:producers())if(!longest||f->queue.size()>=longest->queue.size())longest=f;
-        if(longest)game.cancel(*longest);
+        if(longest){
+            if(!longest->queue.empty()&&longest->queue.back().replacement){
+                message="Relief canceled. Automatic retries stopped.";notice=3;
+            }
+            game.cancel(*longest);
+        }
         break;}
     case RepairSite:
         if(e&&!e->side&&!e->mobile()&&e->up()&&e->hp<e->type().hp){
@@ -688,6 +693,12 @@ void App::action(int id){
                 notice=3;ping=e->p;pingTime=1;audio(1);
             }else if(game.siteBuilder(*e))notify("Builder already assigned");
             else notify("No free engineer. Select a builder and right-click this site.");
+        }
+        break;
+    case CancelRelief:
+        if(e&&!e->side&&e->k==HQ&&!game.buildReserve.empty()){
+            game.stopBuildRecovery();
+            message="Retries stopped. Unpaid sites released. Foundations can still be resumed.";notice=4;
         }
         break;
     case CancelSite:
@@ -724,7 +735,7 @@ void App::action(int id){
             takeCommand(game,*b);
             if(b->k==Engineer&&!b->orders.empty()&&b->orders.front().construction){
                 b->assist=false;
-                message="Construction stopped. Help off for this engineer.";notice=3;
+                message="Construction stopped. This engineer is now Solo.";notice=3;
             }
             if(transport(b->k)&&b->loading)game.cancelLift(*b);
             if(b->boarding()){
@@ -768,14 +779,15 @@ void App::action(int id){
         if(e&&e->k==Engineer){
             bool on=!e->assist;
             for(int i:selected)if(auto* worker=game.get(i);worker&&!worker->side&&worker->k==Engineer)worker->assist=on;
-            message=on?"Idle engineers can help with nearby Auto builds.":"Selected engineers will finish assigned work and take no new helper jobs.";
+            message=on?"Auto crew on. Builders share sites and replace losses through HQ.":
+                "Solo builder. New placements stay with this engineer. No automatic replacements.";
             notice=3;
         }
         break;
     case AutoBuild:
         if(!e||!e->up()||e->side||e->k!=Engineer)break;
         if(e->partner){notify("Press L to unpair this engineer before Auto build");break;}
-        planner={};planner.owner=e->id;planner.page=Page::Auto;
+        planner={};planner.owner=e->id;planner.page=Page::Auto;planner.crew=true;
         planner.brush=ghost>=Mine&&ghost<=ShieldHub?Kind(ghost):Power;
         build=idleOpen=false;ghost=-1;drag=None;selected={e->id};
         break;
@@ -790,7 +802,7 @@ void App::action(int id){
     case Build:
         if(!e||!e->builds()||e->escort){
             if(auto* worker=templateBuilder()){
-                e=worker;v.span=max(v.span,48.f);v.focus(e->p);
+                e=worker; // Keep the intended construction site under the cursor.
             }else if(e&&e->escort){notify("Unpair this builder with L before construction");break;}
             else if(!e||!e->fixed){select(HQ);e=first();}
         }
@@ -1087,7 +1099,7 @@ bool App::dispatchClick(int button){
     for(auto& b:buttons)if(b.rect.has(mouse)){if(button==1)action(b.id);return true;}
     dispatchBatch(-1);return true;
 }
-void App::mouseDown(int button,bool dbl,bool ctrl){
+void App::mouseDown(int button,bool dbl,bool ctrl,bool patrol){
     restCamera();
     int previousPick=lastGroupPick;lastGroupPick=0;
     keysOn=objectiveKey=false;quickTrain=0;
@@ -1140,7 +1152,11 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
             v.targetSpan=0;
             if(!clearField()&&(v.mini().has(mouse)||(mouse.z<View::top&&hoverBeacon()>=0)))drag=RightUI;
             else{
-                drag=ctrl&&selected.size()>1&&!build&&ghost<0&&!planner.open()&&!aimingSatellite()&&!aimingNuke()?Formation:RightPress;
+                // Latch the modifier on press so releasing P mid-drag never
+                // turns a patrol into a camera move or a stationary line.
+                bool unit=first()&&first()->mobile();
+                bool field=!build&&ghost<0&&!planner.open()&&!aimingSatellite()&&!aimingNuke();
+                drag=field&&(unit||selected.size()>1)?(patrol?PatrolLine:ctrl?Formation:RightPress):RightPress;
             }
             return;
         }
@@ -1258,14 +1274,14 @@ void App::mouseUp(int button){
             copyBuildings({min(mouse.x,down.x),min(mouse.z,down.z),fabsf(mouse.x-down.x),fabsf(mouse.z-down.z)});
         return;
     }
-    if(button==2&&(released==RightPress||released==RightUI||released==Formation)){
-        bool line=released==Formation&&dist(down,mouse)>=dragThreshold;
+    if(button==2&&(released==RightPress||released==RightUI||released==Formation||released==PatrolLine)){
+        bool line=(released==Formation||released==PatrolLine)&&dist(down,mouse)>=dragThreshold;
         if(released==RightUI&&dist(down,mouse)>=dragThreshold)return;
         if(aimingSatellite()){action(CancelPass);return;}
         if(aimingNuke()){action(NukeBack);return;}
         if(dispatchClick(button))return;
         if(build||ghost>=0||planner.open()){action(Back);return;}
-        if(line){order(down,mouse,true,false);return;}
+        if(line){order(down,mouse,true,false,released==PatrolLine);return;}
         if(released==RightUI){
             if(v.mini().has(down))order(down,down,false,true);
             else if(down.z<View::top){
@@ -1275,7 +1291,7 @@ void App::mouseUp(int button){
                     order(p,p,false,true);
                 }
             }
-        }else order(down,mouse,false,false);
+        }else order(down,mouse,false,false,released==PatrolLine||held('P'));
     }
     if(button!=1||released!=Selecting)return;
     bool fromGroup=clearField();
@@ -1297,10 +1313,11 @@ void App::mouseUp(int button){
     }
     if(!selected.empty())audio(0);
 }
-void App::order(V from,V to,bool line,bool mini){
+void App::order(V from,V to,bool line,bool mini,bool patrol){
     V a=mini?v.miniWorld(from):v.world(from),b=mini?a:v.world(to);
     auto* target=mini||line?nullptr:pick(to,false);
     if(selected.empty())return;
+    if(mini)patrol=held('P');
     int rallyBeacon=-1;
     if(!line)for(int index=0;index<int(game.beacons.size());++index){
         auto& beacon=game.beacons[index];
@@ -1320,6 +1337,13 @@ void App::order(V from,V to,bool line,bool mini){
         }
     }
     auto* single=selected.size()==1?first():nullptr;
+    if(!line&&single&&!mini&&!target&&!supplyOrder&&rallyBeacon<0&&!game.buildReserve.empty()&&
+       game.takeWaitingSite(*single,b)){
+        takeCommand(game,*single);completed.erase(single->id);
+        ping=single->orders.back().p;pingTime=1;audio(1);
+        message=string(spec[single->orders.back().planned].name)+" assigned to this engineer. Solo order.";
+        notice=3;return;
+    }
     if(!line&&single&&!mini&&!supplyOrder&&rallyBeacon<0&&
        (single->k==Engineer||single->k==Salvager)&&(!target||target->side)&&
        game.recovery.order(game,*single,b,held(VK_SHIFT)||queueMode,target?target->id:0)){
@@ -1368,6 +1392,13 @@ void App::order(V from,V to,bool line,bool mini){
         }
     }
     auto group=leaders();
+    if(line&&patrol){
+        if(dist(a,b)<1.f){notify("Draw a longer patrol line.");return;}
+        group.erase(std::remove_if(group.begin(),group.end(),[](Entity* e){
+            return !e->mobile()||!e->up()||e->reboot||e->loading||e->boarding()||e->inbound();
+        }),group.end());
+        if(group.empty()){notify("Select mobile units ready to patrol.");return;}
+    }
     // A wide formation, especially a ring, can leave the center empty.
     // Keep the shape and direct one reachable member into the pickup area.
     Entity* collector=nullptr;
@@ -1382,6 +1413,7 @@ void App::order(V from,V to,bool line,bool mini){
         }
     }
     int n=int(group.size()),i=0;
+    int slotIndex=0;
     int cols=int(ceilf(sqrtf(float(n))));
     V origin{};
     for(auto* u:group)origin+=u->p;
@@ -1405,7 +1437,20 @@ void App::order(V from,V to,bool line,bool mini){
     for(auto* e:group){
         if(!e->up()||target==e||(target&&e->partner==target->id))continue;
         if(e->boarding()&&chosen(e->orders.front().focus))continue;
-        bool patrol=held('P'),append=held(VK_SHIFT)||(queueMode&&e->mobile());
+        bool append=held(VK_SHIFT)||(queueMode&&e->mobile());
+        if(line&&patrol){
+            // Each leader covers a section. Short sectors overlap so a large
+            // squad keeps moving even on a narrow bridge.
+            float span=max(1.f/n,min(1.f,4.f/dist(a,b)));
+            float offset=(1-span)*slotIndex++/max(1,n-1);
+            V start=a+(b-a)*offset,end=start+(b-a)*span;
+            if(append&&e->orders.size()+2>size_t(e->builds()?maxBuilderOrders:maxOrders)){++full;continue;}
+            if(!game.guardLine(*e,start,end,append)){++skipped;continue;}
+            takeCommand(game,*e);
+            completed.erase(e->id);
+            if(game.practice)practicedOrders=true;
+            ++i;continue;
+        }
         bool groupMove=n>1&&!line&&!target&&!flagOrder&&!supplyOrder;
         if((rallyBeacon>=0||groupMove)&&e->mobile()){
             V start=append&&!e->orders.empty()?e->orders.back().p:e->p;
@@ -1446,7 +1491,9 @@ void App::order(V from,V to,bool line,bool mini){
         }
         if(groupMove&&e->mobile())
             p=fitSlot(game,*e,b,p,direction,i,rallyBeacon>=0?Beacon::radius:0);
-        if(!game.command(*e,p,append,target?target->id:0,patrol,rallyBeacon)){
+        bool accepted=line&&e->mobile()?game.guardLine(*e,p,p,append):
+            game.command(*e,p,append,target?target->id:0,patrol,rallyBeacon);
+        if(!accepted){
             if(e->k==Behemoth&&!target&&rallyBeacon<0&&
                game.access(e->k,e->p,game.nav.snap(p,Land))==Access::Blocked){
                 notify("Behemoth needs a connected land route. It cannot board a dropship.");
@@ -1475,6 +1522,12 @@ void App::order(V from,V to,bool line,bool mini){
     if(full){
         notify(std::to_string(full)+(full==1?" queue full":" queues full")+"    /    "+std::to_string(i)+" orders accepted");
         if(!i)return;
+    }else if(line){
+        if(!i){notify("No compatible route. Previous orders kept.");return;}
+        message=std::to_string(i)+(patrol?" patrolling":" holding the line");
+        if(skipped)message+="    /    "+std::to_string(skipped)+" kept their orders";
+        else message+="    /    Auto-fire in range    /    X to stop";
+        notice=3;
     }else if(target&&target->side==0&&target->progress<1&&single&&single->builds()&&i){
         message=string("Finish ")+target->title()+"    /    No extra metal needed";notice=3;
     }else if(repairs){
@@ -1807,7 +1860,7 @@ static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONDBLCLK:case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:case WM_MBUTTONDOWN:
         pointer();
         if(!testing)SetCapture(hwnd);
-        a->mouseDown(msg==WM_RBUTTONDOWN?2:msg==WM_MBUTTONDOWN?3:1,msg==WM_LBUTTONDBLCLK,(wp&MK_CONTROL)!=0);
+        a->mouseDown(msg==WM_RBUTTONDOWN?2:msg==WM_MBUTTONDOWN?3:1,msg==WM_LBUTTONDBLCLK,(wp&MK_CONTROL)!=0,held('P'));
         return 0;
     case WM_LBUTTONUP:case WM_RBUTTONUP:case WM_MBUTTONUP:
         pointer();a->mouseUp(msg==WM_LBUTTONUP?1:msg==WM_RBUTTONUP?2:3);

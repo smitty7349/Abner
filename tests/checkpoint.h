@@ -535,6 +535,68 @@ static void checkCheckpoints(){
         assert(saveCheckpoint(resumed,0,out)&&read()==previous);
         assert(saveCheckpoint(g,0,session));
     }
+    {
+        // Format 16 appends the suspended construction queue and marks
+        // the actual HQ job so reloading cannot order a second engineer.
+        Game recovery;
+        recovery.bots[1]=false;
+        recovery.team[0].rareEarths=3;
+        auto& foundation=recovery.add(0,Power,{44,100});
+        foundation.progress=.375f;
+        auto& home=*recovery.find(0,HQ);
+        assert(recovery.enqueue(home,Engineer).empty());
+        assert(saveCheckpoint(recovery,0,session));
+        auto previous=read();
+        assert(previous[8]==15);
+        home.queue.front().replacement=true;
+        assert(saveCheckpoint(recovery,0,session)&&read()[8]==16);
+        assert(loadCheckpoint(resumed,0,out)&&resumed.buildReserve.empty());
+        assert(resumed.get(home.id)->queue.front().replacement);
+        home.queue.front().replacement=false;
+        Order paid{foundation.p,foundation.id,false,-1,true};
+        Order unpaid{recovery.seams.front(),0,false,-1,true,Mine};
+        paid.autoBuild=unpaid.autoBuild=unpaid.fromProfile=true;
+        recovery.buildReserve={paid,unpaid};
+        assert(saveCheckpoint(recovery,0,session)&&read()[8]==16);
+        home.queue.front().replacement=true;
+        assert(saveCheckpoint(recovery,0,session));
+        auto image=read();
+        assert(loadCheckpoint(resumed,0,out)&&out==session);
+        assert(resumed.team[0].rareEarths==3&&resumed.team[0].metal==recovery.team[0].metal);
+        assert(resumed.buildReserve.size()==2&&resumed.get(foundation.id)->progress==foundation.progress);
+        const auto& a=resumed.buildReserve[0];
+        const auto& b=resumed.buildReserve[1];
+        assert(a.autoBuild&&a.construction&&!a.fromProfile&&a.focus==foundation.id&&a.planned==MeshCount);
+        assert(b.autoBuild&&b.construction&&b.fromProfile&&!b.focus&&b.planned==Mine&&sq(b.p-unpaid.p)==0);
+        assert(resumed.get(home.id)->queue.size()==1&&resumed.get(home.id)->queue.front().replacement);
+        assert(saveCheckpoint(resumed,0,out)&&read()==image);
+
+        // A valid checksum cannot make an invalid order safe to run.
+        auto corrupt=[&](size_t offset,int value){
+            auto data=image.substr(0,image.size()-sizeof(uint64_t));
+            data.at(previous.size()-sizeof(uint64_t)+offset)=char(value);
+            reject(withChecksum(data));
+        };
+        corrupt(3,1); // Oversized reserve count
+        corrupt(sizeof(uint32_t)+2*sizeof(float),Mine); // Paid and unpaid at once
+        corrupt(sizeof(uint32_t)+2*sizeof(float)+sizeof(int),home.id); // HQ as a construction target
+        corrupt(image.size()-previous.size()-1,2); // Invalid replacement flag
+        recovery.buildReserve.back().p.x=-1;
+        assert(!saveCheckpoint(recovery,0,session));
+        recovery.buildReserve.back()=unpaid;
+        assert(recovery.enqueue(home,Engineer).empty());
+        home.queue.back().replacement=true;
+        assert(!saveCheckpoint(recovery,0,session));
+        home.queue.pop_back();
+        foundation.progress=1;
+        assert(saveCheckpoint(recovery,0,session)&&loadCheckpoint(resumed,0,out));
+        assert(resumed.buildReserve.size()==1&&resumed.buildReserve.front().planned==Mine);
+        write(previous);
+        assert(loadCheckpoint(resumed,0,out)&&resumed.buildReserve.empty());
+        assert(!resumed.get(home.id)->queue.front().replacement);
+        assert(saveCheckpoint(resumed,0,out)&&read()==previous);
+        assert(saveCheckpoint(g,0,session));
+    }
     // A second profile can suspend a completely different campaign match.
     const auto& op=operations[9]; // Crown of Tides, the four-way campaign finale.
     g.players=op.sides;g.nav.load(op.map);g.reset(op.mode,op.rules);

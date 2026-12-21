@@ -117,7 +117,7 @@ void Game::reset(MatchMode choice){
     reset(choice,nav.colossal?colossalDefaults:defaultMatches()[int(mapMode(choice))]);
 }
 void Game::reset(MatchMode choice,const MatchRules& settings){
-    nearby.clear();
+    nearby.clear();buildReserve.clear();
     armies={};completeRecords=true;orbit={};combatRewards=true;combatNotices.clear();
     career={};
     officer={};space={};
@@ -714,6 +714,7 @@ BatchResult Game::enqueueBatch(const vector<int>& ids,Kind k,int count,bool load
 }
 void Game::cancel(Entity& f){
     if(f.queue.empty())return;
+    if(f.queue.back().replacement)buildReserve.clear();
     if(int sample=f.queue.back().example;sample&&teaching()){
         auto& jobs=lesson.training;
         jobs.erase(std::remove_if(jobs.begin(),jobs.end(),[&](auto job){return job.first==sample;}),jobs.end());
@@ -728,6 +729,11 @@ void Game::cancelSite(Entity& site){
     if(teaching()){
         for(auto& item:observed)if(item.kind==site.k&&item.id>site.id&&item.count>1)--item.count;
         observed.erase(std::remove_if(observed.begin(),observed.end(),[&](auto item){return item.id==site.id;}),observed.end());
+    }
+    if(!buildReserve.empty()){
+        buildReserve.erase(std::remove_if(buildReserve.begin(),buildReserve.end(),
+            [&](auto& o){return o.focus==site.id;}),buildReserve.end());
+        if(buildReserve.empty())stopBuildRecovery();
     }
     team[0].metal+=floorf(site.type().cost*(1-site.progress));
     site.hp=0;
@@ -761,6 +767,8 @@ string Game::checkFootprint(int side,Kind k,V& p,bool planning,const Entity* mov
         if(e.side==side&&e.hasBuildOrders())for(auto& o:e.orders)
             if(o.planned!=MeshCount&&overlaps({k,p},{o.planned,o.p}))return "Site reserved";
     }
+    if(!side)for(const auto& o:buildReserve)
+        if(o.planned!=MeshCount&&overlaps({k,p},{o.planned,o.p}))return "Site reserved";
     if(k!=Mine)for(V v:seams)if(dist(p,v)<type.size+1.2f)return "Reserved for an extractor";
     return "";
 }
@@ -839,7 +847,7 @@ string Game::relocate(Entity& e,V& p,bool commit){
     scan();
     return "";
 }
-string Game::stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool automatic,bool fromProfile){
+string Game::stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool automatic,bool fromProfile,bool solo){
     if(!eng.builds()||!eng.up())return "Select an engineer or Command mech";
     if(automatic&&(eng.k!=Engineer||eng.partner))return "Use an unpaired engineer for Auto build";
     if(sites.empty())return "Empty layout";
@@ -861,7 +869,7 @@ string Game::stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool
         eng.wave=0;eng.finishedTick=-1;
         for(auto& site:sites){
             eng.orders.push_back({site.p,0,false,-1,true,site.k});
-            eng.orders.back().autoBuild=automatic;
+            eng.orders.back().autoBuild=automatic&&!solo;
             eng.orders.back().fromProfile=fromProfile;
         }
     }
@@ -878,7 +886,7 @@ Entity& Game::startSite(const Entity& eng,Kind k,V p,bool fromProfile){
     clearGround(site);
     return site;
 }
-string Game::place(Entity& eng,Kind k,V& p,bool commit,bool append){
+string Game::place(Entity& eng,Kind k,V& p,bool commit,bool append,bool automatic){
     if(auto error=checkSite(eng,k,p);!error.empty())return error;
     // A second construction order preserves earlier projects. Ordinary move
     // commands still replace orders unless the player holds Shift.
@@ -897,6 +905,7 @@ string Game::place(Entity& eng,Kind k,V& p,bool commit,bool append){
         auto& e=startSite(eng,k,p);
         if(!eng.fixed)command(eng,p,append,e.id);
     }
+    if(automatic&&eng.k==Engineer&&!eng.orders.empty())eng.orders.back().autoBuild=true;
     return "";
 }
 bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
@@ -958,6 +967,35 @@ bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
         contact->hp<contact->type().hp;
     return true;
 }
+// A guard line is an explicit patrol route. Never include the unit's starting
+// position (or an earlier Shift-queued patrol) in its repeating section.
+bool Game::guardLine(Entity& e,V start,V end,bool append){
+    if(!e.mobile()||!e.up()||e.reboot||e.loading||e.boarding()||e.inbound())return false;
+    start=nav.bounds(start,1.6f);end=nav.bounds(end,1.6f);
+    bool sweep=sq(end-start)>.0001f;
+    size_t limit=e.builds()?maxBuilderOrders:maxOrders;
+    if(append&&e.orders.size()+(sweep?2:1)>limit)return false;
+    if(sweep){
+        // Don't discard a working order or strand a tank requesting a ferry
+        // on every turn. Both legs must be reachable with its own movement.
+        auto reachable=[&](V from,V to){
+            auto path=access(e.k,from,to);
+            return path==Access::Direct||path==Access::Support;
+        };
+        V origin=append&&!e.orders.empty()?e.orders.back().p:e.p;
+        if(!reachable(origin,start)||!reachable(start,end))return false;
+    }
+    if(!command(e,start,append))return false;
+    // Previous patrols run through once before handing off to the new line.
+    for(auto it=e.orders.rbegin()+1;it!=e.orders.rend()&&it->patrol;++it)it->patrol=false;
+    auto& first=e.orders.back();
+    first.patrol=true;
+    if(sweep){
+        first.p=start; // Keep the validated endpoint even near a coast.
+        e.orders.push_back({end,0,true});
+    }
+    return true;
+}
 // A paid project can outlive its first builder. Check actual orders, including
 // visits later in a route, before sending a replacement.
 Entity* Game::siteBuilder(const Entity& site){
@@ -979,7 +1017,7 @@ Entity* Game::idleEngineer(const Entity& site,bool automatic){
     Entity* nearest=nullptr;
     for(auto& e:all){
         if(e.k!=Engineer||e.side!=site.side||e.partner)continue;
-        if(automatic&&(!e.assist||sq(e.p-site.p)>autoSiteRadius*autoSiteRadius))continue;
+        if(automatic&&(!e.assist||e.wing!=site.wing||e.disabledUntil>ticks||sq(e.p-site.p)>autoSiteRadius*autoSiteRadius))continue;
         if((!nearest||sq(e.p-site.p)<sq(nearest->p-site.p))&&idle(e))nearest=&e;
     }
     return nearest;
@@ -1079,9 +1117,10 @@ void Game::industry(Entity& e){
             trained(passenger);
         }
     }
-    if(k==Engineer&&!e.wing&&!work.fromProfile)observeOpening(child);
+    if(k==Engineer&&!e.wing&&!work.fromProfile&&!work.replacement)observeOpening(child);
     t.reserved-=work.power();t.load+=work.power();
-    if(waves.empty()||!stageUnit(e,child)){
+    if(work.replacement)assignBuildReserve(child);
+    else if(waves.empty()||!stageUnit(e,child)){
         int origin=work.origin;
         auto* source=origin==e.id?&e:get(origin);
         const auto& rally=source?source->rally:e.rally;
@@ -1100,7 +1139,7 @@ void Game::industry(Entity& e){
             if(!e.side&&!e.wing&&k!=Engineer&&work.fromProfile&&!work.squad&&child.orders.empty())rallyRecruit(child);
         }
     }
-    if(e.repeat&&!e.experimental&&!work.squad&&!flagship(k))e.queue.push_back({k,e.id,false,0,work.loaded,0,work.cargo});
+    if(e.repeat&&!e.experimental&&!work.replacement&&!work.squad&&!flagship(k))e.queue.push_back({k,e.id,false,0,work.loaded,0,work.cargo});
     e.queue.pop_front();
     e.built=e.queue.empty()?0.f:-1.f;
     e.job=Job::Idle;e.ticket=e.queue.empty()?0:++nextTicket;

@@ -64,6 +64,17 @@ struct Paint {
     void line(V p,V q,Color c,float thick=1,float alpha=1){
         dc->DrawLine({p.x,p.z},{q.x,q.z},brush(c,alpha),thick);
     }
+    void patrolPath(V start,V end){
+        line(start,end,deep,4,.75f);
+        line(start,end,gold,2);
+        V along=norm(end-start),across=perp(along);
+        for(float side:{-1.f,1.f}){
+            V tip=side<0?start:end;
+            if(dist(start,end)>30)for(float sign:{-1.f,1.f})
+                line(tip,tip-along*(9*side)+across*(5*sign),gold,2);
+            ring(tip,3,gold,0);
+        }
+    }
     void ring(V p,float rad,Color c,float thick=1,float alpha=1,float squash=1){
         D2D1_ELLIPSE el{{p.x,p.z},rad,rad*squash};
         if(!thick)dc->FillEllipse(el,brush(c,alpha));else dc->DrawEllipse(el,brush(c,alpha),thick);
@@ -524,6 +535,15 @@ struct Paint {
             }
         };
         for(auto& tile:g.pulses)tileMark(tile.p,tile.water,teamColor(tile.side),true,tile.stasis);
+        for(const auto& o:g.buildReserve)if(o.planned!=MeshCount){
+            grid(o.planned,o.p,gold,false);
+            if(k>10){
+                V c=ground(o.p);
+                box({c.x-59,c.z-11,118,22},deep,.93f,3);
+                bool pick=a.selected.size()==1&&a.first()&&a.first()->k==Engineer;
+                center(c,pick?"Right-click to take":"Awaiting engineer",12,gold,2,115);
+            }
+        }
         for(auto& e:g.all)if(!e.side&&e.hp>0){
             if(e.hasBuildOrders())for(auto& o:e.orders){
                 if(o.pulse>=0)tileMark(o.p,g.waterTile(o.p),gold,false,o.stasis);
@@ -674,7 +694,15 @@ struct Paint {
                 if(e.plane())line(q,markAt,c,1,.7f);
                 ring(q,max(6.f,(e.type().size+.32f)*k),deep,3.4f,.45f,pitch);
                 ring(q,max(6.f,(e.type().size+.32f)*k),selected?ice:white,2,.98f,pitch);
-                if(selected&&a.selected.size()<=12){
+                if(selected&&e.orders.size()==2&&e.orders[0].patrol&&e.orders[1].patrol){
+                    V next=ground(e.orders[0].p);
+                    if(a.selected.size()<=12)line(markAt,next,gold,1.4f,.6f);
+                    patrolPath(next,ground(e.orders[1].p));
+                }else if(selected&&e.orders.size()==1&&e.orders.front().patrol){
+                    V post=ground(e.orders.front().p);
+                    if(a.selected.size()<=12)line(markAt,post,gold,1.4f,.7f);
+                    diamond(post,6,gold);
+                }else if(selected&&a.selected.size()<=12){
                     V last=markAt;
                     int step=0;
                     auto trail=[&](const Order& o){
@@ -831,10 +859,20 @@ struct Paint {
             Rect b{min(a.down.x,a.mouse.x),min(a.down.z,a.mouse.z),fabsf(a.mouse.x-a.down.x),fabsf(a.mouse.z-a.down.z)};
             box(b,ice,.13f);outline(b,ice);
         }
-        if(a.drag==App::Formation&&a.selected.size()>1&&dist(a.down,a.mouse)>=App::dragThreshold){
-            line(a.down,a.mouse,gold,2);
-            int n=max(1,int(a.selected.size()));
-            for(int i=0;i<n;++i)ring(a.down+(a.mouse-a.down)*(i/float(max(1,n-1))),4,gold,0);
+        if((a.drag==App::Formation||a.drag==App::PatrolLine)&&dist(a.down,a.mouse)>=App::dragThreshold){
+            bool sweep=a.drag==App::PatrolLine;
+            int n=max(1,int(a.leaders().size()));
+            if(sweep){
+                patrolPath(a.down,a.mouse);
+                for(int i=1;i<n;++i)ring(a.down+(a.mouse-a.down)*(i/float(n)),4,gold,0);
+            }else{
+                line(a.down,a.mouse,gold,2);
+                for(int i=0;i<n;++i)ring(a.down+(a.mouse-a.down)*(n==1?1.f:i/float(n-1)),4,gold,0);
+            }
+            V label=(a.down+a.mouse)*.5f;
+            label={clamp(label.x,84.f,v.w-84),clamp(label.z-24.f,View::top+16,v.h-View::bottom-16)};
+            box({label.x-77,label.z-12,154,24},deep,.94f,3);
+            center(label,sweep?"Patrol line":"Hold line",14,gold,2);
         }
         if(a.ghost>=0&&a.first()&&a.first()->fixed)ring(ground(a.first()->p),reactorReach*k,ice,1.7f,.85f,pitch);
         if(a.placingPulse()&&a.mouse.z>=View::top&&a.mouse.z<v.h-View::bottom&&!v.mini().has(a.mouse)){
@@ -907,6 +945,7 @@ struct Paint {
         string status;Color tint=white;
         if(a.notice>0){status=a.message;tint=gold;}
         else if(a.queueMode){status="Queue on    /    Q to finish";tint=gold;}
+        else if(a.mobileGroup()&&a.drag==App::None)status="Right-drag    /    Ctrl to hold a line    /    P to patrol";
         if(!a.objectiveKey){
             int site=a.hoverBeacon();
             if(site>=0){
@@ -1784,7 +1823,7 @@ struct Paint {
         text(x+102,y0+18,std::to_string(total)+" LEFT",12,ice,2,110,2);
         for(int i=0;i<rows;++i){
             const auto& o=e->orders[i];
-            string name=o.patrol?"Patrol":"Move";
+            string name=o.patrol?(total==1?"Hold":"Patrol"):"Move";
             auto* b=g.get(o.focus);
             if(o.pulse>=0)name=o.stasis?"Stasis":pulseName(g.waterTile(o.p));
             else if(o.recover)name=o.focus?"Hijack":o.recover<0?"Reclaim site":"Recover wreck";
@@ -2074,10 +2113,12 @@ struct Paint {
         if(book.automatic()){
             gridControls(book,left,y,span);
             text(left,y+24,"Auto build",18,white,2);
-            string info=a.issue.empty()?"Click an area or choose Near HQ. Idle engineers help as metal arrives.":a.issue+". Try another area or a smaller order.";
+            string info=a.issue.empty()?"Click an area or choose Near HQ. Sites start as metal arrives.":a.issue+". Try another area or a smaller order.";
             if(book.brush==Mine)info=!a.issue.empty()?a.issue:
                 "Nearest "+std::to_string(a.preview.size())+" of "+std::to_string(book.deposits)+" open   /   Click map or HQ   /   Enter builds all";
-            text(left+116,y+24,info,14,a.issue.empty()?ice:gold,1,span-239);
+            text(left+116,y+24,info,14,a.issue.empty()?ice:gold,1,span-374);
+            btn({w-279,y+8,131,32},CrewStamp,book.crew?"Auto crew":"Solo builder",
+                "Auto shares work and replaces lost builders. Solo keeps this batch with this engineer.",book.crew,13);
             btn({w-142,y+8,115,32},Back,"Cancel   Esc","Leave without placing an order");
         }else if(book.drafting()){
             bool copy=book.page==Page::Copy;
@@ -2110,7 +2151,7 @@ struct Paint {
             text(left+275,y+33,"Click to stamp   /   Shift-click to repeat",15,white,2,room);
             text(left+275,y+63,book.crew?"Idle engineers help as metal arrives.":string(e.title())+" builds in order as metal arrives.",14,muted,1,room);
             if(canShare)btn({w-164,y+23,136,45},CrewStamp,book.crew?"Auto crew":"Solo builder",
-                "Toggle help from nearby idle engineers for this layout",book.crew);
+                "Toggle automatic help and replacement for this layout",book.crew);
             string status=book.shifted?std::to_string(book.shifted)+(book.shifted==1?" site moved to fit":" sites moved to fit"):"Green footprints fit";
             text(left+8,y+115,a.issue.empty()?status:a.issue,14,a.issue.empty()?green:red,2,span-450);
             btn({w-468,y+95,135,40},FitSites,book.fit?"Fit nearby on":"Fit nearby off","Try nearby cells for blocked sites. Check the preview before stamping.",book.fit);
@@ -2246,6 +2287,8 @@ struct Paint {
                 btn({253,y-46,165,37},AutoBuild,"Auto build","Choose a quantity and let engineers find legal sites");
                 btn({425,y-46,177,37},PlacePulse,"Mines    K     40 M","Use kits first. Choose 1 to 9 sites before clicking.",a.placingPulse()&&!a.stasis);
                 btn({609,y-46,166,37},ChooseStasis,"Stasis   Shift+K","Requires kits from a land factory",a.placingPulse()&&a.stasis);
+                if(!e->partner&&!a.placingPulse())btn({a.ghost==Mine?944.f:782.f,y-46,142,37},AssistBuild,
+                    e->assist?"Auto crew   B":"Solo builder   B","Toggle sharing and HQ replacements for new sites.",e->assist,14);
                 if(a.ghost==Mine)btn({782,y-46,155,37},BuildAllOre,"Build all   Shift+Enter",
                     "Queue land and offshore extractors map-wide, nearest first. Distant sites may be contested.",true,14);
                 if(a.placingPulse()){
@@ -2331,7 +2374,7 @@ struct Paint {
                 int strength=0;
                 for(int id:a.selected)if(auto unit=g.get(id);unit&&unit->up()&&!unit->reboot)
                     strength+=captureWeight(unit->k,unit->fixed);
-                sub="Capture "+std::to_string(strength)+"   /   Ctrl + right-drag for a line";
+                sub="Capture "+std::to_string(strength)+"   /   Right-drag    Ctrl hold    P patrol";
             }
             if(e->disabledUntil>g.ticks)sub="Systems jammed    /    "+num(ceilf((e->disabledUntil-g.ticks)*dt))+"s";
             if(group)sub="Right-click to set a shared rally point";
@@ -2457,6 +2500,9 @@ struct Paint {
                     a.buttons.push_back({b,job.loaded?int(BuyLoaded):Buy+k,hint});
                 }
                 if(e->k==HQ){
+                    if(!g.buildReserve.empty())btn({available>1?661.f:506.f,y-46,189,37},CancelRelief,
+                        "Stop retries   ("+std::to_string(g.buildReserve.size())+")",
+                        "Cancel the relief hire and release waiting plans. Paid foundations remain.",false,14);
                     bool fullBuild=!e->fixed||g.find(0,Engineer);
                     if(fullBuild){
                         btn({x+bw,y+11,bw-5,49},Build,e->fixed?"Engineer build   B":"Build    B","Open all construction",true);
@@ -2473,7 +2519,8 @@ struct Paint {
                 }
                 bool loop=repeating==int(sites.size());
                 if(!e->experimental)btn({x,y+67,112,29},Repeat,loop?"Repeat on":repeating?"Repeat mixed":"Repeat off","R   Cycle selected queues. Repeat pauses automatic sharing.",loop,13);
-                btn({x+121,y+67,100,29},Cancel,"Remove","Remove one unit from the longest queue",false,13);
+                btn({x+121,y+67,100,29},Cancel,"Remove",!e->queue.empty()&&e->queue.back().replacement?
+                    "Cancel the relief engineer and stop retries.":"Remove one unit from the longest queue",false,13);
                 string queue=a.quickTrain==e->id?"Numbers queue units   /   Esc ends":"Right-click to set rally";
                 if(e->mobile())queue="Right-click to move";
                 if(!e->queue.empty()){
@@ -2528,8 +2575,8 @@ struct Paint {
                     text(x+188,y+69,hint,14,muted);
                 }else if(e->k==Engineer){
                     btn({x+122,y+13,120,44},AutoBuild,"Auto build","Choose what and how many to build, then click an area or Near HQ");
-                    btn({x+252,y+13,108,44},AssistBuild,e->assist?"Help on":"Help off",
-                        "When idle, finish abandoned sites and help Auto builds within 60 map units.",e->assist);
+                    btn({x+252,y+13,108,44},AssistBuild,e->assist?"Auto crew":"Solo builder",
+                        "Toggle automatic help and replacement for new sites. Solo keeps this builder on its own jobs.",e->assist,13);
                     btn({x+370,y+13,118,44},CrewMenu,"Tasks     J","Split a capture route or queue buildings for selected engineers",true);
                     btn({x+498,y+13,121,44},PlacePulse,"Mines    K","40 metal each. Pulse on land, Echo at sea. Shift-click for several.");
                     int jobs=int(std::count_if(e->orders.begin(),e->orders.end(),[](auto& o){return o.autoBuild;}));
@@ -2555,7 +2602,7 @@ struct Paint {
                     text(x+188,y+69,e->k==Behemoth?"Land routes only. Too large for a dropship.":"Air support only. Too large for a flight deck.",14,muted);
                 }else{
                     text(x+188,y+41,"Right-click    Move or attack",15,white);
-                    text(x+188,y+69,e->type().domain==Land?"Right-click an island for auto-ferry or a dropship to board.":"Shift    Add order       P + right-click    Patrol       X    Stop",14,muted);
+                    text(x+188,y+69,e->type().domain==Land?"Right-click islands for a lift. P + right-drag to patrol.":"P + right-drag    Patrol       Ctrl + right-drag    Hold       X    Stop",14,muted,1,w-x-200);
                 }
             }
         }else{
@@ -2997,7 +3044,7 @@ struct Paint {
             text(x+34,y-207,a.game.teams?"Ctrl+F allied orders. F8 finds allies. Ctrl+F8 calls help. Shift+F8 toggles AI.":"Open Modes to see how to win. Use Tab to turn pages.",17,gold,1);
             const char* rows[][2]={
                 {"Select and move","Left-drag a group. Right-click ground or a visible enemy."},
-                {"Formation","Ctrl + right-drag forms a line. Hold Shift to add another order."},
+                {"Guard a line","Right-drag with Ctrl to hold or P to patrol. Both fire in range."},
                 {"Queue orders","Q appends up to 24 steps, or 256 for builders. X clears orders."},
                 {"Idle units","I cycles idle units. Click Orders done to select finishers."},
                 {"Stance","F3 balanced   /   F4 defense -10% hull   /   F5 attack +10%"},
@@ -3005,8 +3052,8 @@ struct Paint {
                 {"Camera","Scroll to zoom. M shows the map. End toggles panels."},
                 {"Select","Tab army   /   H HQ   /   E engineer   /   Z C V factories"},
                 {"Pair","Select two allies. L links or releases them. Order either."},
-                {"Templates","T opens layouts and batches. In New layout, type 1-100 and click Add."},
-                {"Engineers","B builds. J splits tasks. K places a land or sea mine."},
+                {"Templates","T opens layouts and batches. Auto crew replaces losses at HQ."},
+                {"Engineers","B builds. B again picks Solo. J splits tasks. K lays mines."},
                 {"Production","Share on lets idle sites take waiting orders. R repeats locally."},
                 {"Harvest",a.game.career.enabled?"Rocks give crystal, trees give biomass. Both also give metal.":"Drive through trees for 1 metal and rocks for 2. Once each."},
                 {"Power","Units use power for life. A reactor adds 12 and restarts jobs."},

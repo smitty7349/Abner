@@ -29,7 +29,8 @@ Entity* App::templateBuilder(){
     if(auto* e=first();e&&e->up()&&e->builds()&&!e->escort)return e;
     Entity* worker=nullptr;
     for(auto& e:game.all)if(!e.side&&e.up()&&e.k==Engineer&&!e.escort){
-        if(!worker||e.orders.size()<worker->orders.size())worker=&e;
+        if(e.wing||e.disabledUntil>game.ticks||e.partner)continue;
+        if(!worker||(e.assist!=worker->assist?e.assist:e.orders.size()<worker->orders.size()))worker=&e;
     }
     if(!worker)if(auto* hq=game.find(0,HQ);hq&&hq->builds()&&!hq->escort)worker=hq;
     return worker;
@@ -83,14 +84,14 @@ void App::templateAction(int id){
             std::iter_swap(sites.begin()+i,next);
         }
         if(depositCount>slots)sites.resize(slots);
-        if(auto why=game.stamp(*e,sites,true,true);!why.empty()){notify(why);return;}
+        if(auto why=game.stamp(*e,sites,true,true,false,!(book.automatic()?book.crew:e->assist));!why.empty()){notify(why);return;}
         message=std::to_string(sites.size())+" of "+std::to_string(depositCount)+" extractors queued. "+
             (depositCount>slots?"Queue full. Use another engineer for the rest.":"Engineers build as metal arrives.");
         book={};build=false;ghost=-1;preview.clear();issue.clear();notice=4;audio(1);return;
     }
     if(!book.open()||e->id!=book.owner)return;
     if(book.page==Page::Stamp&&id==FitSites){book.fit=!book.fit;return;}
-    if(book.page==Page::Stamp&&id==CrewStamp&&e->k==Engineer&&!e->partner){book.crew=!book.crew;return;}
+    if((book.page==Page::Stamp||book.automatic())&&id==CrewStamp&&e->k==Engineer&&!e->partner){book.crew=!book.crew;return;}
     if(book.page==Page::Units){
         if(producers().empty())return;
         int total=recipeTotal(book.mix);
@@ -136,6 +137,7 @@ void App::templateAction(int id){
         book.layout=book.slot<3?presetBase(book.slot):library.bases[book.slot-3];
         if(book.layout.empty())return;
         selected={builder->id};book.owner=builder->id;book.page=Page::Stamp;
+        book.crew=builder->k==Engineer&&builder->assist&&!builder->partner;
         return;
     }
     if(!book.drafting()&&!book.automatic())return;
@@ -202,11 +204,14 @@ string App::placeOrResume(Entity& worker,V& at,bool commit,bool append){
             // Preserve existing construction just like a new B-menu order.
             if(std::any_of(worker.orders.begin(),worker.orders.end(),[](auto& o){return o.construction;}))append=true;
             if(append&&worker.orders.size()>=maxBuilderOrders)return "Builder queue full";
-            if(commit&&!game.command(worker,at,append,site.id))return "Engineer unavailable";
+            if(commit){
+                if(!game.command(worker,at,append,site.id))return "Engineer unavailable";
+                worker.orders.back().autoBuild=worker.assist&&!worker.partner;
+            }
             return {};
         }
     }
-    return game.place(worker,kind,at,commit,append);
+    return game.place(worker,kind,at,commit,append,worker.assist&&!worker.partner);
 }
 void App::updatePreview(){
     preview.clear();issue.clear();resuming=0;
@@ -266,8 +271,8 @@ void App::printLayout(bool again){
         notice=0;audio(0);return;
     }
     if(planner.page!=Page::Stamp&&!planner.automatic())return;
-    bool shared=planner.automatic()||planner.crew;
-    if(auto why=game.stamp(*first(),preview,true,shared);!why.empty()){notify(why);return;}
+    bool shared=planner.crew;
+    if(auto why=game.stamp(*first(),preview,true,planner.automatic()||shared,false,!shared);!why.empty()){notify(why);return;}
     message=std::to_string(preview.size())+(preview.size()==1?" site":" sites")+
         (shared?" queued. Engineers start each site as metal arrives.":" queued. The builder pays for each site when ready.");
     if(planner.automatic()&&planner.brush==Mine&&int(preview.size())<planner.quantity)

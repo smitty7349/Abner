@@ -15,7 +15,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=15;
+constexpr uint32_t legacyFormat=3,format=16;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -547,6 +547,45 @@ void recordRare(IO& io,G& g){
     for(auto& p:g.pickups){io(p.rareEarths);require(between(p.rareEarths,0,2));}
 }
 
+// Format 16 keeps the orders left behind by a lost engineer. A paid
+// foundation retains its original entity and progress. Only an unpaid
+// footprint can turn into a new site and incur a construction charge.
+template<bool Read,class G>
+void recordBuildRecovery(Archive<Read>& io,G& g){
+    io.list(g.buildReserve,maxBuildReserve,[&](auto& o){
+        io(o.p,o.planned,o.focus,o.fromProfile);
+        if constexpr(Read)o.construction=o.autoBuild=true;
+        require(o.construction&&o.autoBuild&&o.p.x>=0&&o.p.x<=g.nav.W&&o.p.z>=0&&o.p.z<=g.nav.H);
+        if(!o.focus){
+            require(building(o.planned));
+            V size=footprint(o.planned);
+            require(o.p.x>=size.x&&o.p.x<=g.nav.W-size.x&&o.p.z>=size.z&&o.p.z<=g.nav.H-size.z);
+            if(o.planned==Mine)
+                require(std::any_of(g.seams.begin(),g.seams.end(),[&](V p){return sq(p-o.p)==0;}));
+            else require(sq(snapSite(o.planned,o.p)-o.p)==0);
+            return;
+        }
+        require(o.planned==MeshCount&&between(o.focus,1,g.serial));
+        auto site=std::lower_bound(g.all.begin(),g.all.end(),o.focus,[](const Entity& e,int id){return e.id<id;});
+        bool exists=site!=g.all.end()&&site->id==o.focus;
+        if(exists)require(!site->side&&building(site->k));
+        // The site can be destroyed or completed between worker loss and
+        // the next assignment tick. Never recreate it from a stale order.
+        if constexpr(Read)if(!exists||site->hp<=0||site->progress>=1)o.construction=false;
+    });
+    if constexpr(Read)g.buildReserve.erase(std::remove_if(g.buildReserve.begin(),g.buildReserve.end(),
+        [](const Order& o){return !o.construction;}),g.buildReserve.end());
+
+    bool queued=false;
+    for(auto& e:g.all)for(auto& t:e.queue){
+        io(t.replacement);
+        if(!t.replacement)continue;
+        require(!queued&&!e.side&&!e.wing&&e.k==HQ&&t.kind==Engineer&&t.origin==e.id&&
+                !t.loaded&&!t.experimental&&!t.squad&&!t.example&&!t.fromProfile);
+        queued=true;
+    }
+}
+
 // The checksum detects accidental corruption. Validate the payload on its
 // own merits before handing anything to the live simulation.
 uint64_t checksum(const string& bytes){
@@ -655,7 +694,10 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         const bool command=game.career.paint>=6||game.voyage.index>=10||game.career.elite>=10||game.convoy.enabled||game.directives.changed();
         const bool rare=std::any_of(std::begin(game.team),std::end(game.team),hasRareState)||
             std::any_of(game.pickups.begin(),game.pickups.end(),[](const Pickup& p){return p.rareEarths!=0;});
-        const uint32_t version=rare?format:game.botStyle.hasLessons()?14:adaptiveMatch(game)?13:command?12:
+        const bool rebuilding=!game.buildReserve.empty()||std::any_of(game.all.begin(),game.all.end(),[](auto& e){
+            return std::any_of(e.queue.begin(),e.queue.end(),[](auto& t){return t.replacement;});
+        });
+        const uint32_t version=rebuilding?format:rare?15:game.botStyle.hasLessons()?14:adaptiveMatch(game)?13:command?12:
             large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
@@ -669,6 +711,7 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
         if(version>=13)recordAdaptation(out,game);
         if(version>=15)recordRare(out,game);
+        if(version>=16)recordBuildRecovery(out,game);
         uint64_t sum=checksum(bytes);
         bytes.append(reinterpret_cast<const char*>(&sum),sizeof(sum));
         if(!replaceFile(path,bytes))return false;
@@ -699,7 +742,10 @@ bool loadCheckpoint(Game& game,int slot,string& extra,int bank){
         if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
         if(snap.version>=13)recordAdaptation(in,restored);
         if(snap.version>=15)recordRare(in,restored);
+        if(snap.version>=16)recordBuildRecovery(in,restored);
         require(in.at==snap.bytes.size());
+        // All waiting foundations could have expired during the saved tick.
+        if(snap.version>=16&&restored.buildReserve.empty())restored.stopBuildRecovery();
         // A full economy() would also schedule and pay for queued orders.
         for(const auto& e:restored.all)if(restored.rareExtractor(e))++restored.team[e.side].rareMines;
         game=std::move(restored);

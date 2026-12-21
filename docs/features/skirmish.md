@@ -32,7 +32,7 @@ For a hands-off start, choose **[Quick setup](../frames/quick-setup.png) → Dep
 3. **Deploy with Auto** runs once. Turn on **Run automatically on deployment** for subsequent matches. In a manual match, press **O → Run Auto** to start from your current economy. Practice always stays manual.
 4. Press **O** to pause and see [progress](../frames/profile-auto.png). **Stop Auto** prevents new assignments. Existing jobs keep going. Close the panel with **O** or **Esc**.
 
-The starter opening trains the engineers at the HQ, sends them to the nearest two free ore deposits, builds a reactor, then alternates more extractors and power until it reaches the targets. It costs **1,190 metal** before the layout. You pay as the work proceeds. Auto respects existing training and construction, waits for metal and uses idle, unpaired engineers with **Help on**. It can resume a paid site if the first builder is lost. If no more nearby ore is available, claim a deposit manually or stop Auto and lower the target.
+The starter opening trains the engineers at the HQ, sends them to the nearest two free ore deposits, builds a reactor, then alternates more extractors and power until it reaches the targets. It costs **1,190 metal** before the layout. You pay as the work proceeds. Auto respects existing training and construction, waits for metal and uses idle, unpaired engineers with **Auto crew**. It can resume a paid site if the first builder is lost. If no more nearby ore is available, claim a deposit manually or stop Auto and lower the target.
 
 Once the economy is ready, engineers queue the saved layout as a group near the HQ, or near the harbor for a naval yard. The whole layout must fit. If placement fails, use **T** to choose a site yourself. If the slot was empty, save a layout, then use **O → Run Auto** again. The game checks completed work and automatically queues a base only once per match.
 
@@ -222,7 +222,13 @@ The second percentage shows the estimate with one extra unit. Press **G** to add
 
 Hold the **right mouse button** over the battlefield and drag. The ground follows your hand. Drag left to see more ground to the right. Release to stop. You can pan with a group selected, while placing buildings or while choosing a group destination. Your selection, orders and previews stay active.
 
-**Draw a formation.** Select two or more mobile units. Hold **Ctrl** before pressing the right mouse button on open terrain. Drag to draw a [yellow line with dots](../frames/formation.png). Release the mouse at the far end to spread the group out. A longer line gives the units more space. If the view moves, release and try again with Ctrl held first. Hold **Shift** as you release to queue the formation after earlier orders.
+### Guard a line
+
+**Hold position.** Select a mobile unit or group. Hold **Ctrl** before pressing the right mouse button and drag across open ground. Release to station the group at the dots on the [yellow line](../frames/formation.png). A single unit guards the release point. Sentries return to their posts if displaced.
+
+**Patrol a line.** Hold **P** instead and right-drag from one end of the route to the other. A lone unit goes back and forth along the whole line. A group divides it into sections. Pick terrain the units can cross on their own. A unit that needs a ferry to patrol keeps its previous orders.
+
+In either mode, units fire as soon as their weapons are ready and an identified enemy is in range. Units stay on task without chasing targets. Hold **Shift** when releasing to queue the line, or press **X** to stop. A plain right-drag still pans the view.
 
 The camera starts with **Edge pan off**. If you prefer moving the pointer toward a side or corner to pan, press **F2** or click [Edge pan](../frames/mouse-pan.png) above the minimap. Hold **Ctrl** to steady the view while picking a unit. Press **F2** again to turn edge panning off.
 
@@ -238,7 +244,8 @@ Press **M** for the whole map or to return to your last local view. In the overv
 | Shift + left click | Toggle a member of the group |
 | Double-click a friendly unit | Select your available units of the same type across the map |
 | Right click | Move, follow an ally or focus a visible opponent |
-| Ctrl + right drag | Form a line with a selected group |
+| Ctrl + right drag | Hold fixed positions on a line |
+| P + right drag | Patrol the line in sections |
 | Tab, H, E | Select the army, HQ or next engineer |
 | Z, C, V | Cycle land factories, naval yards or airfields |
 | F6, F7 | Preview Recon or Repair. Press again during an active pass to center the camera on it. |
@@ -274,7 +281,7 @@ Units need repairs to regain lost HP. A **Forward depot** on land or water repai
 
 For **base repairs**, select one or more hover engineers and right-click a damaged friendly building on land or water. Each engineer in range restores **9 HP per second** for free. Hold **Shift** and right-click other damaged buildings to visit them in order. Once a building reaches full HP, the engineer continues to the next job or goes idle.
 
-You can also select the damaged building and click [Repair](../frames/structure-repair.png) to send the nearest idle, unpaired engineer, even with **Help off**. Right-clicking an unfinished structure resumes construction.
+You can also select the damaged building and click [Repair](../frames/structure-repair.png) to send the nearest idle, unpaired engineer, even in **Solo builder** mode. Right-clicking an unfinished structure resumes construction.
 
 | Shield | Metal | Power | Radius | Charge | Recharge per second |
 | --- | --- | --- | --- | --- | --- |
@@ -317,15 +324,23 @@ One build cell is two map units wide. Preview or select a utility building to se
 
 [**Extractors**](../frames/3-extractor-sweep.png) search the entire map, including offshore. A number takes up to that many open deposits nearest your click or HQ. **Build all** or **Enter** queues every available deposit in one pass, starting near the engineer's last job and then choosing the nearest next stop. **B**, **1**, **Shift+Enter** does this directly from construction. Plain **Enter** in construction keeps placing just one nearby extractor. This can send the engineer into enemy territory. Unseen enemy buildings stay hidden. The engineer skips occupied sites on arrival. If the queue fills, select another engineer and press **Build all** again.
 
-This is a one-time order. The selected engineer keeps its current job. With [Help on](../frames/auto-work.png), idle, unpaired engineers automatically take one nearby site at a time within 60 map units. **Help off** stops new automatic assignments for the selected engineers. They finish work already assigned. A site costs metal once, when its engineer reaches it and you have enough. Unpaid plans reserve space only for your side. If another player builds there first, your engineer skips that site without spending metal.
+**Auto crew** is the default for new, unpaired engineers. The selected engineer keeps its current construction job. Idle helpers within 60 map units can each pick up another site. This also works with ordinary **B** placements, batches and templates. To reserve new work for one engineer, open **B** and press **B** again for **Solo builder**, or click **Auto crew** in the batch or layout panel. Existing orders keep their original setting.
+
+The batch is a one-time order. Each site costs metal once, when its engineer reaches it and you have enough. Unpaid plans reserve space only for your side. If another player builds there first, your engineer skips that site without spending metal.
 
 ### Finish an interrupted project
 
-A paid building without a builder shows **Paused** and the percentage completed. Your idle engineers with **Help on** look for these projects before taking new Auto build work. They leave projects alone when another builder has a current or queued order for that site.
+**If an Auto crew engineer dies in a solo battle**, an available crew member can take over anywhere on the map. If nobody is free, the HQ uses an engineer already in training or queues one replacement for **90 metal and 1 power**. Production waits for resources. If another engineer takes the work first, the HQ withdraws its automatic hire and refunds any payment. If the replacement dies, the crew tries again. This recovers construction orders, including unpaid plans. It does not replace combat units or reconstruct destroyed buildings.
 
-- Select the structure and click [Resume build](../frames/resume.png) to call the nearest idle, unpaired engineer. This explicit request can reach past the automatic search radius and can use an engineer with Help off.
+- Select an engineer and **right-click a waiting unpaid footprint** to take that job personally. It joins the end of that engineer's queue as a Solo order.
+- While orders are waiting, press **H** and choose **Stop retries** to release unclaimed plans and cancel the automatic hire. Foundations already paid for remain available to finish.
+- A **Solo builder** order never calls for a replacement. If its engineer dies, a surviving paid foundation can still be resumed.
+
+A paid building without a builder shows **Paused** and the percentage completed. Your idle engineers with **Auto crew** look for these projects before taking new Auto build work. They leave projects alone when another builder has a current or queued order for that site.
+
+- Select the structure and click [Resume build](../frames/resume.png) to call the nearest idle, unpaired engineer. This explicit request can reach past the automatic search radius and can use an engineer in **Solo builder** mode.
 - To choose the builder yourself, select it and **right-click the unfinished building**. In an engineer’s **B** menu you can also choose the matching structure and [click the existing footprint](../frames/resume-menu.png). The green outline and **Already paid** confirm the project.
-- **X** stops the selected engineer, clears its remaining orders and turns Help off during construction. Other helpers can take over paid projects. Progress and the original payment stay with the site. **Cancel project** removes the structure and returns the unbuilt portion of the price.
+- **X** stops the selected engineer, clears its remaining orders and switches that engineer to **Solo builder** during construction. Other helpers can take over paid projects. Progress and the original payment stay with the site. **Cancel project** removes the structure and returns the unbuilt portion of the price.
 
 ### Reuse a building layout
 
@@ -339,7 +354,7 @@ Select an engineer or walking HQ and press **T** or click **Templates**. **Build
 4. For a mixed base, pick another building and quantity. **Add** puts that group below the previous one. **Undo** removes the last group. Sketching costs nothing.
 5. Click **Save layout**, then select its [saved card](../frames/rollout-saved.png). Aim at clear terrain. **Fit nearby** can move obstructed sites up to six grid cells along either axis while keeping clear sites fixed. Check the [adjusted preview](../frames/rollout-fit.png) before clicking. The saved plan stays unchanged.
 
-Every site must fit before the game adds any orders. A builder has **256 slots** including current jobs. **Solo builder** keeps the layout in order. With an unpaired engineer, click **Solo builder** to switch to **Auto crew** and let nearby idle engineers work in parallel. Fifty reactors cost **7,000 metal** in total. You can start with zero. **X** clears the selected builder’s orders and releases its unpaid sites. Jobs already taken by other engineers stay with them.
+Every site must fit before the game adds any orders. A builder has **256 slots** including current jobs. **Auto crew** lets nearby idle engineers work in parallel. Click it to switch to **Solo builder** and keep the layout in order with one engineer. Fifty reactors cost **7,000 metal** in total. You can start with zero. **X** clears the selected builder’s orders and releases its unpaid sites. Jobs already taken by other engineers stay with them.
 
 To reuse an existing base, choose **Copy area** and drag around your buildings, including construction sites and unpaid plans. HQs and extractors stay out of the copy. **Replace** opens a fresh sketch. The previous layout remains available until you save over it.
 

@@ -227,6 +227,7 @@ void Game::runOpening(){
     auto* hq=find(0,HQ);
     if(!hq||hq->reboot){run.status="Waiting for HQ";return;}
     std::array<int,MeshCount> ready{},pending{},goals{};
+    for(const auto& o:buildReserve)if(o.planned!=MeshCount)++pending[o.planned];
     Entity* worker=nullptr;
     for(auto& e:all)if(!e.side&&e.hp>0){
         if(e.progress>=1)++ready[e.k];
@@ -273,7 +274,7 @@ void Game::runOpening(){
     run.done=0;
     for(;;){
         if(run.done==run.layoutAt&&!run.base.empty()&&!openingLayoutSent){
-            if(!worker){run.status="Waiting for idle engineer with Help on";return;}
+            if(!worker){run.status="Waiting for an idle Auto crew engineer";return;}
             if(!queueBase(*this,*worker,*hq)){
                 run.active=false;
                 run.status="Layout needs more room. Press T to place it by hand.";
@@ -309,7 +310,7 @@ void Game::runOpening(){
             if(resume(k,label))return;
             if(ready[k]+pending[k]>=target){run.status=label+" in progress";return;}
         }
-        if(!worker){run.status="Waiting for idle engineer with Help on";return;}
+        if(!worker){run.status="Waiting for an idle Auto crew engineer";return;}
         if(t.metal<spec[k].cost){
             run.status=label+"   /   Need "+std::to_string(int(ceilf(spec[k].cost-t.metal)))+" metal";
             return;

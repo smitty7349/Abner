@@ -1297,8 +1297,12 @@ static void checkFlagships(){
 #include "learned_style.h"
 #include "adaptive_ai.h"
 #include "rare_earths.h"
+#include "patrol_line.h"
+#include "build_relief.h"
 int main(){
+    checkBuildRelief();
     checkRareEarths();
+    checkPatrolLine();
     checkLearnedStyle();
     checkAdaptiveAI();
     checkRoutes();

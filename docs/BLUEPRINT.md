@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v28 | Windows x64 | 2026-12-21 | v3.0.3 candidate
+Blueprint v29 | Windows x64 | 2026-12-21 | v3.0.4 candidate
 
 ## 1. Overview
 
@@ -52,7 +52,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **career-N.txt** | ABNER_CAREER version 11 separates player production from combined team results for adaptive commanders. Version 8 supports results for eight sides. It stores lifetime combat honors, per-battle economy, rank, five ten-rank skills, objectives, medals, unit records, appearance, conquest, Academy progress and ten recent results. Earlier careers remain readable.
 
-**checkpoint-N.bin** | Format 15 adds optional Rare Earths balances, progress, research and pickup labels. Rebuild deposit positions from the public layout and count active extractors after restoring entities. Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
+**checkpoint-N.bin** | Format 16 preserves waiting construction orders and the single relief engineer hire. Paid sites retain their IDs and unpaid plans retain exact coordinates. Format 15 adds optional Rare Earths balances, progress, research and pickup labels. Rebuild deposit positions from the public layout and count active extractors after restoring entities. Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
 
 **Campaign** | Each win earns a star. Two more are available for the extra goal and cache target. Winning replays add missing stars. Draws, losses and abandoned games award none.
 
@@ -192,7 +192,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **Skirmish** | Press M to preview all 25 maps. Press X at deployment to switch to Colossal Frontier. Choose up to eight independent HQs, two teams of four or four pairs. Team members share spending, units, sight and scoring. F8 visits an ally. Ctrl+F8 calls reinforcements. Shift+F8 pauses new allied orders. Pick a battlefield, HQ, difficulty and rules. Duels keep five beacons. Frontier supports 5, 10 or 20 outposts. Time and outpost count limit the point target. Each side uses the same starting metal and pace.
 
-**Field** | Right-drag pans. Ctrl + right-drag draws a formation. Right-click orders a move. M shows the full map. Click a friendly marker to zoom in. F2 toggles edge pan. Ctrl suspends it. Q queues orders, I finds idle units and F3 through F5 select a stance.
+**Field** | Right-drag pans. Ctrl + right-drag orders sentry posts. P + right-drag divides a patrol into sections. Both use ordinary visibility and firing rules. Right-click orders a move. M shows the full map. Click a friendly marker to zoom in. F2 toggles edge pan. Ctrl suspends it. Q queues orders, I finds idle units and F3 through F5 select a stance.
 
 **Group view** | Selecting two or more mobile units clears all four edges in battle. Movement, selection, zoom and formations work across the exposed ground. M toggles a whole-map overview. End hides or restores the panels with a group or a single unit. Right-clicks pass through panels except for the visible minimap and outpost shortcuts. Practice and Academy retain their teaching controls.
 
@@ -213,6 +213,8 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 **Soundings** | An original 64-bar score shifts from the menu theme to a denser rhythm as activity rises. WinMM streams 48 kHz stereo. A device failure triggers retries without blocking play.
 
 ## 8. Integrations and AI
+
+**[Auto crew](features/skirmish.md#finish-an-interrupted-project)** | Player construction defaults to sharing work and recovering orders on death. The nearest eligible idle engineer can take over anywhere on the map. The home HQ can queue one relief engineer under normal payment and power rules. An explicit stop releases unpaid plans. A Solo order remains with the designated builder.
 
 **[Rare Earths](features/rare-earths.md)** | In solo battles each side pools mining progress at marked expansion deposits and receives credits for reclaiming enemy wreckage. The Tech Core checks its active tier and charges each choice once per side. Sensors affect detection, Orbital affects subsequent satellite cooldowns and Weapons affects experimental reloads. The player controls the shared research budget on a human team.
 

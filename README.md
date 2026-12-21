@@ -4,7 +4,9 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
-## Version 3.0.3 | Field Command
+## Version 3.0.4 | Field Command
+
+[**Guard a line**](docs/features/skirmish.md#guard-a-line) with **Ctrl + right-drag** to post sentries or **P + right-drag** to patrol. [**Auto crew**](docs/features/skirmish.md#finish-an-interrupted-project) keeps building after a loss. Idle engineers can take over, or the HQ can train a replacement at the usual cost.
 
 [**Rare Earths**](docs/features/rare-earths.md) fund three optional Tech Core upgrades. Press **M** to find violet deposits, build extractors there or salvage enemy wrecks. Press **N** to choose longer sensor range, faster satellite support or quicker experimental fire. Your opening and army costs stay the same.
 
@@ -108,7 +110,7 @@ Choose a mode and use [Match settings](docs/frames/settings.png) under **Player 
 
 1. The Command Mech builds immediately. At a fixed Command Center, train a hover engineer and select it with **E**. Press **B**, choose Extractor and click the nearest gold diamond. Use an engineer for offshore deposits.
 2. Build a power reactor and a land factory. Press **Z** to select the finished factory. Pick a batch of 1, 5 or 10, then click a unit. **Select all** splits a batch between factories. Existing units stay active during a power shortage. Production resumes when enough power is available.
-3. Hold the **right mouse button** and drag to pan. A short right-click gives an order. To spread a group out, hold **Ctrl** first, right-drag the [yellow line](docs/frames/formation.png) across the terrain and release the mouse. Scroll to zoom. **M** shows the whole map. Click a friendly unit there to move in close. **F2** toggles optional edge panning.
+3. Hold the **right mouse button** and drag to pan. A short right-click gives an order. To spread a group out, hold **Ctrl** first, right-drag the [yellow line](docs/frames/formation.png) across the terrain and release the mouse. Hold **P** during a right-drag to patrol instead. Scroll to zoom. **M** shows the whole map. Click a friendly unit there to move in close. **F2** toggles optional edge panning.
 4. Select units and right-click a beacon letter to secure it. **Q** toggles order queuing. **I** cycles idle units. **F3**, **F4** and **F5** choose Balanced, Defense and Attack.
 5. Hover over your own unit or a visible rival to see a [counter and its advantage](docs/frames/counters.png). Select a group and hover over a rival for a [battle estimate](docs/frames/forecast.png). **G** adds a suggested idle unit. Right-click to issue the order.
 
@@ -142,7 +144,7 @@ After impact, an [orange ring](docs/frames/fallout.png) marks **45 seconds of fa
 - To upgrade a whole building type, select one building and choose [Upgrade all](docs/frames/upgrade-all.png). Check the eligible count and total cost. Each advances one tier and returns to full HP when paid. [Cancel all](docs/frames/upgrade-wait.png) clears only the remaining unpaid upgrades of that type.
 - Press **O** at deployment for [Player profiles](docs/frames/profiles.png). By default **Deploy with Auto** trains three engineers, builds four extractors and four reactors, then places your saved layout. Adjust the counts or choose another layout.
 - For an opening that adapts to your play, choose [Quick setup](docs/frames/quick-setup.png) before deploying. Auto starts each match and learns your own choices in the first five minutes. It can train two hover-raiders and a tank until you [teach it a unit mix](docs/features/skirmish.md#teach-your-own-opening). Press **O** to see progress or stop.
-- Press **E**, choose [Auto build](docs/frames/auto-build.png), select a building and type **1–100**. Click **Near HQ** or a map location. Idle engineers with **Help on** share the work as metal arrives. For a saved layout, switch **Solo builder** to **Auto crew**.
+- Press **E**, choose [Auto build](docs/frames/auto-build.png), select a building and type **1–100**. Click **Near HQ** or a map location. Idle engineers share work as metal arrives. Choose **Solo builder** to keep an order with the selected engineer.
 - **B**, **1**, **Shift+Enter** queues every open extractor on land and at sea. **Ctrl+B** then **Extractor** shows the map-wide count and **Build all**. For a crew use **J**, then **Ctrl+E**. A sweep may enter hostile territory.
 - Select a paused building and click [Resume build](docs/frames/resume.png) to send the nearest idle engineer. You can also select an engineer and right-click the site. You keep your progress and pay nothing more.
 - **Share on** lets newly finished or idle factories, naval yards and airfields take waiting orders from matching buildings when resources allow. [Ten orders split across two factories](docs/frames/sharing.png). **Repeat** keeps a queue local.

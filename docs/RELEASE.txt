@@ -1,7 +1,18 @@
-ABNER  /  BREAKWATER                                       VERSION 3.0.3
+ABNER  /  BREAKWATER                                       VERSION 3.0.4
 Windows x64  |  Offline single-player and private LAN Fronts
 
 FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+
+NEW IN 3.0.4
+Ctrl + right-drag posts sentries. P + right-drag divides the route
+among selected units. Both engage visible targets in weapon range.
+
+Auto crew shares work and keeps paid and unpaid orders after a builder
+dies. A spare engineer takes over or the HQ trains a replacement.
+Pick Solo builder to reserve a job for a specific engineer. H opens
+the HQ where you can stop retries. Checkpoint format 16 preserves
+waiting construction and replacement orders. Back up player data
+before reverting to an earlier build.
 
 NEW IN 3.0.3
 Violet deposits and salvaged enemy wrecks yield Rare Earths. Spend

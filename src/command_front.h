@@ -219,6 +219,7 @@ bool App::commandKey(int code,bool ctrl,bool shift){
         }
         if(build&&site&&placingPulse()&&n){pulseBatch=n;return true;}
         if(build&&site&&!placingPulse()){
+            if(code=='B'&&site->k==Engineer&&!site->partner){action(AssistBuild);return true;}
             int slot=n?n:code=='0'?10:code==VK_OEM_MINUS?11:code==VK_OEM_PLUS?12:0;
             if(slot){
                 if(site->fixed&&slot==1)action(Buy+Engineer);
@@ -231,7 +232,7 @@ bool App::commandKey(int code,bool ctrl,bool shift){
                     autoSites(game,*site,Kind(ghost),1,site->p,false);
                 if(sites.empty()){notify("No nearby site. Move the engineer closer or click a legal site.");return true;}
                 V at=sites.front().p;
-                auto why=game.place(*site,Kind(ghost),at,true,true);
+                auto why=game.place(*site,Kind(ghost),at,true,true,site->assist&&!site->partner);
                 if(!why.empty()){notify(why);return true;}
                 ping=at;pingTime=1;message=string(spec[ghost].name)+" queued. Enter repeats, Esc closes.";notice=3;
                 return true;
@@ -295,7 +296,10 @@ void App::fieldOfficer(){
         }
     }
     if(!desk.repairs&&!desk.economy)return;
-    int deposits=0;bool pending=false;
+    int deposits=0;
+    bool pending=std::any_of(game.buildReserve.begin(),game.buildReserve.end(),[](const Order& o){
+        return o.planned==Mine||o.planned==Power;
+    });
     for(auto& b:game.all)if(!b.side&&b.hp>0){
         deposits+=b.k==Mine;
         if((b.k==Mine||b.k==Power)&&b.progress<1)pending=true;

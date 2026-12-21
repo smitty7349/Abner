@@ -191,7 +191,7 @@ struct DirectivePanel {
 };
 enum Action {Start=1,Mode,Help,Pause,Reset,Sound,All,Center,Worker,Repeat,Cancel,Stop,Build,Back,Exit,Speed,Scout,Headquarters,MapView,EdgePan,FixedHQ,
     ManualControls=23,ManualRoles,ManualField,ManualModes,ManualOrders,ManualKeys,ManualCommand,SpecialistGuide=96,GroupPanels,
-    BatchOne=30,BatchFive,BatchTen,AllSites,LocalPower,CancelSite,ShareQueue,AutoBuild,AssistBuild,ResumeSite,Level=45,
+    BatchOne=30,BatchFive,BatchTen,AllSites,LocalPower,CancelSite,ShareQueue,AutoBuild,AssistBuild,ResumeSite,CancelRelief,Level=45,
     Suggest=60,Buy=100,BuyLoaded=180,BuyEmpty,Construct=200,Jump=300,
     PlacePulse=965,
     Relocate,TidalSurge,OrbitFocus,OrbitCargo,
@@ -406,7 +406,7 @@ struct App {
     Entity* hoverTarget();
     Entity* previewTarget();
     V mouse{},down{},ping{};
-    enum Drag {None,Selecting,RightPress,RightUI,Panning,Minimap,Copying,Formation};
+    enum Drag {None,Selecting,RightPress,RightUI,Panning,Minimap,Copying,Formation,PatrolLine};
     Drag drag=None;
     static constexpr float dragThreshold=6;
     int ghost=-1,hover=0,resuming=0;
@@ -504,14 +504,14 @@ struct App {
     void action(int id);
     void key(int code);
     bool dispatchClick(int button);
-    void mouseDown(int button,bool dbl,bool ctrl=false);
+    void mouseDown(int button,bool dbl,bool ctrl=false,bool patrol=false);
     void trackDrag();
     void mouseUp(int button);
     void zoom(float factor);
     void navigate(float seconds,V keys,bool inside);
     void notify(string s);
     void audio(int index);
-    void order(V from,V to,bool line,bool mini);
+    void order(V from,V to,bool line,bool mini,bool patrol=false);
     void select(Kind k);
     void testClient();
     void benchmarkClient();

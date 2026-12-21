@@ -359,7 +359,10 @@ bool Game::idle(const Entity& e)const{
     }
     return true;
 }
+#include "build_relief.h"
+
 void Game::shareConstruction(){
+    dispatchBuildReserve();
     // Finish paid projects first. Bots already have their own recovery pass.
     for(auto& site:all)if(site.progress<1&&site.active()&&!site.mobile()&&!bots[site.side])
         resumeSite(site,true);
@@ -369,15 +372,17 @@ void Game::shareConstruction(){
         leads.push_back(&e);
     if(leads.empty())return;
     for(auto& worker:all){
-        if(worker.k!=Engineer||!worker.assist||worker.partner||!idle(worker))continue;
+        if(worker.k!=Engineer||!worker.assist||worker.partner||worker.disabledUntil>ticks||!idle(worker))continue;
         Entity* source=nullptr;
         size_t index=0;
         float best=autoSiteRadius*autoSiteRadius;
-        for(auto* lead:leads)if(lead->side==worker.side){
+        for(auto* lead:leads)if(lead->side==worker.side&&lead->wing==worker.wing){
             // The lead always keeps its current destination, even while waiting for metal.
             for(size_t i=1;i<lead->orders.size();++i){
                 auto& o=lead->orders[i];
-                if(!o.autoBuild||o.planned==MeshCount||o.focus)continue;
+                if(!o.autoBuild||!o.construction)continue;
+                if(o.focus){auto* site=get(o.focus);if(!site||site->progress>=1)continue;}
+                else if(o.planned==MeshCount)continue;
                 float distance=sq(o.p-worker.p);
                 if(distance>best||(source&&distance==best))continue;
                 best=distance;source=lead;index=i;
@@ -385,6 +390,7 @@ void Game::shareConstruction(){
         }
         if(!source)continue;
         worker.orders.push_back(source->orders[index]);
+        if(auto* site=get(worker.orders.front().focus))site->builder=worker.id;
         source->orders.erase(source->orders.begin()+index);
         worker.finishedTick=-1;
     }
@@ -549,7 +555,7 @@ void Game::walk(Entity& e){
     // destruction must not update that waypoint or reveal the target's fate.
     if(a&&a->side!=e.side&&seen(*a,e.side)!=2){o.focus=0;a=nullptr;}
     if(o.focus&&(!a||(a->carrier&&a->plane()))){e.orders.pop_front();return;}
-    float stop=1.2f;
+    float stop=o.patrol&&!a?.35f:1.2f;
     if(a){
         if(o.repair){
             if(!a->up()||a->side!=e.side||e.k!=Engineer){e.orders.pop_front();return;}
@@ -600,6 +606,9 @@ void Game::walk(Entity& e){
             if(e.orders.size()>1&&a->progress>=1&&
                 !(e.k==Engineer&&a->mobile()&&a->hp<a->type().hp))e.orders.pop_front();
         }else{
+            // A single patrol point is a sentry post. Keep the slot reserved
+            // and return to it after displacement. A queued move releases it.
+            if(o.patrol&&e.orders.size()==1)return;
             Order done=o;e.orders.pop_front();
             if(done.patrol&&!e.orders.empty()&&std::all_of(e.orders.begin(),e.orders.end(),
                 [](auto& step){return step.patrol;}))e.orders.push_back(done);
@@ -647,6 +656,7 @@ void Game::hit(Entity& b,float amount,int source){
     }
     b.hp-=amount;b.hit=.13f;
     if(b.hp>0)return;
+    if(b.k==Engineer)saveBuildOrders(b);
     if(b.partner)unpair(b);
     if(b.side==0||b.sight==2){
         float ttl=!b.mobile()||flagship(b.k)?2.2f:1.35f;
@@ -1044,6 +1054,7 @@ void Game::step(){
     }
     nearby.clear();
     recovery.step(*this);
+    for(auto& e:all)if(e.hp<=0&&e.k==Engineer&&!e.orders.empty())saveBuildOrders(e);
     all.erase(std::remove_if(all.begin(),all.end(),[](auto& a){return a.hp<=0;}),all.end());
     score();
     if(convoy.enabled)convoy.step(*this);

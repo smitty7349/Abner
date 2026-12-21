@@ -1,7 +1,15 @@
-ABNER  /  BREAKWATER                                       VERSION 3.0.2
+ABNER  /  BREAKWATER                                       VERSION 3.0.3
 Windows x64  |  Offline single-player and private LAN Fronts
 
 FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+
+NEW IN 3.0.3
+Violet deposits and salvaged enemy wrecks yield Rare Earths. Spend
+them at a Tech Core on Sensors, Orbital or Weapons. Each upgrade
+helps the whole team for the rest of the match. Normal unit costs
+stay the same. Medium and Hard rivals can send engineers to compete
+for deposits. Checkpoints with Rare Earths data use format 15.
+Keep the previous game and a backup of your saves for rollback.
 
 NEW IN 3.0.2
 Computer commanders plan early investments using their own recent

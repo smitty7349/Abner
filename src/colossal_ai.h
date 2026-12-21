@@ -500,6 +500,7 @@ static void runFront(Game& g,int s,int wing,int style){
            (e.k==HQ||e.k==Core||e.canShare())&&grid.metal>=bank+500+e.upgradeCost()&&
            (!g.career.enabled||grid.crystals>=crystalCost(e))&&g.upgrade(e,wing!=0).empty())break;
     }
+    if(!placed&&!save&&!investing&&!project&&industry)prospectRare(g,s,wing);
     if(!project||assignment.reply==Reply::Training)
         recruitColossal(g,post,bank+save,army,style);
     army.investigate(g,s,wing);

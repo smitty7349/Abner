@@ -76,7 +76,7 @@ bool Game::falseContact(const Entity& ghost,int viewer,V& p)const{
     bool radar=false;
     for(auto& a:all)if(a.side==viewer&&a.up()&&a.disabledUntil<=ticks){
         float d=dist(a.p,p);
-        if(a.k==Radar&&d<radarReach(a.level()))radar=true;
+        if(a.k==Radar&&d<radarReach(a.level(),viewer))radar=true;
         if((a.k==Sweeper&&d<=14)||(a.k==Jet&&d<25)||d<9)return false;
     }
     return radar;

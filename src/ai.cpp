@@ -203,6 +203,56 @@ static int frontierLimitFor(Difficulty level){
     return level==Difficulty::Easy?12:level==Difficulty::Hard?24:18;
 }
 
+// One purchase decision per computer-controlled side. Support wings share
+// the stockpile, so they must never spend the human commander's research.
+static void investRare(Game& g,int side){
+    const auto& t=g.team[side];
+    if(!g.bots[side]||!g.rareEnabled()||!t.core||!t.rareEarths)return;
+    // Save for weapons when a lab is in service, or for faster passes if
+    // the orbital station is online. Otherwise improve early detection.
+    int goal=0;
+    if(t.coreTier>=3&&!t.research[2]&&std::any_of(g.all.begin(),g.all.end(),[&](const Entity& e){
+        return e.side==side&&e.experimental&&e.up();
+    }))goal=2;
+    else if(t.coreTier>=2&&!t.research[1]&&g.space.ports[side].ready())goal=1;
+    if(!t.research[goal]&&t.rareEarths>=rareSpecs[goal].cost)g.researchRare(side,goal,true);
+}
+
+static bool needsRareMine(const Game& g,int side){
+    const auto& t=g.team[side];
+    if(!g.bots[side]||!g.rareEnabled()||g.difficulty==Difficulty::Easy||!t.core||
+       t.powerWait||t.freePower()<4||g.rareSeams.empty()||g.rareSources(side))return false;
+    int remaining=0;
+    for(int i=0;i<int(rareSpecs.size());++i)if(!t.research[i])remaining+=rareSpecs[i].cost;
+    return t.rareEarths<remaining&&t.metal>=spec[Mine].cost+spec[Power].cost+spec[Engineer].cost;
+}
+
+static void prospectRare(Game& g,int side,int wing){
+    if(!needsRareMine(g,side))return;
+    // Keep a builder home and send at most one expedition across the team.
+    vector<Entity*> idle;
+    for(auto& e:g.all)if(e.side==side&&e.hp>0){
+        if(e.k==Mine&&g.rareDeposit(e.p))return;
+        if(e.k!=Engineer||!e.up())continue;
+        for(const auto& o:e.orders)if(o.planned==Mine&&g.rareDeposit(o.p))return;
+        if(e.wing!=wing||e.partner||e.wave||e.disabledUntil>g.ticks)continue;
+        if(g.idle(e))idle.push_back(&e);
+    }
+    if(idle.size()<2)return;
+    V home=g.nav.home(g.seat(side,wing));
+    auto sites=g.rareSeams;
+    std::stable_sort(sites.begin(),sites.end(),[home](V a,V b){return sq(a-home)<sq(b-home);});
+    for(V p:sites){
+        auto* worker=*std::min_element(idle.begin(),idle.end(),[p](auto* a,auto* b){return sq(a->p-p)<sq(b->p-p);});
+        if(std::any_of(g.all.begin(),g.all.end(),[&](const Entity& e){
+            return e.side!=side&&g.seen(e,side)==2&&g.canHit(e,*worker)&&dist(e.p,p)<e.type().range+6;
+        }))continue;
+        // A forward site uses the same deferred order as Auto build.
+        // Hidden structures block it only when the engineer arrives.
+        if(g.stamp(*worker,{{Mine,p}},true,true).empty())return;
+    }
+}
+
 #include "directive_ai.h"
 #include "colossal_ai.h"
 
@@ -478,6 +528,7 @@ void Game::bot(int s){
     int turn=t.turn++;
     const bool easy=difficulty==Difficulty::Easy,hard=difficulty==Difficulty::Hard;
     t.think=time+(easy?5.5f:hard?1.4f:2.5f)/rate();
+    investRare(*this,s);
     if((nav.colossal||teams)&&mode==MatchMode::Frontier){
         runFront(*this,s,0,strategy(*this,s,0));
         return;
@@ -499,7 +550,7 @@ void Game::bot(int s){
     const bool hill=mode==MatchMode::Hill,siege=mode==MatchMode::Siege,frontier=mode==MatchMode::Frontier;
     int workers=0;
     for(auto& e:all)if(e.side==s&&e.k==Engineer&&e.up())++workers;
-    bool expand=hard&&find(s,Factory,false)&&t.freePower()>1&&t.metal>=spec[Engineer].cost;
+    bool expand=(hard||needsRareMine(*this,s))&&find(s,Factory,false)&&t.freePower()>1&&t.metal>=spec[Engineer].cost;
     // Do not let an extra worker consume the money for the first income source.
     bool extra=workers<openingCrew(*this)&&t.freePower()>1&&t.metal>=spec[Engineer].cost+spec[Mine].cost;
     if((!workers||extra||(workers<2&&expand))&&hq->queue.empty())enqueue(*hq,Engineer);
@@ -666,6 +717,7 @@ void Game::bot(int s){
             }
         }
     }
+    if(!placed&&!save&&started[Mine]>=2&&started[Factory])prospectRare(*this,s,0);
     commission(*this,s,capital,army,save);
     if(frontier){
         recruitFrontier(*this,s,save,army,style);

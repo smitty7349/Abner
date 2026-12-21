@@ -58,7 +58,9 @@ static void checkCheckpoints(){
         large.team[0].metal=0;
         auto deposits=freeDeposits(large,eng,eng.p,int(large.seams.size()));
         assert(deposits.size()==160&&large.stamp(eng,deposits,true,true).empty());
+        large.team[7].rareEarths=7;
         assert(saveCheckpoint(large,2,session,2)&&loadCheckpoint(resumed,2,out,2)&&out==session);
+        assert(resumed.team[7].rareEarths==7&&!resumed.team[0].rareEarths);
         auto* restored=resumed.get(eng.id);
         assert(restored&&restored->orders.size()==deposits.size());
         for(size_t j=0;j<deposits.size();++j){
@@ -476,6 +478,61 @@ static void checkCheckpoints(){
         adaptive.recon={};
         style.preference[Tank]=-1;
         assert(!saveCheckpoint(adaptive,0,session));
+        assert(saveCheckpoint(g,0,session));
+    }
+    {
+        // Format 15 appends only the stockpiles, production fractions,
+        // research flags and current pickup amounts to a complete v14 image.
+        Game ore;
+        ore.bots[1]=false;
+        ore.botStyle.lessons[1][Tank]=70;
+        auto at=std::find_if(ore.seams.begin(),ore.seams.end(),[&](V p){return ore.rareDeposit(p);});
+        assert(at!=ore.seams.end());
+        ore.add(0,Mine,*at);
+        ore.pickups.push_back({*at,35,1.5f});
+        ore.economy();
+        assert(saveCheckpoint(ore,0,session));
+        const auto previous=read();
+        assert(previous[8]==14);
+        auto& mine=ore.team[0];
+        mine.rareTicks=rareInterval-1;
+        assert(saveCheckpoint(ore,0,session)&&read()[8]==15);
+        mine.rareTicks=0;mine.research={true,false,true};
+        assert(saveCheckpoint(ore,0,session)&&read()[8]==15);
+        mine.rareTicks=rareInterval-1;
+        ore.team[1].rareEarths=rareCap;
+        ore.pickups[0].rareEarths=2;
+        assert(saveCheckpoint(ore,0,session));
+        auto image=read();
+        assert(loadCheckpoint(resumed,0,out)&&out==session);
+        assert(resumed.team[0].rareMines==1&&resumed.team[0].rareTicks==rareInterval-1);
+        assert(resumed.team[0].research==mine.research&&resumed.team[1].rareEarths==rareCap);
+        assert(resumed.pickups[0].rareEarths==2&&resumed.botStyle.lessons==ore.botStyle.lessons);
+        assert(saveCheckpoint(resumed,0,out)&&read()==image);
+        ore.step();resumed.step();
+        assert(resumed.team[0].rareEarths==1&&!resumed.team[0].rareTicks);
+        assert(saveCheckpoint(ore,0,session));
+        auto next=read();
+        assert(saveCheckpoint(resumed,0,out)&&read()==next);
+
+        // A corrected checksum cannot bypass field validation.
+        const size_t start=previous.size()-sizeof(uint64_t);
+        auto corrupt=[&](size_t offset,int value){
+            auto data=image.substr(0,image.size()-sizeof(uint64_t));
+            data.at(start+offset)=char(value);
+            reject(withChecksum(data));
+        };
+        corrupt(0,rareCap+1);
+        corrupt(0,rareCap); // fraction behind a full stockpile
+        corrupt(2*sizeof(int)-1,1); // out-of-range production fraction
+        corrupt(2*sizeof(int),2); // invalid research flag
+        corrupt(image.size()-previous.size()-sizeof(int),3); // oversized pickup
+        write(previous);
+        assert(loadCheckpoint(resumed,0,out)&&out==session);
+        auto& legacy=resumed.team[0];
+        assert(legacy.rareMines==1&&!legacy.rareEarths&&!legacy.rareTicks&&!resumed.team[1].rareEarths);
+        assert(!legacy.research[0]&&!legacy.research[2]&&!resumed.pickups[0].rareEarths);
+        assert(saveCheckpoint(resumed,0,out)&&read()==previous);
         assert(saveCheckpoint(g,0,session));
     }
     // A second profile can suspend a completely different campaign match.

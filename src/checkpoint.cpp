@@ -15,7 +15,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=14;
+constexpr uint32_t legacyFormat=3,format=15;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -529,6 +529,24 @@ void recordAdaptation(IO& io,G& g){
     }
 }
 
+bool hasRareState(const Side& s){
+    return s.rareEarths||s.rareTicks||s.research!=std::array<bool,rareSpecs.size()>{};
+}
+
+// Format 15 appends match-only balances. The regenerated map and restored
+// buildings determine which extractors are working, even for older saves.
+template<class IO,class G>
+void recordRare(IO& io,G& g){
+    for(int i=0;i<maxSides;++i){
+        auto& s=g.team[i];
+        io(s.rareEarths,s.rareTicks,s.research);
+        require(between(s.rareEarths,0,rareCap)&&between(s.rareTicks,0,rareInterval-1));
+        require(s.rareEarths<rareCap||!s.rareTicks);
+        require(i<g.players||!hasRareState(s));
+    }
+    for(auto& p:g.pickups){io(p.rareEarths);require(between(p.rareEarths,0,2));}
+}
+
 // The checksum detects accidental corruption. Validate the payload on its
 // own merits before handing anything to the live simulation.
 uint64_t checksum(const string& bytes){
@@ -635,7 +653,10 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         const bool large=game.nav.colossal||game.teams||!game.barrages.empty()||
             std::any_of(game.all.begin(),game.all.end(),[](auto& e){return e.experimental;});
         const bool command=game.career.paint>=6||game.voyage.index>=10||game.career.elite>=10||game.convoy.enabled||game.directives.changed();
-        const uint32_t version=game.botStyle.hasLessons()?format:adaptiveMatch(game)?13:command?12:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
+        const bool rare=std::any_of(std::begin(game.team),std::end(game.team),hasRareState)||
+            std::any_of(game.pickups.begin(),game.pickups.end(),[](const Pickup& p){return p.rareEarths!=0;});
+        const uint32_t version=rare?format:game.botStyle.hasLessons()?14:adaptiveMatch(game)?13:command?12:
+            large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
         record(out,game,extra);
@@ -647,6 +668,7 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         if(version>=10)recordCombat(out,game);
         if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
         if(version>=13)recordAdaptation(out,game);
+        if(version>=15)recordRare(out,game);
         uint64_t sum=checksum(bytes);
         bytes.append(reinterpret_cast<const char*>(&sum),sizeof(sum));
         if(!replaceFile(path,bytes))return false;
@@ -676,7 +698,10 @@ bool loadCheckpoint(Game& game,int slot,string& extra,int bank){
         }
         if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
         if(snap.version>=13)recordAdaptation(in,restored);
+        if(snap.version>=15)recordRare(in,restored);
         require(in.at==snap.bytes.size());
+        // A full economy() would also schedule and pay for queued orders.
+        for(const auto& e:restored.all)if(restored.rareExtractor(e))++restored.team[e.side].rareMines;
         game=std::move(restored);
         extra=std::move(session);
         lastSeen[slot][bank]={true,snap.sum};

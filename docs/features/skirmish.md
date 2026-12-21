@@ -367,6 +367,12 @@ When metal runs short, choose **Queue**. An upgrade applies when the prerequisit
 
 Upgrades apply to that site. The highest active Tech Core also boosts all your production lines. A tier 3 factory and tier 3 Tech Core together train at **2.4×** the normal rate for your mode. Multiple producers still work in parallel. Upgrades leave unit power requirements unchanged.
 
+### Research at a Tech Core
+
+Open the map with **M**. Violet diamonds mark [Rare Earth deposits](rare-earths.md). Select a hover engineer, press **B**, then **1** and click a deposit. Each working extractor there yields metal plus **1 RE every 45 seconds**. An engineer or salvage crawler can also reclaim enemy wrecks for **1 RE**, or **2 RE** for heavy units.
+
+Select a Tech Core with **N**. Buy **Sensors** at tier 1 for 4 RE (**F3**, +20% radar and sonar range), **Orbital** at tier 2 for 6 RE (**F4**, 20% shorter cooldown on future passes) or **Weapons** at tier 3 for 8 RE (**F5**, 20% shorter experimental reloads). Each purchase covers the whole side until the match ends. The tables show base values before research.
+
 ## Satellite support
 
 Upgrade your HQ to tier 2 for **320 metal**, then upgrade a completed Tech Core to tier 2 for **400 metal**. You can now call either pass with any group selected. Use the buttons at the top right or press a shortcut.

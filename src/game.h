@@ -265,6 +265,14 @@ struct Stocks {int pulse=0,stasis=0;};
 inline const char* pulseName(bool water){return water?"Echo mine":"Pulse mine";}
 inline constexpr int resourceCap=99,salvageBatch=10,biomassCost=4,boostDuration=30*ticksPerSecond;
 inline constexpr float biomassRate=1.25f;
+inline constexpr int rareCap=30,rareInterval=45*ticksPerSecond;
+struct RareSpec {const char* name;int cost;const char* effect;};
+// The index plus one is the minimum active Tech Core tier.
+inline constexpr std::array<RareSpec,3> rareSpecs{{
+    {"Sensors",4,"+20% radar and sonar range"},
+    {"Orbital",6,"-20% satellite cooldown"},
+    {"Weapons",8,"-20% experimental reload time"}
+}};
 inline int crystalCost(const Entity& e){
     if(!e.upgradeable()||e.tier>=3)return 0;
     return (trainedUnit(e.k)&&!flagship(e.k)?2:5)*e.tier;
@@ -276,6 +284,15 @@ struct Side {
     int cap=0,load=0,reserved=0,units=0,held=0,turn=0;
     int trees=0,rocks=0;
     int crystals=5,biomass=0;
+    int rareEarths=0,rareTicks=0;
+    int rareMines=0; // Derived from active extractors at each economy update.
+    std::array<bool,rareSpecs.size()> research{};
+    int collectRare(int amount){
+        int gained=min(amount,rareCap-rareEarths);
+        rareEarths+=gained;
+        if(rareEarths==rareCap)rareTicks=0;
+        return gained;
+    }
     int crystalTicks=0,biomassTicks=0; // Fractional income, saved between ticks.
     int boostTicks=0;
     bool boosting=false;
@@ -322,7 +339,7 @@ struct Cover {
     unsigned short trees=0,rocks=0;
     bool spent=false,cleared=false;
 };
-struct Pickup {V p;int amount;float until;int crystals=0,biomass=0;};
+struct Pickup {V p;int amount;float until;int crystals=0,biomass=0,rareEarths=0;};
 struct BatchResult {int added=0;string error;};
 struct UpgradeBatch {
     int count=0,cost=0; // New upgrades only, excluding orders already pending.
@@ -511,6 +528,21 @@ struct Game {
     vector<Beacon> beacons;
     std::array<Flag,2> flags;
     vector<V> seams;
+    vector<V> rareSeams;
+    void markRareDeposits();
+    bool rareEnabled()const{return combatRewards&&!practice;}
+    bool rareDeposit(V p)const;
+    bool rareExtractor(const Entity& e)const;
+    int rareSources(int side)const{return rareEnabled()?team[side].rareMines:0;}
+    int rareSalvage(int side,const Wreck& wreck)const;
+    string researchRare(int side,int index,bool commit);
+    int passCooldown(int side,Satellite kind)const{
+        int seconds=satelliteSpecs[int(kind)].cooldown;
+        return team[side].research[1]?seconds*4/5:seconds;
+    }
+    float reloadDelay(const Entity& e)const{
+        return e.type().delay*(e.experimental&&team[e.side].research[2]?.8f:1.f);
+    }
     vector<Effect> fx;
     vector<Fallout> fallout;
     vector<Barrage> barrages;
@@ -580,7 +612,10 @@ struct Game {
     void schedule();
     void economy();
     void scan();
-    float radarReach(int tier)const{return radarRadius(tier)*(career.sky(ticks,nav.seed)==2?.9f:1.f);}
+    float radarReach(int tier,int side=0)const{
+        return radarRadius(tier)*(team[side].research[0]?1.2f:1.f)*(career.sky(ticks,nav.seed)==2?.9f:1.f);
+    }
+    float sonarReach(int tier,int side=0)const{return sonarRadius(tier)*(team[side].research[0]?1.2f:1.f);}
     int seen(const Entity& e,int side)const{return players==2?e.sight:e.contacts[side];}
     void score();
     void step();

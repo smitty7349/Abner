@@ -762,7 +762,7 @@ void Game::fight(Entity& e){
             e.face=atan2f(a.p.x-e.p.x,e.p.z-a.p.z);
             facing=priority;
         }
-        cooldown=e.type().delay*(e.formation==SiegeLine?.8f:1.f)*(veteran(e)>=3?.92f:1.f);
+        cooldown=reloadDelay(e)*(e.formation==SiegeLine?.8f:1.f)*(veteran(e)>=3?.92f:1.f);
         if(coast::battery(*this,e))cooldown*=.85f;
         if(siege){
             barrages.push_back({a.p,e.id,e.side,ticks+barrageDelay});
@@ -957,7 +957,7 @@ void Game::step(){
             if(space.drops.enabled)space.drops.scout(*this,s);
         }
     }
-    if(career.enabled)updateResources(*this);
+    if(career.enabled||rareEnabled())updateResources(*this);
     if(teams&&!practice&&ticks%60==1){
         for(int s=0;s<players;++s)if(s||allyAuto)
             for(int wing=1;wing<teamSize();++wing)supportWing(s,1+(wing-1+ticks/60)%(teamSize()-1));

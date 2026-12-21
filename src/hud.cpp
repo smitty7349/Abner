@@ -33,7 +33,8 @@ static string decimal(double n,int precision=2){
     return result;
 }
 static string mineHint(const Game& g){
-    return "On ore only  /  +"+decimal(4*g.rate()*g.mineBonus(0,false))+" land or +"+decimal(6*g.rate()*g.mineBonus(0,true))+" offshore";
+    return "Ore   +"+decimal(4*g.rate()*g.mineBonus(0,false))+" land or +"+decimal(6*g.rate()*g.mineBonus(0,true))+" offshore"+
+        (g.rareEnabled()?"    /    Violet sites add 1 RE per 45s":"");
 }
 static string duration(float t){
     char text[32];sprintf_s(text,"%02d:%02d",int(t)/60,int(t)%60);return text;
@@ -102,7 +103,7 @@ struct Paint {
         auto ranges=[&](Kind k,V p,int tier){
             if(k==Radar){
                 draw(p,a.game.radarReach(tier),ice);
-                draw(p,sonarRadius(tier),violet);
+                draw(p,a.game.sonarReach(tier),violet);
             }else if(k==Jammer)draw(p,jammerRadius(tier),gold);
             else if(k==Arty)draw(p,spec[Arty].range,gold);
         };
@@ -121,7 +122,7 @@ struct Paint {
         };
         if(k==Radar){
             label(x,"Radar",a.game.radarReach(tier),ice);
-            label(x+106,"Sonar",sonarRadius(tier),violet);
+            label(x+106,"Sonar",a.game.sonarReach(tier),violet);
         }else if(k==Jammer)label(x,"Jammer radius",jammerRadius(tier),gold);
         else if(k==Arty)label(x,"Bombard range",spec[Arty].range,gold);
     }
@@ -173,11 +174,18 @@ struct Paint {
         line(p+V{-.35f,-.58f}*size,p+V{-.35f,.59f}*size,white,max(1.f,size*.1f));
         box({p.x-.32f*size,p.z-.53f*size,.85f*size,.61f*size},color);
     }
+    void oreMarker(V q,bool rare,float radius){
+        if(!rare){ring(q,radius,gold,0);return;}
+        // A ringed diamond stays distinct from ordinary ore at map scale.
+        ring(q,radius+2.3f,deep,0,.95f);
+        diamond(q,radius+1.5f,violet);
+        ring(q,radius*.72f,gold,0);
+    }
     void deploymentMap(Rect b){
         auto& g=a.game;
         auto point=[&](V p){return V{b.x+b.w*p.x/g.nav.W,b.y+b.h*p.z/g.nav.H};};
         dc->DrawBitmap(r.map.Get(),b.box());
-        for(auto& seam:g.seams)ring(point(seam),2,gold,0);
+        for(auto& seam:g.seams)oreMarker(point(seam),g.rareDeposit(seam),2);
         for(auto& relay:g.beacons){
             auto at=point(relay.p);
             ring(at,7,deep,0);diamond(at,5,gold);
@@ -540,20 +548,29 @@ struct Paint {
         }
         bool distant=g.nav.colossal&&k<4;
         for(auto p:g.seams){
-            bool open=true;for(auto& e:g.all)if(e.k==Mine&&dist(e.p,p)<1)open=false;
-            if(open){
-                V q=ground(p);
-                if(distant){ring(q,2.6f,deep,0,.85f);ring(q,1.65f,gold,0,.85f);continue;}
-                ring(q,k*1.69f,gold,1.6f,.86f,pitch);
-                if(k<13||a.ghost==Mine){
-                    ring(q,7,deep,0,.87f);diamond(q,5,gold);
-                    if(a.ghost==Mine&&k>11){
-                        if(q.x<0||q.x>v.w)continue;
-                        float x=clamp(q.x,61.f,v.w-61);
-                        bool sea=g.nav.coast(p)<0;
-                        box({x-58,q.z-38,116,22},deep,.94f,2);
-                        center({x,q.z-27},"+"+decimal((sea?6:4)*g.rate())+(sea?" /s offshore":" /s on land"),12,gold,2);
-                    }
+            V q=ground(p);
+            bool rare=g.rareDeposit(p);
+            bool open=true;
+            for(auto& e:g.all)if(e.k==Mine&&(!e.side||g.seen(e,0)==2)&&sq(e.p-p)<1){open=false;break;}
+            if(!open){
+                if(rare)ring(q,max(5.f,k*1.9f),violet,1.7f,.9f,pitch);
+                continue;
+            }
+            if(distant){
+                if(!rare)ring(q,2.6f,deep,0,.85f);
+                oreMarker(q,rare,1.65f);continue;
+            }
+            ring(q,k*1.69f,rare?violet:gold,1.6f,.86f,pitch);
+            if(rare||k<13||a.ghost==Mine){
+                ring(q,7,deep,0,.87f);diamond(q,5,rare?violet:gold);
+                if(rare)ring(q,2,gold,0);
+                if(a.ghost==Mine&&k>11){
+                    if(q.x<0||q.x>v.w)continue;
+                    float x=clamp(q.x,61.f,v.w-61);
+                    bool sea=g.nav.coast(p)<0;
+                    box({x-58,q.z-(rare?56:38),116,rare?40.f:22.f},deep,.94f,2);
+                    center({x,q.z-27},"+"+decimal((sea?6:4)*g.rate()*g.mineBonus(0,sea))+(sea?" /s offshore":" /s on land"),12,gold,2);
+                    if(rare)center({x,q.z-45},"+1 RE / 45s",12,violet,2);
                 }
             }
         }
@@ -794,9 +811,10 @@ struct Paint {
             string label="+"+std::to_string(pickup.amount)+" metal";
             if(pickup.crystals)label+="   +"+std::to_string(pickup.crystals)+" crystal";
             if(pickup.biomass)label+="   +"+std::to_string(pickup.biomass)+" bio";
+            if(pickup.rareEarths)label+="   +"+num(pickup.rareEarths)+" RE";
             float width=16+float(label.size())*7;
             box({p.x-width/2,p.z-12,width,24},deep,.92f,3);
-            center(p,label,14,gold,2,width);
+            center(p,label,14,pickup.rareEarths?violet:gold,2,width);
         }
         if(v.span<120)for(const auto& note:g.combatNotices){
             float rise=a.prefs.reduced?0:20*(1.5f-note.until+g.time);
@@ -921,15 +939,21 @@ struct Paint {
         float w=v.w,h=v.h,m=w/2;
         auto& t=g.team[0];auto& foe=g.team[1];
         box({0,0,w,62},deep,.96f);box({0,61,w,1},edge);
-        mark({31,30},15,gold);
-        struct Stat {string title,label;Color c;};
-        Stat stats[]={{"METAL",num(t.metal)+"  +"+decimal(t.income),gold},
-          {"POWER",std::to_string(t.load+t.reserved)+" / "+std::to_string(t.cap),
-           t.powerWait||t.freePower()<0?red:t.freePower()==0?gold:green},{"UNITS",std::to_string(t.units),ice}};
-        for(int i=0;i<3;++i){
-            float x=67+114.f*i;
-            text(x,17,stats[i].title,11,muted,2);
-            text(x,39,stats[i].label,stats[i].label.size()>10?14:17,stats[i].c,3,109);
+        mark({25,30},13,gold);
+        auto stat=[&](float x,float width,string title,string value,Color color){
+            text(x,17,title,11,muted,2,width);
+            text(x,39,value,float(value.size())*10>width?13:17,color,3,width);
+        };
+        stat(50,115,"METAL",num(t.metal)+"  +"+decimal(t.income),gold);
+        stat(169,82,"POWER",num(t.load+t.reserved)+" / "+num(t.cap),
+             t.powerWait||t.freePower()<0?red:t.freePower()==0?gold:green);
+        stat(255,47,"UNITS",num(t.units),ice);
+        if(g.rareEnabled()){
+            bool full=t.rareEarths==rareCap;
+            stat(305,79,"RARE EARTHS",num(t.rareEarths)+(full?"  FULL":"  +"+num(g.rareSources(0))+"/45s"),violet);
+            box({305,53,72,2},edge);
+            float fill=full?1.f:float(t.rareTicks)/rareInterval;
+            if(fill>0)box({305,53,72*fill,2},violet);
         }
         MatchMode mode=g.practice?MatchMode::Classic:g.mode;
         bool flags=mode==MatchMode::Flags,hill=mode==MatchMode::Hill,siege=mode==MatchMode::Siege;
@@ -1116,7 +1140,7 @@ struct Paint {
         btn({114,h-177,118,22},EdgePan,a.edgePan?"Edge pan on  F2":"Edge pan off  F2",
             a.edgePan?"Hold Ctrl to steady the view. Right-drag to pan.":"Right-drag to pan. F2 also lets the pointer pan near the edges.",false,12);
         dc->DrawBitmap(r.map.Get(),minimap.box());
-        for(auto p:g.seams)ring(v.miniPoint(p),g.nav.colossal?1.f:1.8f,gold,0);
+        for(auto p:g.seams)oreMarker(v.miniPoint(p),g.rareDeposit(p),g.nav.colossal?1.f:1.8f);
         surfacePods(true);
         for(auto& ghost:g.all)if(ghost.side){
             V point;
@@ -1412,8 +1436,8 @@ struct Paint {
             text(left+85,y+15,i?"F7":"F6",13,white,4,24,2);
             center({left+59,y+35},label,13,live?c:placing?gold:block.empty()?white:muted,1,115);
             if(waiting){
-                float fraction=live?(pass.until-g.ticks)*dt/info.seconds:1-(pass.ready-g.ticks)*dt/info.cooldown;
-                box({left,y+48,119*fraction,3},live?c:dim);
+                float fraction=live?(pass.until-g.ticks)*dt/info.seconds:1-(pass.ready-g.ticks)*dt/g.passCooldown(0,kind);
+                box({left,y+48,119*clamp(fraction,0.f,1.f),3},live?c:dim);
             }
             a.buttons.push_back({card,ReconPass+i,hint});
         }
@@ -1428,12 +1452,41 @@ struct Paint {
         orbitalGlyph({283,y+28},c,false);
         text(305,y+27,string(info.name)+" satellite",21,white,2);
         text(274,y+57,std::to_string(info.cost)+" metal    /    "+std::to_string(info.power)+" power",15,c,2);
-        text(274,y+82,std::to_string(info.seconds)+"s active    /    "+std::to_string(info.cooldown)+"s cooldown",13,muted);
+        text(274,y+82,std::to_string(info.seconds)+"s active    /    "+std::to_string(a.game.passCooldown(0,kind))+"s cooldown",13,muted);
         text(566,y+26,"Click the battlefield or minimap to deploy",17,c,2);
         text(566,y+55,kind==Satellite::Recon?"Reveals units and buildings. Submarines still need normal spotting.":
             "Restores "+num(orbitalRepairRate)+" HP/s to your mobile units, including aircraft.",14,white,1,w-770);
         text(566,y+82,"Radius "+num(info.radius)+"    /    M for full map    /    Right-drag to pan",14,muted);
         btn({w-187,y+24,152,56},CancelPass,"Cancel    Esc","Cancel before paying");
+    }
+    void researchPanel(float y){
+        auto& g=a.game;
+        const auto& team=g.team[0];
+        // Use the vacant left end of the command row. No extra map area
+        // is claimed, including on screens with the minimum logical width.
+        float step=min(211.f,(a.v.w-548-253)/float(rareSpecs.size()));
+        const char* summary[]={"+20% radar and sonar","-20% satellite cooldown","-20% experimental reload"};
+        for(int i=0;i<int(rareSpecs.size());++i){
+            const auto& tech=rareSpecs[i];
+            bool done=team.research[i];
+            string error=g.researchRare(0,i,false);
+            bool ready=error.empty()&&!done;
+            Rect card{253+i*step,y,step-6,37};
+            bool hot=card.has(a.mouse);
+            Color c=done?green:ready?violet:muted;
+            box(card,hot?0x28475a:done?0x143438:deep,.98f,2);
+            outline(card,hot?white:ready||done?c:edge);
+            text(card.x+7,y+10,"F"+num(i+3)+"   "+tech.name,12,c,2,card.w-75);
+            text(card.x+card.w-66,y+10,done?"Active":num(team.rareEarths)+" / "+num(tech.cost)+" RE",12,c,2,59,2);
+            string detail=!done&&team.coreTier<=i?"Needs Tech Core "+num(i+1):summary[i];
+            text(card.x+7,y+25,detail,12,ready?white:muted,1,card.w-12);
+            float fill=done?1.f:min(1.f,float(team.rareEarths)/tech.cost);
+            if(fill>0)box({card.x+1,y+35,(card.w-2)*fill,2},done?green:violet);
+            string hint=string(tech.effect)+"    /    ";
+            if(done)hint+="Active for this battle";
+            else hint+="Costs "+num(tech.cost)+" RE    /    "+(ready?"Buy once for your team":error);
+            a.buttons.push_back({card,RareResearch+i,hint});
+        }
     }
     void nukePanel(Entity& e,float x,float y){
         auto& g=a.game;auto& n=g.team[0].nuke;
@@ -1536,7 +1589,7 @@ struct Paint {
             string speed=decimal(1+.5f*step)+"x training";
             if(e.experimental){
                 if(e.k==Factory)return "One experimental slot    /    10 power";
-                if(e.k==Arty)return "320 peak damage    /    16s reload";
+                if(e.k==Arty)return "320 peak damage    /    "+decimal(g.reloadDelay(e),1)+"s reload";
                 return "620 shield    /    Protects allies within 10";
             }
             if(trainedUnit(e.k)){
@@ -1553,7 +1606,7 @@ struct Paint {
             case Field:return speed+", repairs "+n(19+7*step)+" HP/s";
             case Factory:case Yard:return speed+" at this site";
             case Core:return step?"+"+n(10*step)+"% training, +"+n(25*step)+"% construction":"Unlocks advanced units";
-            case Radar:return "Radar "+decimal(a.game.radarReach(tier))+"    /    Sonar "+decimal(sonarRadius(tier));
+            case Radar:return "Radar "+decimal(a.game.radarReach(tier))+"    /    Sonar "+decimal(a.game.sonarReach(tier));
             case Jammer:return "Jammer radius "+decimal(jammerRadius(tier));
             case Depot:return n(19+7*step)+" HP/s within "+n(9+2*step)+" units";
             case ShieldHub:return n(600+300*step)+" shield, radius "+n(14+3*step)+", +"+n(40+10*step)+"/s";
@@ -1690,7 +1743,9 @@ struct Paint {
         if(a.aimingSatellite()||(a.v.overview()&&g.beacons.size()>5))return;
         if(details){
             bool teaching=a.school.active()&&a.school.id()!=29&&a.school.id()!=25;
-            if(e&&e->up()&&e->upgradeable()&&a.selected.size()==1&&!teaching){
+            // At full zoom keep the expansion seams visible beside the research controls.
+            bool surveying=e&&g.rareEnabled()&&a.v.overview()&&(e->k==Core||e->k==Mine);
+            if(e&&e->up()&&e->upgradeable()&&a.selected.size()==1&&!teaching&&!surveying){
                 top=tierPanel(*e,top);
             }
             if(e&&e->up()&&transport(e->k)&&!e->partner&&a.selected.size()==1){
@@ -2171,7 +2226,7 @@ struct Paint {
         if(a.build&&e&&(e->builds()||e->fixed)){
             if(a.ghost==Radar){
                 text(273,y+23,"Radar    "+decimal(a.game.radarReach(1)),14,ice,2);
-                text(273,y+49,"Sonar    "+decimal(sonarRadius(1)),14,violet,2);
+                text(273,y+49,"Sonar    "+decimal(a.game.sonarReach(1)),14,violet,2);
             }else text(273,y+26,a.queueMode&&!e->fixed?"Queue build":"Construction",19,white,2);
             V cursor=v.world(a.mouse);
             if(!a.preview.empty())cursor=a.preview.front().p;
@@ -2208,8 +2263,9 @@ struct Paint {
                 string power=k==Power?"+12":std::to_string(drain(k));
                 center({b.x+b.w/2,b.y+29},num(s.cost)+" M    "+power+" P",12,on?deep:k==Power?green:gold,1,b.w-3);
                 string hint=k==Mine?mineHint(g):s.hint;
-                if(k==Core)hint="Tier 2 unlocks satellites. Tier 3 unlocks a tactical nuke. N finds the Core.";
-                if(k==Radar)hint="Radius   /   Radar "+decimal(a.game.radarReach(1))+"    Sonar "+decimal(sonarRadius(1));
+                if(k==Core)hint=g.rareEnabled()?"N for Rare Earth research. Tier 2 satellites, tier 3 tactical nuke.":
+                    "Tier 2 unlocks satellites. Tier 3 unlocks a tactical nuke. N finds the Core.";
+                if(k==Radar)hint="Radius   /   Radar "+decimal(a.game.radarReach(1))+"    Sonar "+decimal(a.game.sonarReach(1));
                 if(k==Jammer)hint="Jammer radius   "+decimal(jammerRadius(1));
                 if(g.team[0].metal<s.cost)hint="Queue now. Construction waits for "+num(ceilf(s.cost-g.team[0].metal))+" more metal.";
                 a.buttons.push_back({b,Construct+k,hint+"    /    "+num(s.cost)+" metal"});
@@ -2256,7 +2312,10 @@ struct Paint {
             if(e->k==Valkyrie&&e->fetch)sub="Evacuating to the nearest depot or HQ";
 
             if(e->fixed)sub="Fixed HQ  /  trains engineers and builds reactors";
-            if(e->k==Mine&&e->up())sub="Producing "+decimal(e->extraction()*g.rate()*g.mineBonus(e->side,e->wet))+" metal per second";
+            if(e->k==Mine&&e->up()){
+                sub="+"+decimal(e->extraction()*g.rate()*g.mineBonus(e->side,e->wet))+" metal per second";
+                if(g.rareExtractor(*e))sub+="    /    +1 RE per 45s";
+            }
             if(e->k==Power&&e->up())sub="Grid capacity    +"+std::to_string(e->output())+" power";
             if(e->k==Depot&&e->up())sub="Repairs nearby units for "+decimal(g.serviceRate(*e),1)+" HP/s";
             if(e->k==Core&&e->up())sub=e->tier>=satelliteTier?"Satellites    /    F6 Recon    /    F7 Repair":"Upgrade to tier 2 for satellite support";
@@ -2444,6 +2503,7 @@ struct Paint {
                 }
             }else if(e->up()&&e->k==Core&&a.selected.size()==1){
                 nukePanel(*e,x,y);
+                if(g.rareEnabled()&&!a.aimingNuke())researchPanel(y-46);
             }else if(e->up()&&e->shieldLimit()&&a.selected.size()==1){
                 text(x,y+33,e->mobile()?"Right-click an ally to escort it.":"Protects nearby units and buildings.",16,ice,2);
                 text(x,y+67,"Radius "+num(e->shieldReach())+"    /    Recharge starts after 6s    /    One shield per hit",14,muted);
@@ -2584,7 +2644,7 @@ struct Paint {
         text(x+34,y-207,"Hover "+letters(int(a.game.beacons.size()))+" for routes. Aircraft cannot capture or contest.",16,gold,1);
         int i=0;
         auto row=[&](string title,string detail,Color tint=ice){
-            float at=y-167+i++*23;
+            float at=y-167+i++*21;
             text(x+34,at,title,15,tint,2,146);
             text(x+190,at,detail,15,white,0,492);
         };
@@ -2602,6 +2662,10 @@ struct Paint {
         row("Engineer","Right-click a friendly unit or building to restore 9 HP/s.",green);
         row("Shields","Build a base shield or train a carrier at a land factory.",green);
         row("Recharge","One shield absorbs each hit. Recharge begins after 6 seconds.",green);
+        if(a.game.rareEnabled()){
+            row("Rare Earths","Violet ore yields 1 RE per 45s. Salvage enemy wrecks for 1-2 RE.",violet);
+            row("Research","N selects a Tech Core. F3, F4 or F5 buys a team bonus for this battle.",violet);
+        }
         if(!a.game.practice){
             const auto& style=a.game.botStyle;
             row("AI playstyle",style.hasLessons()?"Each AI favors units that worked in its past battles.":style.samples?"Army mix informed by "+num(style.samples)+(style.samples==1?" recent battle.":" recent battles."):
@@ -3056,7 +3120,7 @@ void App::hud(){
                 if(e->repairFlash>0)tip+="    /    Repairing";
                 if(!e->mobile()&&e->hp<e->type().hp&&first()&&first()->k==Engineer)
                     tip=string(e->title())+"    /    Right-click to repair for free    /    "+decimal(repairRate(game,*first()),1)+" HP/s from selected engineer";
-                if(e->k==Radar)tip+="    /    Radar "+decimal(game.radarReach(e->tier))+"    /    Sonar "+decimal(sonarRadius(e->tier));
+                if(e->k==Radar)tip+="    /    Radar "+decimal(game.radarReach(e->tier))+"    /    Sonar "+decimal(game.sonarReach(e->tier));
                 if(e->k==Jammer)tip+="    /    Blocks radar, sonar and recon within "+decimal(jammerRadius(e->tier));
                 if(e->k==Arty)tip+="    /    Range "+decimal(e->type().range);
                 if(e->progress<1&&!e->mobile())tip=string(e->title())+"    /    "+num(e->progress*100)+"%    /    Right-click with an engineer to finish for free";
@@ -3067,6 +3131,14 @@ void App::hud(){
                 }
             }
         }
+        if(game.rareEnabled()&&mouse.z>View::top&&mouse.z<v.h-View::bottom){
+            if(auto* site=game.get(hover);site&&game.rareExtractor(*site)&&!site->side)
+                tip+="    /    +1 Rare Earth per 45s";
+            if(!hover)for(V seam:game.rareSeams)if(sq(v.screen(seam,v.area.height(seam))-mouse)<121){
+                tip="Rare Earths    /    Build an extractor for metal and +1 RE per 45s";
+                break;
+            }
+        }
         if(auto* worker=first();worker&&selected.size()==1&&(worker->k==Engineer||worker->k==Salvager)){
             if(!hover&&mouse.z>62&&mouse.z<v.h-102){
                 V at=v.world(mouse);
@@ -3074,6 +3146,7 @@ void App::hud(){
                     bool restore=worker->k==Salvager&&worker->tier==3&&wreck.side==0&&!flagship(wreck.k);
                     tip=string(spec[wreck.k].name)+" wreck    /    "+num(ceilf((wreck.until-game.ticks)*dt))+
                         "s    /    Right-click to "+(restore?"rebuild at half HP":"recover "+num(game.scrapValue(*worker,wreck))+" metal");
+                    if(int rare=game.rareSalvage(worker->side,wreck))tip+=" and "+num(rare)+" RE";
                 }
                 for(const auto& ruin:game.recovery.ruins)if(!ruin.claimed&&sq(ruin.p-at)<6.25f)
                     tip=string(spec[ruin.k].name)+" ruin    /    Right-click with a tier 2 engineer to reclaim";
@@ -3092,21 +3165,27 @@ void App::hud(){
                 (missing>0?"    /    Waits for "+num(missing)+" more metal":"    /    40 M on completion")+
                 "    /    Shift-click to queue    /    Ctrl-click yours to retire";
             else if(resuming)tip=issue.empty()?"Click to finish this site    /    Already paid":issue;
+            else if(ghost==Mine&&issue.empty()&&!preview.empty()&&game.rareDeposit(preview.front().p))
+                tip="Metal and +1 RE per 45s    /    "+(missing>0?"Queue for "+num(missing)+" more metal":string("Click to build an extractor"));
             else if(missing>0&&issue.empty())tip="Click to queue    /    Starts automatically with "+num(missing)+" more metal";
             else tip="Enter for a nearby site    /    Click to place    /    Esc to cancel";
         }
         if(aimingNuke()||aimingSatellite())tip.clear();
         if(notice>0)tip=message;
-        if(Rect{55,0,117,62}.has(mouse)){
+        if(Rect{46,0,120,62}.has(mouse)){
             auto& t=game.team[0];
             auto& combat=game.armies[0].combat;
             tip="Metal  +"+decimal(t.income)+"/s   /   Terrain "+num(t.recovered())+
                 "   /   Bounties "+num(combat.bounty)+"   /   Salvage "+num(combat.salvage);
         }
-        if(Rect{174,0,111,62}.has(mouse)){
+        if(Rect{166,0,86,62}.has(mouse)){
             auto& t=game.team[0];
             tip="Power    /    "+std::to_string(t.load)+" in use    /    "+std::to_string(t.reserved)+
                 " reserved    /    "+std::to_string(abs(t.freePower()))+(t.freePower()<0?" short":" free");
+        }
+        if(game.rareEnabled()&&Rect{302,0,83,62}.has(mouse)){
+            tip="Rare Earths  "+num(game.team[0].rareEarths)+" / "+num(rareCap)+" RE    /    "+num(game.rareSources(0))+
+                " active sites    /    N for Tech Core research";
         }
         int beacon=hoverBeacon();
         if(beacon>=0)p.accessGuide(beacon);

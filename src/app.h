@@ -218,7 +218,7 @@ enum Action {Start=1,Mode,Help,Pause,Reset,Sound,All,Center,Worker,Repeat,Cancel
     TypeBack=1450,TypePrev,TypeNext,UpgradeSelected,CancelSelected,TypeOnly=1460,TypeEverywhere=1520,TypeEnd=1580,
     RulesDefault=550,OutpostChoice,RuleLess=560,RuleValue=570,RuleMore=580,EndRules=590,
     NukeBuild=600,NukeCancel,NukeAim,NukeConfirm,NukeBack,NukeFocus,NukeWatch,
-    ReconPass=620,RepairPass,CancelPass,FalloutWatch,
+    ReconPass=620,RepairPass,CancelPass,FalloutWatch,RareResearch=630,
     BrowseMaps=640,CloseMaps,ColossalMap,AllyFocus,AllyToggle,ConvertFactory,AllyAssist,MapChoice=650,
     TitleScreen=700,SkirmishScreen,CampaignScreen,CampaignStart,CampaignAssist,NextMission,RecordDetail,CacheFocus,
     Options,OptionsBack,MusicDown,MusicUp,EffectsDown,EffectsUp,PanDown,PanUp,Motion,FullScreen,ToggleEdges,

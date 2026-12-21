@@ -6,7 +6,21 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-FIELD COMMAND    /    VERSION 3.0.2
+FIELD COMMAND    /    VERSION 3.0.3
+
+Press M to find violet diamonds. Select a hover engineer, press B then
+1 and click one of those deposits. The extractor still pays metal and
+adds 1 Rare Earth (RE) every 45 seconds. Two sites earn 1 every 22.5s.
+Right-click an enemy wreck with an engineer or salvage crawler for
+1 RE or 2 for a heavy wreck, plus the normal metal.
+
+Press N or select a Tech Core. Click a research button or use its key.
+  F3  Sensors    Tier 1   4 RE   +20% radar and sonar range
+  F4  Orbital    Tier 2   6 RE   -20% cooldown on future satellite calls
+  F5  Weapons    Tier 3   8 RE   -20% reload time for Skyfall and Bastion
+Each choice lasts for the battle. Buy in any order with the required
+Core tier online. Your team starts with 0 and can hold 30 RE. Training
+and LAN Fronts keep their own rules.
 
 Computer commanders learn from saved openings and recent armies. Open
 Profiles with O to set steps or teach an opening. Pick AI difficulty in

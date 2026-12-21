@@ -26,6 +26,7 @@ static void checkRecovery(){
     float metal=g.team[0].metal;
     run(g,2.1f);
     assert(r.wrecks.empty()&&a.orders.empty()&&b.orders.empty());
+    assert(g.team[0].rareEarths==1&&g.pickups.back().rareEarths==1);
     assert(fabsf(g.team[0].metal-metal-2.1f*g.team[0].income-26)<.02f);
 
     g.reset(false);
@@ -35,6 +36,12 @@ static void checkRecovery(){
     run(g,5);
     assert(r.wrecks.empty()&&fabsf(g.team[0].metal-metal-5*g.team[0].income-52)<.02f);
     assert(g.find(0,Salvager)->merit==1);
+    assert(!g.team[0].rareEarths);
+    g.reset(false);
+    wreck(1,Arty);
+    g.add(0,Salvager,spot);
+    run(g,5);
+    assert(r.wrecks.empty()&&g.team[0].rareEarths==2&&g.pickups.back().rareEarths==2);
     // A bot can target known friendly losses, but cannot follow an unseen
     // enemy wreck across the map. Hold back its ordinary strategic loop.
     g.reset(false);
@@ -47,7 +54,7 @@ static void checkRecovery(){
     run(g,1);
     assert(!scout.orders.empty()&&scout.orders.front().recover==r.wrecks.front().id);
     run(g,7);
-    assert(r.wrecks.empty()&&scout.merit==1);
+    assert(r.wrecks.empty()&&scout.merit==1&&g.team[1].rareEarths==1);
     g.bots[1]=false;
     g.reset(false);
     wreck(0,Tank);

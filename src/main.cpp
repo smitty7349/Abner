@@ -489,6 +489,17 @@ void App::action(int id){
     }
     auto* e=first();
     notice=0;
+    if(id>=RareResearch&&id<RareResearch+int(rareSpecs.size())){
+        if(menu||paused||help||game.winner>=0||!game.rareEnabled()||aimingNuke()||aimingSatellite()||
+           !e||e->side||e->k!=Core||!e->up()||selected.size()!=1)return;
+        int i=id-RareResearch;
+        auto error=game.researchRare(0,i,true);
+        if(error.empty()){
+            notify(string(rareSpecs[i].name)+" online    /    "+rareSpecs[i].effect+" for your team");
+            audio(1);
+        }else notify(error);
+        buttons.clear();return;
+    }
     if(id==ConvertFactory){
         if(!menu&&!paused&&game.winner<0&&e&&!e->side&&selected.size()==1){
             auto error=game.convertFactory(*e,true);
@@ -1019,6 +1030,11 @@ void App::key(int code){
             return;
         }
         if(code==VK_BACK){planner.typing=planner.quantity>=10;planner.quantity=max(1,planner.quantity/10);return;}
+    }
+    if(code>=VK_F3&&code<=VK_F5&&game.rareEnabled()&&!relocating&&!aimingNuke()&&!aimingSatellite()&&
+       !planner.open()&&!build&&selected.size()==1){
+        auto* core=first();
+        if(core&&!core->side&&core->k==Core&&core->up()){action(RareResearch+code-VK_F3);return;}
     }
     if(commandKey(code,held(VK_CONTROL),held(VK_SHIFT)))return;
     switch(code){

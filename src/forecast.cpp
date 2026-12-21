@@ -16,7 +16,7 @@ struct Group {
 };
 float output(const Game& game,const Entity& source,const Entity& target){
     if(source.returning||!source.type().damage)return 0;
-    float delay=source.type().delay;
+    float delay=game.reloadDelay(source);
     // A bomber leaves to rearm after one pass.
     if(source.k==Bomber)delay=max(delay,8.f);
     return strikeDamage(source,target)*salvoScale(source.k,game.targetClass(target),false)/delay;

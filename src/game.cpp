@@ -191,13 +191,14 @@ void Game::reset(MatchMode choice,const MatchRules& settings){
     }
     for(int wing=0;wing<teamSize();++wing)for(int side=0;side<players;++side)
         add(side,HQ,nav.home(seat(side,wing))).wing=wing;
+    markRareDeposits();
     resetTerrain();
     recovery.reset(*this);
     economy();scan();
 }
 void Game::economy(){
     for(auto& t:team){
-        t.income=0;t.units=0;t.cap=0;t.load=0;t.core=false;t.held=0;
+        t.rareMines=0;t.income=0;t.units=0;t.cap=0;t.load=0;t.core=false;t.held=0;
         t.coreTier=t.hqTier=0;t.advancedPower=false;
         // Committed passes keep running through power and Tech Core losses.
         for(size_t i=0;i<t.satellites.size();++i)
@@ -219,7 +220,10 @@ void Game::economy(){
             t.income+=2;t.hqTier=max(t.hqTier,e.tier);
             if(!e.side&&career.enabled&&career.rank>=8)t.cap+=3;
         }
-        if(e.k==Mine)t.income+=e.extraction()*mineBonus(e.side,e.wet);
+        if(e.k==Mine){
+            t.income+=e.extraction()*mineBonus(e.side,e.wet);
+            if(rareExtractor(e))++t.rareMines;
+        }
         if(e.k==Core){t.core=true;t.coreTier=max(t.coreTier,e.tier);}
     }
     for(auto& b:beacons)if(b.scoring()){
@@ -288,7 +292,7 @@ string Game::callSatellite(int side,Satellite kind,V p,bool prepaid){
     const auto& info=satelliteSpecs[int(kind)];
     if(!prepaid)t.metal-=info.cost;
     t.load+=info.power;
-    t.satellites[int(kind)]={p,ticks+info.seconds*ticksPerSecond,ticks+info.cooldown*ticksPerSecond};
+    t.satellites[int(kind)]={p,ticks+info.seconds*ticksPerSecond,ticks+passCooldown(side,kind)*ticksPerSecond};
     if(kind==Satellite::Recon)scan();
     return "";
 }
@@ -595,7 +599,7 @@ void Game::scan(){
             if(a->side==e.side)continue;
             auto& contact=e.contacts[a->side];
             if(contact==2)continue;
-            const float d=sq(e.p-a->p),radar=radarReach(a->level()),sonar=sonarRadius(a->level());
+            const float d=sq(e.p-a->p),radar=radarReach(a->level(),a->side),sonar=sonarReach(a->level(),a->side);
             if(d<radar*radar)contact=1;
             if(submarine(e.k)&&d<sonar*sonar)contact=2;
         }

@@ -4,7 +4,9 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
-## Version 3.0.2 | Field Command
+## Version 3.0.3 | Field Command
+
+[**Rare Earths**](docs/features/rare-earths.md) fund three optional Tech Core upgrades. Press **M** to find violet deposits, build extractors there or salvage enemy wrecks. Press **N** to choose longer sensor range, faster satellite support or quicker experimental fire. Your opening and army costs stay the same.
 
 [Adaptive commanders](docs/features/adaptive-ai.md) use your opening and their own recent results to plan ahead. Watch for early patrols or a recon pass ahead of an attack. Screen a force with a jammer to deny remote identification. Check **AI difficulty** in Skirmish or **F1 → Field rules** during a battle. No setup required.
 

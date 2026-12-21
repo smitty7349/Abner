@@ -74,7 +74,8 @@ void Recovery::scrap(Game& g,Entity& worker,vector<Wreck>::iterator at){
         combat.salvage=min(100000000,combat.salvage+metal);
     }
     g.team[worker.side].metal+=metal;
-    if(!worker.side)g.pickups.push_back({at->p,metal,g.time+1.5f});
+    int rare=g.team[worker.side].collectRare(g.rareSalvage(worker.side,*at));
+    if(!worker.side)g.pickups.push_back({at->p,metal,g.time+1.5f,0,0,rare});
     worker.repairFlash=.4f;
     worker.commend();
     wrecks.erase(at);

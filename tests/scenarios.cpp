@@ -1296,7 +1296,9 @@ static void checkFlagships(){
 #include "specialists.h"
 #include "learned_style.h"
 #include "adaptive_ai.h"
+#include "rare_earths.h"
 int main(){
+    checkRareEarths();
     checkLearnedStyle();
     checkAdaptiveAI();
     checkRoutes();

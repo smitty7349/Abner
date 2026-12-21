@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v27 | Windows x64 | 2026-12-21 | v3.0.2 candidate
+Blueprint v28 | Windows x64 | 2026-12-21 | v3.0.3 candidate
 
 ## 1. Overview
 
@@ -52,7 +52,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **career-N.txt** | ABNER_CAREER version 11 separates player production from combined team results for adaptive commanders. Version 8 supports results for eight sides. It stores lifetime combat honors, per-battle economy, rank, five ten-rank skills, objectives, medals, unit records, appearance, conquest, Academy progress and ten recent results. Earlier careers remain readable.
 
-**checkpoint-N.bin** | Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
+**checkpoint-N.bin** | Format 15 adds optional Rare Earths balances, progress, research and pickup labels. Rebuild deposit positions from the public layout and count active extractors after restoring entities. Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
 
 **Campaign** | Each win earns a star. Two more are available for the extra goal and cache target. Winning replays add missing stars. Draws, losses and abandoned games award none.
 
@@ -213,6 +213,8 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 **Soundings** | An original 64-bar score shifts from the menu theme to a denser rhythm as activity rises. WinMM streams 48 kHz stereo. A device failure triggers retries without blocking play.
 
 ## 8. Integrations and AI
+
+**[Rare Earths](features/rare-earths.md)** | In solo battles each side pools mining progress at marked expansion deposits and receives credits for reclaiming enemy wreckage. The Tech Core checks its active tier and charges each choice once per side. Sensors affect detection, Orbital affects subsequent satellite cooldowns and Weapons affects experimental reloads. The player controls the shared research budget on a human team.
 
 **[Adaptive commanders](features/adaptive-ai.md)** | The local profile provides a starting opening, preferred army and upgrade order. Each wing pays for its own choices and checks allied coverage before countering identified opponents. Past results influence early investment and recruitment. Scouts can check anonymous returns over a wider area for 15, 30 and 45 seconds on Easy, Medium and Hard respectively. Jammers block remote radar, sonar and recon. A lost contact leaves a waypoint. Medium and Hard can scout ahead of an advancing group using orbital charge.
 

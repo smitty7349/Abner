@@ -525,6 +525,27 @@ void App::testClient(){
     {
         action(Reset);r.resize(960,624,v);action(Start);game.bots[1]=false;
         ensure(game.fallout.empty());
+        auto& lab=game.add(0,Core,{33,103});game.economy();key('N');
+        ensure(first()==&lab&&game.rareEnabled());
+        auto& stocks=game.team[0];
+        key(VK_F3);
+        ensure(!stocks.research[0]&&stocks.rareEarths==0);
+        stocks.rareEarths=18;
+        key(VK_F4);ensure(stocks.rareEarths==18);
+        lab.tier=3;game.economy();
+        notice=0;mouse={};record="build/rare-core.bmp";draw();
+        click(RareResearch);
+        ensure(stocks.research[0]&&stocks.rareEarths==14);
+        key(VK_F3);ensure(stocks.rareEarths==14);
+        key(VK_F4);ensure(stocks.research[1]&&stocks.rareEarths==8);
+        r.resize(1440,850,v);key('M');notice=0;mouse={};record="build/rare-map.bmp";draw();
+        click(RareResearch+2);
+        ensure(stocks.research[2]&&!stocks.rareEarths);
+        log<<"Passed Tech Core selection, Rare Earths costs, mouse, keyboard and research availability.\n";
+    }
+    {
+        action(Reset);r.resize(960,624,v);action(Start);game.bots[1]=false;
+        ensure(game.fallout.empty());
         key(VK_F6);ensure(!aimingSatellite());
         auto& t=game.team[0];t.metal=2500;
         auto& core=game.add(0,Core,{33,103});

@@ -1221,8 +1221,11 @@ static void checkModes(){
 #include "combat_career.h"
 #include "archipelago.h"
 #include "large_routes.h"
+#include "routes.h"
+#include "challenges.h"
 #include "large_ai.h"
 #include "grand_front.h"
+#include "directives.h"
 #include "siege.h"
 #include "prototypes.h"
 #include "colossal_history.h"
@@ -1233,6 +1236,7 @@ static void checkModes(){
 #include "academy_career.h"
 #include "mode_plans.h"
 #include "unit_drills.h"
+#include "convoy.h"
 #include "support_drills.h"
 #include "climate.h"
 #include "mobile_tiers.h"
@@ -1289,11 +1293,15 @@ static void checkFlagships(){
 #include "recovery.h"
 #include "specialists.h"
 int main(){
+    checkRoutes();
+    checkChallenges();
     checkSpecialists();
     checkRecovery();
     academyCareerTests();
     modePlanTests();
     unitDrillTests();
+    experimentalDrills();
+    checkConvoys();
     supportDrillTests();
     climateTests();
     mobileTierTests();
@@ -1334,6 +1342,7 @@ int main(){
     checkLargeRoutes();
     checkLargeAI();
     checkGrandFront();
+    allied_checks::check();
     checkSiege();
     checkPrototypes();
     checkColossalHistory();

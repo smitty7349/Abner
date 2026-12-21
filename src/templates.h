@@ -10,6 +10,8 @@ Layout presetBase(int index);
 Layout centerLayout(Layout sites);
 Layout locateLayout(const Layout& layout,V target);
 Layout buildingGrid(Kind kind,int count,V center,bool spaced);
+// All known legal land and offshore deposits in distance order. Never expose hidden enemies.
+Layout freeDeposits(const Game& game,const Entity& engineer,V center,int limit);
 Layout autoSites(const Game& game,const Entity& engineer,Kind kind,int count,V center,bool spaced);
 int fitNearby(const Game& game,const Entity& builder,Layout& sites);
 

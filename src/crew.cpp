@@ -16,7 +16,8 @@ string assignCrew(Game& game,const vector<int>& selected,Kind work,int quantity,
     if(game.winner>=0)return "Match over";
     bool capture=work==Engineer;
     if(!capture&&work!=Mine&&work!=Power)return "Choose a crew task";
-    if(!capture&&(quantity<1||quantity>maxLayout))return "Choose 1 to 100 sites";
+    bool everyDeposit=work==Mine&&quantity==allExtractors;
+    if(!capture&&!everyDeposit&&(quantity<1||quantity>maxLayout))return "Choose 1 to 100 sites";
     struct Worker {
         Entity* unit;
         int assigned=0;
@@ -24,7 +25,7 @@ string assignCrew(Game& game,const vector<int>& selected,Kind work,int quantity,
     };
     vector<Worker> workers;
     for(auto& e:game.all){
-        if(e.side||e.k!=Engineer||!e.up()||e.reboot||e.partner||e.wave||e.boarding()||
+        if(e.side||e.k!=Engineer||!e.up()||e.reboot||e.partner||e.wave||e.boarding()||(work==Mine&&e.escort)||
            std::find(selected.begin(),selected.end(),e.id)==selected.end())continue;
         // A normal click replaces plain routes. Never abandon a funded site,
         // pending layout or repair. Shift appends even after a movement order.
@@ -89,6 +90,42 @@ string assignCrew(Game& game,const vector<int>& selected,Kind work,int quantity,
             }
         }
         if(!count)return "No new capture stops available";
+    }else if(work==Mine){
+        // All unpaired hover engineers can reach the same deposits. Reserve
+        // each one once, balancing new jobs before comparing travel distance.
+        auto& first=*workers.front().unit;
+        auto deposits=freeDeposits(game,first,first.p,int(game.seams.size()));
+        if(deposits.empty())return "No free deposits on this map";
+        if(everyDeposit)quantity=int(deposits.size());
+        while(count<quantity&&!deposits.empty()){
+            Worker* chosen=nullptr;
+            float distance=0;
+            int next=0;
+            for(auto& w:workers){
+                auto& e=*w.unit;
+                if((w.keep&&e.orders.size()>=maxBuilderOrders)||(chosen&&w.assigned>chosen->assigned))continue;
+                V from=w.keep&&!e.orders.empty()?e.orders.back().p:e.p;
+                for(int i=0;i<int(deposits.size());++i){
+                    float d=sq(deposits[i].p-from);
+                    if(chosen&&w.assigned==chosen->assigned&&d>=distance)continue;
+                    chosen=&w;next=i;distance=d;
+                }
+            }
+            if(!chosen)break;
+            auto& e=*chosen->unit;
+            auto site=deposits[next];
+            deposits.erase(deposits.begin()+next);
+            std::deque<Order> previous;
+            if(!chosen->keep)previous.swap(e.orders);
+            if(!game.stamp(e,{site},true,true).empty()){
+                if(!chosen->keep)previous.swap(e.orders);
+                continue;
+            }
+            takeCommand(game,e);
+            e.orders.back().autoBuild=false;
+            chosen->keep=true;used+=chosen->assigned++==0;++count;
+        }
+        if(!count)return "No room for extractors in the crew's queues";
     }else{
         // Stamp one legal site at a time. The next worker sees the updated
         // reservations, including sites that have not drawn metal yet.
@@ -113,7 +150,7 @@ string assignCrew(Game& game,const vector<int>& selected,Kind work,int quantity,
                 w.keep=true;used+=w.assigned++==0;++count;progress=true;
             }
         }
-        if(!count)return work==Mine?"No free deposits within 60 units":"No free reactor sites within 60 units";
+        if(!count)return "No free reactor sites within 60 units";
     }
     string label=capture?"capture stop":work==Mine?"extractor":"reactor";
     string total=std::to_string(count);

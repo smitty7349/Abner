@@ -1,29 +1,27 @@
 void confirmReset(){
-        bool world=a.confirm==ConfirmWorld;
         float m=a.v.w/2,y=a.v.h/2;
         box({0,0,a.v.w,a.v.h},deep,.75f);
         box({m-284,y-120,568,240},panel);box({m-284,y-120,568,4},gold);
-        center({m,y-66},world?"Start another conquest?":"Reset to Cadet?",26,white,3,510);
-        text(m-246,y-7,world?"You will lose these territories and discoveries. Your commander keeps their rank and honors.":
-            "Restart at level 1 and unlock Orchid paint. Keep cosmetics, campaign access, medals and history. Skills and starting bonuses reset.",16,muted,1,492,1,true,77);
-        btn({m-242,y+50,232,44},world?ConquestScreen:CareerTab+1,"Cancel");
-        btn({m+10,y+50,232,44},a.confirm,world?"New conquest":"Prestige","",true,16);
+        center({m,y-66},"Start another conquest?",26,white,3,510);
+        text(m-246,y-7,"You will lose these territories and discoveries. Your commander keeps their rank and honors.",16,muted,1,492,1,true,77);
+        btn({m-242,y+50,232,44},ConquestScreen,"Cancel");
+        btn({m+10,y+50,232,44},ConfirmWorld,"New conquest","",true,16);
     }
     static constexpr float awardWidth=228;
     void careerAward(float left,float top){
         auto& c=a.commander();auto& gain=a.reward;
         if(!gain.total())return;
         float part=a.prefs.reduced?1:clamp(a.celebration/1.15f,0.f,1.f);
-        int current=min(c.xp,gain.previous+int(part*gain.total()));
-        bool promoted=c.level()>min(50,1+gain.previous/1000);
-        string outcome=promoted?"Promoted to level "+num(float(c.level())):"Level "+num(float(c.level()));
+        auto current=min(c.xp,gain.previous+int(part*gain.total()));
+        bool promoted=c.level()>serviceLevel(gain.previous);
+        string outcome=promoted?"Promoted to level "+std::to_string(c.level()):"Level "+std::to_string(c.level());
         if(!a.report){
             Rect hit{left,top,awardWidth,68};
             box(hit,deep,.99f,3);outline(hit,hit.has(a.mouse)?ice:edge);
             text(left+12,top+18,"+"+num(float(gain.total()))+" XP",20,gold,3,138);
             text(left+awardWidth-74,top+18,"Details",13,ice,2,62,2);
             text(left+12,top+41,outcome,15,white,2,awardWidth-24);
-            progressBar(left+12,top+55,awardWidth-24,current>=49000?1:(current%1000)/1000.f,ice);
+            progressBar(left+12,top+55,awardWidth-24,float(current%1000)/1000.f,ice);
             a.buttons.push_back({hit,CareerReport,{}});
             if(!c.history.empty()&&c.history.front().measured)
                 btn({left,top+74,awardWidth,34},ArmyPanel,"Army report    A","Compare armies. Press E inside for bounties, salvage and combat XP.",false,15);
@@ -36,22 +34,25 @@ void confirmReset(){
         box({x,t,616,568},panel);box({x,t,616,4},gold);
         insignia({x+78,t+76},45,c.level(),paintColor[c.paint]);
         text(x+156,t+55,outcome,26,white,3);
-        text(x+156,t+92,string(c.rank().name)+"    /    "+num(float(c.points()))+" skill points available",16,ice,2);
-        int amounts[]={gain.base,gain.combat,gain.objectives,gain.mastered*100,bitCount(gain.medals)*500,gain.elite};
-        const char* labels[]={"Match and objectives","Combat    /    1,000 XP limit","Daily and weekly challenges","Unit mastery","Honors","Elite victory"};
-        for(int j=0;j<6;++j){
-            text(x+43,t+147+31.f*j,labels[j],16,muted,1);
-            text(x+373,t+147+31.f*j,"+"+num(float(amounts[j]))+" XP",16,amounts[j]?white:dim,4,197,2);
+        text(x+156,t+92,c.designation()+"    /    "+num(float(c.points()))+" skill points available",16,ice,2);
+        int amounts[]={gain.base,gain.combat,gain.objectives,gain.mastered*100,bitCount(gain.medals)*500,gain.elite,gain.ribbons*500};
+        const char* labels[]={"Match and objectives","Combat    /    1,000 XP limit","Daily and weekly challenges","Unit mastery","Honors","Elite victory","Service tours"};
+        for(int j=0;j<7;++j){
+            text(x+43,t+139+28.f*j,labels[j],16,muted,1);
+            text(x+373,t+139+28.f*j,"+"+num(float(amounts[j]))+" XP",16,amounts[j]?white:dim,4,197,2);
         }
-        progressBar(x+43,t+341,526,current>=49000?1:(current%1000)/1000.f,ice);
+        progressBar(x+43,t+341,526,float(current%1000)/1000.f,ice);
         text(x+43,t+382,"+"+num(float(gain.total()))+" XP earned",23,gold,3);
-        text(x+290,t+382,current>=49000?"Maximum level":num(float(current%1000))+" / 1000 XP",17,white,4,277,2);
+        text(x+290,t+382,num(float(current%1000))+" / 1000 XP",17,white,4,277,2);
         string detail;
         for(int i=0;i<medalCount;++i)if(gain.medals&(1<<i))detail+=(detail.empty()?"":"   /   ")+string(medalNames[i]);
         if(a.careerError[a.profiles.active])detail="Could not save progress. Check local profile storage.";
+        if(detail.empty()&&gain.ribbons)detail="Service ribbon earned. Choose a title under Commander career > Tours.";
+        if(detail.empty()&&c.stars()>(serviceLevel(gain.previous)-50)/5)detail="Service star earned. Your skills and unlocks stay with you.";
         if(detail.empty())detail="Review the timeline in Commander career under History.";
         text(x+43,t+443,detail,15,ice,2,524,0,true,69);
-        btn({x+43,t+491,530,47},CareerReport,"Back to result    /    Esc","",true,16);
+        btn({x+43,t+491,265,47},CareerReport,"Back to result    /    Esc","",true,16);
+        btn({x+318,t+491,255,47},ChallengeHistory,"View timeline","Open History to review turning points or retry a seed.",false,16);
     }
     void tasks(){
         int count=0,bonus=0;
@@ -66,7 +67,7 @@ void confirmReset(){
         text(x+32,y+87,num(float(count))+" unpaired    /    Best local bonus    +"+num(float(bonus))+"%",16,bonus?green:ice,2);
         text(x+32,y+118,"Three engineers within 12 units build and repair 10% faster. Five get 20%.",15,muted);
         text(x+32,y+157,"Choose posts or leave the route on All.",15,ice,2);
-        btn({x+560,y+141,100,32},CrewAll,"All","",!a.crewSites);
+        btn({x+560,y+141,100,32},CrewAll,"All posts","",!a.crewSites);
         int n=int(a.game.beacons.size());
         for(int i=0;i<n;++i){
             float cell=636.f/min(n,10);
@@ -89,10 +90,11 @@ void confirmReset(){
         center({x+250,y+291},num(float(a.crewSize)),20,gold,3);
         btn({x+292,y+270,46,41},CrewMore,"+","",false,22);
         btn({x+385,y+270,275,41},CrewAppend,a.crewAppend?"Append to orders":"Replace travel orders");
-        btn({x+32,y+332,303,48},CrewExtract,"Set up extractors","",false,17);
-        btn({x+348,y+332,312,48},CrewPower,"Build power reactors","",false,17);
-        text(x+32,y+410,"Engineers find legal sites within 60 units and wait for metal. Shift changes the count by 5.",14,muted,1,636,0,true);
-        text(x+32,y+447,"Build and repair jobs stay queued. Unpair engineers first with L.",14,ice);
+        btn({x+32,y+332,190,48},CrewExtract,"Extractors    E","Use the selected total across the crew",false,17);
+        btn({x+230,y+332,146,48},CrewExtractAll,"All    Ctrl+E","Queue every free ore deposit across the map",false,16);
+        btn({x+397,y+332,263,48},CrewPower,"Power reactors    P","",false,17);
+        text(x+32,y+410,"Extractors search the whole map. Reactors stay within 60 units. Both wait for metal.",14,muted);
+        text(x+32,y+447,"Build and repair jobs stay queued. Shift changes the count by 5. Unpair with L.",14,ice);
     }
     void supplies(){
         auto& g=a.game;auto& s=g.team[0];

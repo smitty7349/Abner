@@ -1,11 +1,17 @@
 #include "app.h"
+#include "terrain_ops.h"
 #include "army_report.h"
 #include <cstdio>
 namespace riven {
 using Color=unsigned;
 constexpr Color white=0xf0f6fb, muted=0xadc4ce, dim=0x7994a5, panel=0x0c1c28, deep=0x07121d,
     edge=0x355065,ice=0x55deff,red=0xff765a,gold=0xffc34e,green=0x7de7ae,violet=0xd1a3ff;
+static bool highContrast=false;
 static Color teamColor(int s){
+    if(highContrast){
+        static const Color accessible[]={0x68e8ff,0xffa518,0xf198d4,0x00c985,0xfde944,0xff664c,0x829cff,0xffffff};
+        if(s>=0&&s<maxSides)return accessible[s];
+    }
     static const Color colors[]={ice,red,0xce92ff,0xa3e76b,0xffdd3f,0xff63b8,0x6789ff,0xeef9f5};
     return s>=0&&s<maxSides?colors[s]:gold;
 }
@@ -48,7 +54,8 @@ struct Paint {
         r.ink->SetColor(D2D1::ColorF(c,alpha));return r.ink.Get();
     }
     void box(Rect b,Color c,float alpha=1,float rad=0){
-        dc->FillRoundedRectangle(D2D1::RoundedRect(b.box(),rad,rad),brush(c,alpha));
+        if(rad==0)dc->FillRectangle(b.box(),brush(c,alpha));
+        else dc->FillRoundedRectangle(D2D1::RoundedRect(b.box(),rad,rad),brush(c,alpha));
     }
     void outline(Rect b,Color c,float alpha=1,float width=1){
         dc->DrawRectangle(b.box(),brush(c,alpha),width);
@@ -130,9 +137,18 @@ struct Paint {
             fmt->SetTextAlignment(align==1?DWRITE_TEXT_ALIGNMENT_CENTER:align==2?DWRITE_TEXT_ALIGNMENT_TRAILING:DWRITE_TEXT_ALIGNMENT_LEADING);
             fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
-        wchar_t buf[512];int n=MultiByteToWideChar(CP_UTF8,0,str.c_str(),-1,buf,512);
+        if(str.empty()||w<=0)return;
         float half=height>0?height*.5f:wrap?size*1.55f:float(size);
-        if(n>1)dc->DrawText(buf,n-1,fmt.Get(),D2D1::RectF(x,y-half,x+w,y+half),brush(c),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        // Layout depends on bounds and typography, not color or screen position.
+        // Bound the cache because changing numbers produce many one-use labels.
+        if(r.labels.size()>=1400)r.labels.clear();
+        auto& layout=r.labels[{id,w,half,str}];
+        if(!layout){
+            wchar_t buf[512];int n=MultiByteToWideChar(CP_UTF8,0,str.c_str(),-1,buf,512);
+            if(n<=1)return;
+            check(r.fonts->CreateTextLayout(buf,n-1,fmt.Get(),w,2*half,&layout));
+        }
+        dc->DrawTextLayout({x,y-half},layout.Get(),brush(c),D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
     void center(V p,const string& str,int size,Color c=white,int weight=1,float width=200){
         text(p.x-width/2,p.z,str,size,c,weight,width,1);
@@ -306,17 +322,42 @@ struct Paint {
         if(edit.field<0&&!edit.note.empty()){hint=edit.note;color=gold;}
         text(x+16,y+height-30,hint,13,color,1,274,0,true);
     }
-    #include "front_paint.h"
+    void savedGames(){
+        const float x=a.v.w*.5f-332,y=a.v.h*.5f-260;
+        box({0,0,a.v.w,a.v.h},deep,.83f);
+        box({x,y,664,520},panel,1,4);box({x,y,664,4},ice);
+        text(x+30,y+46,a.menu?"Resume a battle":"Save battle",28,white,3);
+        btn({x+517,y+24,118,36},App::CloseSaves,"Back    Esc");
+        text(x+31,y+83,a.profiles.current().name+"   /   "+(a.menu?"Select a save to restore its camera and orders.":"Choose a manual slot. Recovery copies rotate every two minutes."),15,muted,1,602);
+        auto& cards=a.shelves[a.profiles.active];
+        for(int b=0;b<saveBanks;++b){
+            auto& c=cards[b];bool manual=b<manualBanks;
+            float row=y+106+58*b+(manual?0.f:13.f);
+            box({x+29,row,606,53},deep,.86f);
+            box({x+29,row,3,53},manual?ice:green);
+            text(x+46,row+27,num(b+1)+(manual?"    Manual":"    Auto"),15,manual?ice:green,2);
+            text(x+162,row+27,c.key?c.name:"Available",16,c.key?white:dim,2,201);
+            if(c.key)text(x+376,row+27,duration(float(c.seconds)),15,muted,4,80);
+            if(a.menu?bool(c.key):manual)
+                btn({x+470,row+7,149,39},App::ChooseSave+b,a.menu?"Resume":a.overwrite==b?"Confirm":c.key?"Replace":"Save","",a.overwrite==b);
+        }
+        text(x+31,y+489,a.careerNote.empty()?"Completing a battle retires its other saves.":a.careerNote,15,a.careerNote.empty()?muted:gold,1,604);
+    }
+#include "front_paint.h"
     #include "dominion_paint.h"
     #include "career_paint.h"
+    #include "challenge_paint.h"
     #include "session_paint.h"
     #include "command_paint.h"
+    #include "directive_paint.h"
     #include "space_paint.h"
     #include "link_paint.h"
     #include "army_paint.h"
     #include "expansion_paint.h"
     #include "academy_paint.h"
+    #include "convoy_paint.h"
     #include "climate_paint.h"
+    #include "route_paint.h"
     void menu(){
         if(a.page==FrontPage::Career){careerPage();return;}
         if(a.page==FrontPage::Conquest){conquest();return;}
@@ -349,6 +390,7 @@ struct Paint {
         text(x+287,y+1,ABNER_BUILD,13,ice,4,161,2);
         btn({x+316,y+39,131,38},CareerScreen,"Career    R");
         environmentButton({(w+172)/2-153,30,306,38});
+        btn({(w+172)/2-153,78,306,38},ChallengeOpen,"Challenge code","Set a seed, share a skirmish or paste a friend's code");
         text(x,y+111,"BATTLEFIELD",12,muted,2);
         text(x,y+111,"Duel   1 vs 1     /     Frontier   2–8 HQs",14,muted,1,448,2);
         Rect chooser{x,y+130,448,76};
@@ -363,7 +405,9 @@ struct Paint {
         a.buttons.push_back({chooser,BrowseMaps,{}});
         btn({x,y+212,176,34},ColossalMap,g.nav.colossal?"Colossal    ON     X":"Colossal    OFF    X",
             "Switch between standard and 1152 x 1152 Frontier maps",g.nav.colossal,14);
-        text(x+187,y+229,g.nav.colossal?"1,152 x 1,152   /   Island chains":"Try a 1,152 x 1,152 Frontier",14,g.nav.colossal?ice:muted,1,261);
+        if(g.nav.colossal)btn({x+185,y+212,263,34},ConvoyToggle,a.convoyNext?"Repair convoy    ON     V":"Repair convoy    OFF     V",
+            "An amphibious convoy sets out at 08:00. Escort it for temporary field repairs or raid it to deny them.",a.convoyNext,14);
+        else text(x+187,y+229,"Try a 1,152 x 1,152 Frontier",14,muted,1,261);
         text(x,y+253,"AI DIFFICULTY",12,muted,2);
         const char* levels[]={"A slower opening and smaller waves give you time to build.",
             "Steady expansion and regular pressure on the beacons.",
@@ -433,6 +477,7 @@ struct Paint {
     void battlefield(){
         auto& g=a.game;auto& v=a.v;
         coverage(false);
+        convoyMarkers(false);
         spaceFields();
         float k=v.scale(),pitch=v.pitch;
         auto ground=[&](V p){return v.screen(p,g.nav.height(p));};
@@ -557,8 +602,11 @@ struct Paint {
         }
         for(auto& e:g.all)if(e.active()&&(!e.side||e.sight)){
             V q=ground(e.p),markAt=q-V{0,airY(e.k)*v.up*k};
-            if(e.sight==1&&e.side){diamond(markAt,6,teamColor(e.side));continue;}
             bool selected=a.chosen(e.id);
+            float margin=88.f+(e.type().size+7)*k;
+            if(!selected&& &e!=under&&(markAt.x < -margin||markAt.z < -margin||
+                markAt.x>v.w+margin||markAt.z>v.h+margin))continue;
+            if(e.sight==1&&e.side){diamond(markAt,6,teamColor(e.side));continue;}
             Color c=teamColor(e.side);
             auto& project=g.team[e.side].nuke;
             if(e.k==Core&&project.core==e.id&&k>7&&
@@ -1028,11 +1076,22 @@ struct Paint {
             float extra=route.count()?23.f:0.f;
             box({15,terrainBottom-245-extra,226,57+extra},panel,.94f,2);
             int sky=g.career.sky(g.ticks,g.nav.seed);
-            bool hidden=sky==1&&(g.nav.tiles[g.nav.cell(cursor)]==Surface::Reeds||g.shelter(cursor,Fir,true));
+            auto tile=g.nav.tiles[g.nav.cell(cursor)];
+            bool cover=(sky==1||g.convoy.enabled)&&(tile==Surface::Reeds||g.shelter(cursor,Fir,true));
+            bool hidden=sky==1&&cover;
             bool shelter=sky==3&&g.shelter(cursor,Rock,true);
             string terrain=string(land.name)+(hidden?"    /    Fog cover":shelter?"    /    Windbreak":"");
+            string detail=land.hint;
+            if(g.convoy.enabled){
+                if(tile==Surface::Shoal){
+                    bool low=coast::low(g.ticks);
+                    terrain=string(low?"Low tide":"High tide")+"    /    "+duration(ceilf((coast::turn(g.ticks)-g.ticks)*dt));
+                    detail=low?"Raiders, engineers, carriers +25%":"Full ship speed   /   Low tide to launch";
+                }else if(tile==Surface::Ridge)detail="Sight +25%   /   Artillery reload -15%";
+                else if(cover)detail="Idle raiders hide here. Scout from air.";
+            }
             text(25,terrainBottom-229-extra,terrain,14,hidden||shelter?ice:white,2,211);
-            text(25,terrainBottom-206-extra,land.hint,11,muted,1,212);
+            text(25,terrainBottom-206-extra,detail,11,muted,1,212);
             if(extra){
                 string label;
                 if(route.count()==1)label=route.blocked?"No route to this tile":route.air?"Fly over only    /    No capture":
@@ -1063,6 +1122,7 @@ struct Paint {
         for(auto& e:g.all)if(e.active()&&(!e.side||e.sight)){
             V p=v.miniPoint(e.p);Color c=teamColor(e.side);
             if(e.k==HQ)diamond(p,6,c);
+            else if(g.nav.colossal&&e.mobile())box({p.x-1.5f,p.z-1.5f,3,3},c);
             else ring(p,e.mobile()?1.7f:2.6f,c,0);
         }
         for(auto& b:g.beacons){
@@ -1080,6 +1140,7 @@ struct Paint {
         coverage(true);
         for(int i=0;i<4;++i)line(v.miniPoint(v.world(corners[i])),v.miniPoint(v.world(corners[(i+1)%4])),white,1.5f,.86f);
         orbitalMarkers(true);
+        convoyMarkers(true);
         strikeMarkers(true);
         dc->PopAxisAlignedClip();
         outline(minimap,edge);
@@ -1272,6 +1333,10 @@ struct Paint {
         float x=a.v.w-259,y=g.practice?324.f:g.career.enabled?139.f:99.f;
         if(g.career.enabled)y=orbitPanel(y);
         if(g.relay>=0){cacheStatus(x,y);y+=48;}
+        if(g.convoy.enabled){
+            y=convoyCard(x,y);
+            if(auto* e=a.first();e&&a.selected.size()==1&&e->k==Engineer&&showRoutes())y=carrierCard(x,y,*e);
+        }
         for(int s=0;s<g.players;++s){
             auto& pending=g.team[s].nuke;
             if(pending.stage!=NukeStage::Incoming)continue;
@@ -1570,6 +1635,7 @@ struct Paint {
             if(g.teams&&!g.practice){
                 btn({15,row+40,122,31},AllyFocus,"Ally HQ    F8","Cycle allies. Ctrl+F8 calls up to six of their units to the cursor.",false,13);
                 btn({145,row+40,160,31},AllyToggle,g.allyAuto?"AI on    Shift+F8":"AI off    Shift+F8","Pause or resume allied orders. Current orders finish.",g.allyAuto,13);
+                btn({313,row+40,124,31},OrdersOpen,"Orders   Ctrl+F","Assign allied jobs, inspect progress and protect a spending reserve.",false,13);
             }
             btn({15,row,122,33},Armies,"Groups    F","Save groups, set formations and manage field officers");
             if(!g.practice)btn({145,row,137,33},SpaceOpen,"Orbit   Ctrl+O","Open the orbital station");
@@ -1923,12 +1989,13 @@ struct Paint {
         btn({left+253,top,34,34},GridLess,"-","One fewer building",false,18);
         center({left+312,middle},std::to_string(book.quantity),17,white,2,48);
         btn({left+337,top,34,34},GridMore,"+","One more building",false,18);
-        if(book.brush==Mine)text(left+389,middle,"Nearest ore",14,gold,2);
+        if(book.brush==Mine)btn({left+383,top,135,34},BuildAllOre,"Build all  ("+std::to_string(book.deposits)+")",
+            "Enter queues all open deposits across the map, including distant and contested areas. Pay on arrival.",true,14);
         else btn({left+383,top,109,34},GridSpacing,book.spaced?"Wide gaps":"Compact",
             book.spaced?"Click to pack buildings together":"Click for 8 extra map units between neighbors. Helps isolate reactors.",book.spaced);
         if(span>832){
-            text(left+509,middle,spec[book.brush].name,14,white,2,span-732);
-            text(left+span-228,middle,num(book.quantity*spec[book.brush].cost)+" M",14,gold,2,82,2);
+            text(left+530,middle,spec[book.brush].name,14,white,2,span-758);
+            text(left+span-228,middle,num((book.brush==Mine?int(a.preview.size()):book.quantity)*spec[book.brush].cost)+" M",14,gold,2,82,2);
         }
         btn({left+span-132,top,126,34},AddGrid,book.automatic()?"Near HQ":"Add "+std::to_string(book.quantity),
             book.automatic()?"Queue this order once around your HQ. Each site waits for metal.":"Add a grid to the sketch, or click the map to position it yourself.",true,15);
@@ -1949,6 +2016,8 @@ struct Paint {
             gridControls(book,left,y,span);
             text(left,y+24,"Auto build",18,white,2);
             string info=a.issue.empty()?"Click an area or choose Near HQ. Idle engineers help as metal arrives.":a.issue+". Try another area or a smaller order.";
+            if(book.brush==Mine)info=!a.issue.empty()?a.issue:
+                "Nearest "+std::to_string(a.preview.size())+" of "+std::to_string(book.deposits)+" open   /   Click map or HQ   /   Enter builds all";
             text(left+116,y+24,info,14,a.issue.empty()?ice:gold,1,span-239);
             btn({w-142,y+8,115,32},Back,"Cancel   Esc","Leave without placing an order");
         }else if(book.drafting()){
@@ -2118,6 +2187,8 @@ struct Paint {
                 btn({253,y-46,165,37},AutoBuild,"Auto build","Choose a quantity and let engineers find legal sites");
                 btn({425,y-46,177,37},PlacePulse,"Mines    K     40 M","Use kits first. Choose 1 to 9 sites before clicking.",a.placingPulse()&&!a.stasis);
                 btn({609,y-46,166,37},ChooseStasis,"Stasis   Shift+K","Requires kits from a land factory",a.placingPulse()&&a.stasis);
+                if(a.ghost==Mine)btn({782,y-46,155,37},BuildAllOre,"Build all   Shift+Enter",
+                    "Queue land and offshore extractors map-wide, nearest first. Distant sites may be contested.",true,14);
                 if(a.placingPulse()){
                     box({782,y-46,w-803,37},deep,.96f,3);
                     text(793,y-28,num(g.pulseCount(0))+" / "+num(pulseLimit)+"     1–9 sites    /    "+num(a.stasis?g.stocks[0].stasis:g.stocks[0].pulse)+" kits     /    Z K for more",14,white,2,w-810);
@@ -2176,6 +2247,8 @@ struct Paint {
             if(e->k==Fortress)sub=e->deployed?"Deployed    /    Shields, artillery and flak":"Stationary deployment takes 2 seconds";
             if(e->droneLimit())sub=std::to_string(e->drones)+" / "+std::to_string(e->droneLimit())+(e->k==Kraken?" escort subs":e->k==Swarm?" attack drones":" scout drone    /    Sweep radius 7");
             if(e->abilityUntil>g.ticks)sub=e->k==Mole?"Burrowed":e->k==Phantom?"Cloaked":e->k==Eclipse?"Satellite intercepted":"Impact armor active";
+            if(coast::battery(g,*e))sub="High ground    /    Reload time -15%";
+            if(coast::ambush(g,*e))sub="Ambush cover    /    Move or fire to reveal";
             if(e->k==Valkyrie&&e->fetch)sub="Evacuating to the nearest depot or HQ";
 
             if(e->fixed)sub="Fixed HQ  /  trains engineers and builds reactors";
@@ -2813,14 +2886,23 @@ struct Paint {
         if(a.help){
             float x=m-355;box({x,y-303,710,606},panel,.99f,5);box({x,y-303,710,4},gold);
             text(x+34,y-256,"Field manual",30,white,2);
-            const char* tabs[]={"Controls","Unit roles","Field rules","Modes","Orders","Keys"};
-            for(int j=0;j<6;++j)btn({x+216+78.f*j,y-273,74,36},ManualControls+j,tabs[j],"",a.manual==ManualControls+j||(j==1&&a.manual==SpecialistGuide),13);
+            const char* tabs[]={"Controls","Unit roles","Field rules","Modes","Orders","Keys","3.0"};
+            for(int j=0;j<7;++j)btn({x+193+71.f*j,y-273,68,36},ManualControls+j,tabs[j],"",a.manual==ManualControls+j||(j==1&&a.manual==SpecialistGuide),13);
             if(a.manual==ManualKeys)keyGuide(x,y);
             else if(a.manual==ManualRoles||a.manual==SpecialistGuide)roleGuide(x,y);
             else if(a.manual==ManualField)fieldGuide(x,y);
             else if(a.manual==ManualModes)modeGuide(x,y);
-            else if(a.manual==ManualOrders){
-                const char* changes[][2]={
+            else if(a.manual==ManualOrders||a.manual==ManualCommand){
+                const char* command[][2]={
+                    {"R then T    Tours","At Home, open Career, then Tours. After level 50, keep your skills and earn ribbons by capturing posts, building and fighting."},
+                    {"Ctrl+F    Allies","In a team game, open Orders. Assign a job or set aside resources. Giving a unit your own order takes control of it."},
+                    {"Ctrl+L    Lift","Point to an island to preview the route. Send the army first, then request lift for the passengers still waiting."},
+                    {"V    Convoys","In Colossal setup, switch on Repair convoy. In battle, Insert follows the convoy. Keep an armed escort in its ring."},
+                    {"Ctrl+Y    Ferry","In coastal operations and convoy matches, take one idle engineer to a shoal at low tide. Spend 420 metal and 3 power on a carrier."},
+                    {"F9    Saves","At Home or while paused, choose a manual save or an automatic copy. Every profile has three of each. Autosaves rotate every two minutes."},
+                    {"F10    Options","Choose graphics, high contrast or shortcuts. Swap two battle keys. The manual lists defaults. Save diagnostics writes a local file."}
+                };
+                const char* controls[][2]={
                     {"J    Nearest","Select engineers. Set the count next to Capture nearest. Pick letters to limit the search. Append keeps existing routes."},
                     {"K    Mines","Choose a site with an engineer. Land gets Pulse, water gets Echo. Each costs 40 metal. Shift queues more. Ctrl-click retires one."},
                     {"U    Passengers","At a naval yard or airfield, choose up to 8 or 4 vehicles. Enter queues the load. C 0 or V 6 repeats it. Right-click dry land to unload."},
@@ -2829,6 +2911,7 @@ struct Paint {
                     {"Orbit","Career and conquest. Click Orbit to find the post. Keep a scoring unit there for 12 seconds during a pass. Click the prize to switch it."},
                     {"A    Army report","After a battle or in History, E shows bounties, salvage and combat XP. Tab shows trends. Arrow keys switch sides."}
                 };
+                auto changes=a.manual==ManualCommand?command:controls;
                 for(int i=0;i<7;++i){
                     float row=y-198+63.f*i;
                     line({x+34,row-30},{x+676,row-30},edge);
@@ -2837,11 +2920,11 @@ struct Paint {
                 }
             }
             else{
-            text(x+34,y-207,a.game.teams?"F8 cycles allies. Ctrl+F8 calls help. Shift+F8 toggles allied AI.":"Open Modes to see how to win. Use Tab to turn pages.",17,gold,1);
+            text(x+34,y-207,a.game.teams?"Ctrl+F allied orders. F8 finds allies. Ctrl+F8 calls help. Shift+F8 toggles AI.":"Open Modes to see how to win. Use Tab to turn pages.",17,gold,1);
             const char* rows[][2]={
                 {"Select and move","Left-drag a group. Right-click ground or a visible enemy."},
                 {"Formation","Ctrl + right-drag forms a line. Hold Shift to add another order."},
-                {"Queue orders","Q appends up to 24 steps, or 128 for builders. X clears orders."},
+                {"Queue orders","Q appends up to 24 steps, or 256 for builders. X clears orders."},
                 {"Idle units","I cycles idle units. Click Orders done to select finishers."},
                 {"Stance","F3 balanced   /   F4 defense -10% hull   /   F5 attack +10%"},
                 {"Pan","Right-drag, middle-drag or use WASD. F2 toggles edge pan."},
@@ -2902,6 +2985,7 @@ struct Paint {
     }
 };
 void App::hud(){
+    highContrast=r.contrast;
     auto dc=r.ui.Get();dc->BeginDraw();buttons.clear();
     Paint p{*this,r,dc,clearField()};
     if(school.modal()){
@@ -2909,7 +2993,7 @@ void App::hud(){
         p.focusKeys();check(dc->EndDraw());return;
     }
     if(link.open)p.linkScreen();else if(menu)p.menu();else{
-        p.battlefield();p.fieldTools();
+        p.battlefield();p.routePreview();p.fieldTools();
         if(p.openField)p.groupBar();
         else{
             p.overview();
@@ -2917,13 +3001,17 @@ void App::hud(){
             p.orders(ordersTop);p.console();p.guide();
             if(game.career.enabled)p.supplies();
         }
+        p.liftDispatch();
         if(school.active()&&!paused&&!help&&!spacePanel.open&&!regiments&&!worksOpen&&!crewPanel)p.academyCoach();
     }
     if(impactReplay>0)buttons.clear();
     else if(help||paused||game.winner>=0){
         buttons.clear();p.overlay();
     }
-    if(passengers.open()){buttons.clear();p.passengerPicker();}
+    if(browsing){buttons.clear();p.savedGames();}
+    else if(sharing.open){buttons.clear();p.challengeCard();}
+    else if(directives.open){buttons.clear();p.alliedOrders();}
+    else if(passengers.open()){buttons.clear();p.passengerPicker();}
     else if(spacePanel.open&&!menu&&!paused&&game.winner<0){buttons.clear();p.spaceMap();}
     else if(regiments){buttons.clear();p.commandDesk();}
     else if(worksOpen){buttons.clear();p.defenseWorks();}

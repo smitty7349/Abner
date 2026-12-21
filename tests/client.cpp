@@ -4,6 +4,8 @@
 #include <filesystem>
 
 using namespace riven;
+#include "convoy_site.h"
+#include "benchmark_client.h"
 #define ensure(ok) do { if(!(ok))throw std::runtime_error("Client line "+std::to_string(__LINE__)+": "+#ok); } while(false)
 
 void App::testClient(){
@@ -44,7 +46,23 @@ void App::testClient(){
         auto optionsBefore=prefs;auto oldChallenge=challenge;
         int slot=profiles.active;auto& c=commander();c=Commander{};
         r.resize(1024,620,v);
-        action(TitleScreen);advance(.02f);draw();click(CareerScreen);
+        action(TitleScreen);advance(.02f);key(VK_F10);ensure(options);
+        draw();click(QualitySetting);draw();click(ContrastSetting);
+        ensure(tuning.quality==2&&r.quality==2&&r.contrast);
+        draw();click(EditControls);key('B');key('Z');
+        ensure(tuning.mapKey('Z')=='B'&&tuning.mapKey('B')=='Z');
+        FieldSettings savedKeys;savedKeys.load();
+        ensure(savedKeys.quality==2&&savedKeys.contrast&&savedKeys.bindings==tuning.bindings);
+        record="build/remap.bmp";draw();click(DefaultControls);key(VK_ESCAPE);
+        ensure(tuning.mapKey('Z')=='Z'&&!tuning.editing);
+        draw();click(ExportReport);
+        ensure(fs::exists(root/L"Abner"/L"diagnostics.txt"));
+        record="build/options.bmp";draw();click(ContrastSetting);
+        draw();click(QualitySetting);ensure(r.quality==0);
+        draw();click(QualitySetting);key(VK_ESCAPE);
+        ensure(!options&&r.quality==1&&!r.contrast);
+        log<<"Display profiles, key swaps, local report and controls reload passed\n";
+        draw();click(CareerScreen);
         ensure(page==FrontPage::Career);record="build/career.bmp";draw();
         c.xp=24080;
         click(CareerTab+1);draw();click(SkillChoice);draw();click(NextGift);draw();
@@ -71,13 +89,37 @@ void App::testClient(){
         }
         ensure(!crewPanel&&stops==3&&route==21);key('J');draw();click(CrewPower);
         ensure(!crewPanel&&first()->hasBuildOrders());
+        auto previousSites=first()->orders.size();
+        ensure(previousSites&&first()->orders.back().planned==Power);
+        auto deposits=freeDeposits(game,*first(),pos,int(game.seams.size()));
+        ensure(!deposits.empty());
+        key('J');draw();click(CrewExtractAll);
+        size_t assigned=0;
+        for(int id:selected)for(auto& order:game.get(id)->orders)if(order.planned==Mine)++assigned;
+        ensure(!crewPanel&&assigned==deposits.size()&&first()->orders.size()>=previousSites);
+        ensure(first()->orders[previousSites-1].planned==Power);
         record="build/crew-orders.bmp";draw();
         key(VK_SPACE);record="build/save.bmp";draw();click(SaveRun);
         ensure(hasSave()&&checkpointId&&hasCheckpoint(slot));draw();click(AskLeave);draw();click(ConfirmLeave);
         ensure(menu&&page==FrontPage::Career);key(VK_ESCAPE);advance(.03f);
-        record="build/continue-save.bmp";draw();click(ResumeRun);
+        record="build/continue-save.bmp";draw();
+        key(VK_F9);ensure(browsing);record="build/save-slots.bmp";draw();click(CloseSaves);draw();click(ResumeRun);
         ensure(!menu&&selected.size()==5&&groups[2]==selected&&game.nav.seed==42156&&first()->hasBuildOrders());
         ensure(game.career.skills[0]==1&&game.ticks==6);
+        key(VK_SPACE);draw();click(BrowseSaves);draw();click(ChooseSave+1);
+        ensure(!browsing&&hasCheckpoint(slot,1));key(VK_SPACE);
+        for(int i=0;i<4;++i)suspendBattle(-1,true);
+        for(int i=3;i<6;++i)ensure(hasCheckpoint(slot,i));
+        scanSaves(slot);ensure(shelves[slot][4].key==checkpointId);
+        // Truncate the newest recovery and verify that all older slots survive.
+        int newest=3;
+        for(int i=4;i<saveBanks;++i)if(shelves[slot][i].written>shelves[slot][newest].written)newest=i;
+        auto file=root/L"Abner"/(L"checkpoint-"+std::to_wstring(slot+1)+L"-"+std::to_wstring(newest)+L".bin");
+        std::ofstream(file,std::ios::binary|std::ios::trunc)<<"bad";
+        scanSaves(slot);ensure(!shelves[slot][newest].key&&hasSave());
+        for(int i=3;i<saveBanks;++i)if(i!=newest)ensure(shelves[slot][i].key==checkpointId);
+        suspendBattle(-1,true);ensure(shelves[slot][newest].key==checkpointId);
+        log<<"Passed three manual slots, rotating autosaves and shared match identity.\n";
         {
             auto& unit=game.add(0,Engineer,pos);
             selected={unit.id};key('J');draw();click(NearestLess);draw();click(NearestSend);
@@ -123,7 +165,7 @@ void App::testClient(){
         game.hit(boss,100000,0);
         game.armies[0].combat.salvage+=52;
         game.ticks+=400;timeline.sample(game);game.ticks+=400;game.finish(0,"Verified result");
-        feedback(game.ticks,-1);int xp=c.xp;feedback(game.ticks,-1);
+        feedback(game.ticks,-1);auto xp=c.xp;feedback(game.ticks,-1);
         ensure(c.xp==xp&&xp>24080&&!hasCheckpoint(slot)&&c.history.size()==1);
         advance(.2f);record="build/awards.bmp";draw();click(ArmyPanel);
         ensure(showArmy&&c.history.front().armies[0].trained[Ferry]==1);
@@ -150,9 +192,13 @@ void App::testClient(){
         key(VK_ESCAPE);c.xp=49000;draw();click(EliteStart);draw();click(CampaignStart);
         ensure(game.career.elite==0&&game.difficulty==Difficulty::Hard&&game.find(1,HQ)->tier==2);
         game.step();game.finish(0,"Elite");feedback(0,-1);ensure(c.elite==1&&reward.elite==600);
-        action(Reset);action(TitleScreen);key('R');draw();click(CareerTab+1);draw();click(Prestige);
-        draw();click(ConfirmPrestige);ensure(!c.xp&&c.prestige==1&&!careerError[slot]);
-        Commander reloaded;ensure(reloaded.load(slot,{})&&reloaded.world.owned()==1&&reloaded.prestige==1&&reloaded.history.size()==3);
+        action(Reset);action(TitleScreen);key('R');draw();click(CareerTab+1);draw();click(CareerTab+6);ensure(careerTab==6);
+        c.xp=73750;c.ribbons[0]=7;c.ribbons[1]=4;c.tourProgress[0]=1;c.tourProgress[1]=9;
+        draw();click(TourTitle);draw();click(CareerTab+3);
+        c.paint=5;draw();click(NextPaint);draw();click(NextPaint);ensure(c.paint==7);
+        draw();click(CareerTab+6);record="build/tours.bmp";
+        draw();ensure(c.level()==74&&c.stars()==4&&c.serviceTitle==1&&!careerError[slot]);
+        Commander reloaded;ensure(reloaded.load(slot,{})&&reloaded.world.owned()==1&&reloaded.xp==73750&&reloaded.serviceTitle==1&&reloaded.history.size()==3);
         ensure(c.save(slot));c.paint=2;ensure(c.save(slot)&&!reloaded.save(slot));
         ensure(reloaded.history.back().armies[1].trained[Boat]==4);
         draw();click(CareerTab+4);draw();click(PastBattle+2);
@@ -166,11 +212,12 @@ void App::testClient(){
         log<<"Expansion UI, nearest, mines, loaded order, relocation, surge, orbit, army reports and trends passed\n";
         isolatedSaves=false;
         ensure(SetEnvironmentVariableW(L"LOCALAPPDATA",previous.empty()?nullptr:previous.c_str()));
+        fs::remove(root/L"Abner"/L"controls.txt");fs::remove(root/L"Abner"/L"diagnostics.txt");
         fs::remove(root/L"Abner"/(L"career-"+std::to_wstring(slot+1)+L".txt"));fs::remove(root/L"Abner");fs::remove(root);
         c=Commander{};prefs=optionsBefore;challenge=oldChallenge;rival=seed=0;game.nav.load(original);game.difficulty=diff;
         reset(before);action(TitleScreen);action(SkirmishScreen);
         r.resize(1440,850,v);r.bake(game);r.bakeMap(v.area);advance(.02f);draw();
-        log<<"Career UI, disk checkpoint, task crew, mastery, history, world, elite and prestige passed\n";
+        log<<"Career UI, disk checkpoint, task crew, mastery, history, world, elite and service tours passed\n";
     }
     // Export the complete starting state to the optional Blender staging scene.
     {
@@ -588,8 +635,19 @@ void App::testClient(){
         key('X');selected={lead.id};key('X');
         key('B');draw();click(Construct+Mine);draw();click(AutoBuild);draw();
         ensure(planner.brush==Mine&&preview.size()==1);
-        key('5');key('0');draw();click(AddGrid);
-        ensure(!issue.empty()&&lead.orders.empty()&&planner.quantity==50);
+        key('5');key('0');draw();
+        auto depositCount=preview.size();
+        ensure(depositCount>3&&depositCount<50&&depositCount==size_t(planner.deposits)&&issue.empty());
+        game.team[0].metal=0; // Remove the passive income from the four helper ticks above.
+        record="build/extractor-sweep.bmp";draw();click(AddGrid);
+        ensure(lead.orders.size()==depositCount);ensure(!planner.open());ensure(game.team[0].metal==0);
+        key('X');key('B');draw();click(Construct+Mine);draw();click(BuildAllOre);
+        ensure(lead.orders.size()==depositCount&&!build&&ghost<0);
+        key('X');draw();click(AutoBuild);draw();click(PlanKind+Mine);draw();click(BuildAllOre);
+        ensure(lead.orders.size()==depositCount&&!planner.open());
+        key('X');draw();click(AutoBuild);draw();click(PlanKind+Mine);draw();key(VK_RETURN);
+        ensure(lead.orders.size()==depositCount&&!planner.open());
+        key('X');draw();click(AutoBuild);draw();click(PlanKind+Mine);draw();
         click(GridOne);mouse=v.screen(game.seams[0]);draw();
         ensure(issue.empty()&&preview.size()==1);
         mouseDown(1,false);mouseUp(1);
@@ -1043,6 +1101,7 @@ void App::testClient(){
         log<<"Passed 25 battlefield rows, hover, small window, keyboard, cancel, new maps and overview bounds.\n";
     }
     #include "colossal_client.h"
+    #include "directive_client.h"
     for(int map:{1,2,3,4,0})for(bool fixed:{false,true}){
         r.resize(fixed?1024:1440,fixed?640:850,v);
         draw();chooseMap(map);
@@ -1244,6 +1303,8 @@ void App::testClient(){
     record="build/map.bmp";draw();
     r.resize(1024,640,v);key(VK_F1);record="build/help.bmp";draw();
     auto pausedTick=game.ticks;
+    key(VK_LEFT);ensure(manual==ManualCommand);record="build/guide-command.bmp";draw();
+    key(VK_RIGHT);ensure(manual==ManualControls);draw();
     click(ManualRoles);ensure(manual==ManualRoles);record="build/guide-roles.bmp";draw();
     key(VK_TAB);ensure(manual==SpecialistGuide);record="build/guide-specialists.bmp";draw();
     click(ManualRoles);draw();click(SpecialistGuide);ensure(manual==SpecialistGuide);
@@ -1464,6 +1525,8 @@ void App::testClient(){
         play(20);ensure(one->carrier==lift.id);
         log<<"Passed targeted boarding, mixed selections, landing before pickup completes and four-seat quick load.\n";
     }
+    #include "route_client.h"
+    #include "challenge_client.h"
     game.bots[1]=true;action(Start);
     r.resize(1920,1080,v);v.span=v.maxSpan();v.center=game.nav.middle;v.adjust();
     for(int i=0;i<320;++i)game.add(i%2,Kind((i/2)%12),{9.f+float(i%40)*4,15.f+float(i/40)*11}).sight=2;

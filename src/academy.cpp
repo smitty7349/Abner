@@ -33,15 +33,27 @@ static constexpr Brief commandLessons[]={
      "Build your own base. Hold more posts to drain the rival's points. Lead at time or empty their score.",
      "You won without coaching. Take those decisions into the campaign or try a tougher opponent."}
 };
-static_assert(std::size(syllabus)==std::size(academyUnits)+13);
+static constexpr Brief experimentalLessons[]={
+    {"Spot a target for Skyfall",
+     "Skyfall can reach a distant turret but needs a spotter. Its shells take three seconds to land.",
+     "Right-click the gold ring with the selected interceptor. Watch Skyfall fire as the turret appears.",
+     "The shell hits the marked ground. Move away from the warning circle to evade a hostile barrage."},
+    {"Guard the line with Bastion",
+     "A gunship targets your factory. Bastion cannot hit aircraft, but its shield can save the base.",
+     "Right-click the marked factory. Get Bastion within ten units before the gunship destroys it.",
+     "The shield caught the attack. Send flak with Bastion so aircraft cannot wear it down."}
+};
+static_assert(std::size(syllabus)==std::size(academyUnits)+13+std::size(experimentalLessons));
 static_assert(syllabus[Academy::count-1]==29);
 const Brief& Academy::brief()const{
     if(!id())return foundation;
+    if(id()>=42)return experimentalLessons[id()-42];
     if(unitDrill())return unitBrief(unit());
     if(id()<24)return supportBrief(id());
     return commandLessons[id()-24];
 }
 string Academy::instruction(Game& g)const{
+    if(id()==42&&drill.phase)return "Skyfall has fired. The marked ground will take the hit in three seconds.";
     if(unit()==Sub&&!g.get(drill.enemy))return "The cruiser is down. Press F9 to repair your submarine.";
     if(auto* lead=g.get(drill.player);lead&&unitDrill()){
         switch(unit()){
@@ -107,6 +119,26 @@ void Academy::setup(Game& g){
     drill={};xp=0;
     if(id()==29){g.bots[1]=true;drill.player=g.find(0,HQ)->id;drill.target=g.nav.home(0);return;}
     g.team[0].metal=8000;
+    if(id()>=42){
+        bool siege=id()==42;
+        auto& unit=g.add(0,siege?Arty:Tank,{58,100});
+        unit.experimental=true;unit.tier=3;unit.hp=unit.type().hp;unit.shield=unit.shieldLimit();
+        drill.player=unit.id;
+        g.add(0,Power,{19,108}).tier=3;g.add(0,Power,{31,111}).tier=3;
+        if(siege){
+            drill.ally=g.add(0,Jet,{62,102}).id;
+            drill.enemy=g.add(1,Turret,{115,100}).id;
+            drill.target={99,100};
+        }else{
+            auto& guard=g.add(0,Factory,{82,100});
+            auto& rival=g.add(1,Gunship,{91,100});
+            drill.ally=guard.id;drill.enemy=rival.id;drill.target=guard.p;
+            g.command(rival,guard.p,false,guard.id);
+        }
+        g.economy();g.scan();
+        for(auto& e:g.all)g.clearGround(e);
+        return;
+    }
     if(unitDrill()){startDrill(g,unit(),drill);return;}
     if(id()>=17&&id()<24){startSupport(g,id(),drill);return;}
     auto& d=drill;
@@ -135,6 +167,13 @@ void Academy::setup(Game& g){
 int Academy::result(Game& g,const vector<int>& group){
     if(g.winner>=0)return id()==29&&g.winner==0?1:-1;
     if(id()==29)return 0;
+    if(id()>=42){
+        auto* unit=g.get(drill.player);auto* ally=g.get(drill.ally);
+        if(!unit||!ally)return -1;
+        if(id()==43)return ally->absorbed>0&&unit->shield<unit->shieldLimit()&&dist(unit->p,ally->p)<=unit->shieldReach();
+        for(const auto& shot:g.barrages)if(shot.source==unit->id)drill.phase=1;
+        return drill.phase&&!g.get(drill.enemy);
+    }
     if(unitDrill())return stepDrill(g,unit(),drill);
     if(id()>=17&&id()<24)return stepSupport(g,id(),drill);
     if(!id())return g.find(0,Engineer)&&g.find(0,Mine)&&g.find(0,Power);

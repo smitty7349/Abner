@@ -37,6 +37,21 @@
         for(int i=0;i<operationCount;++i){
             ensure(game.voyage.index==i&&game.nav.id==operations[i].map&&game.difficulty==Difficulty::Medium);
             ensure(game.players==operations[i].sides&&game.mode==operations[i].mode);
+            ensure(game.teams==operations[i].teams&&game.convoy.enabled==operations[i].teams);
+            if(i==teamCampaign){
+                ensure(game.find(0,LandingShip)->wing==1);
+                auto& engineer=game.add(0,Engineer,tidalBank(game.nav));
+                game.economy();selected={engineer.id};v.focus(engineer.p);
+                draw();click(LaunchCarrier);
+                ensure(first()&&first()->k==LandingShip&&!first()->wing&&engineer.tideReady>game.ticks);
+                key(VK_DELETE);ensure(dist(v.center,game.beacons[game.relay].p)<6);
+                game.ticks=Convoy::first-1;game.time=game.ticks*dt;
+                advance(.1f);draw();ensure(game.convoy.active());click(ConvoyFocus);
+                ensure(dist(v.center,game.convoy.position(game))<6);
+                key('M');record="build/campaign-convoy.bmp";draw();key('M');
+            }
+            if(i==teamCampaign+1)ensure(game.find(0,LandingShip)&&!game.find(0,LandingShip)->wing);
+            if(i==teamCampaign+2)ensure(game.find(0,Gunship)&&game.find(0,Tank)->experimental);
             ensure(game.beacons.size()==size_t(operations[i].rules.outposts));
             game.voyage.caches=operations[i].cacheTarget;game.voyage.achieved=i!=2;
             game.finish(0,"Objective reached");feedback(0,game.relay);feedback(0,game.relay);
@@ -55,5 +70,10 @@
         prefs=settings;edgePan=prefs.edge;r.reducedMotion=prefs.reduced;
         r.resize(1440,850,v);advance(.01f);draw();click(SkirmishScreen);advance(.01f);draw();
         ensure(page==FrontPage::Skirmish&&!game.practice&&!game.voyage.active());
-        log<<"Campaign UI passed, ten operations, stars, retry, profile isolation, accessibility, return to skirmish\n";
+        key('X');draw();click(ConvoyToggle);ensure(convoyNext);
+        key('V');ensure(!convoyNext);key('V');action(Start);
+        ensure(game.convoy.enabled&&!game.voyage.active());action(Reset);key('V');key('X');
+        ensure(!game.nav.colossal&&!convoyNext&&!game.convoy.enabled);
+        if(game.nav.id!=initial){draw();chooseMap(int(initial));}
+        log<<"Campaign UI passed, thirteen operations, convoy focus, rewards, stars, retry, profile isolation and return to skirmish\n";
     }

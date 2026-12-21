@@ -21,8 +21,8 @@ struct Course {const char* name;int start;};
 inline constexpr Course courses[]={
     {"Establish your base",0},{"Build an army",1},{"Ground warfare",3},
     {"Naval warfare",11},{"Air superiority",19},{"Base defense",26},
-    {"Army management",30},{"Advanced warfare",32},{"Strategic expansion",39},
-    {"Graduation battle",41}
+    {"Army management",30},{"Advanced warfare",32},{"Strategic expansion",41},
+    {"Graduation battle",43}
 };
 // IDs are stable save slots. Keep graduation at ID 29 when inserting new drills.
 inline constexpr int syllabus[]={
@@ -31,7 +31,7 @@ inline constexpr int syllabus[]={
     6,7,8,9,34,35,36,37,
     10,11,12,13,38,39,40,
     17,18,19,20,26,27,
-    14,15,16,33,41,21,22,
+    14,15,16,33,41,21,22,42,43,
     23,28,29
 };
 inline constexpr Kind academyUnits[]={
@@ -54,7 +54,7 @@ struct Academy {
     static constexpr int limit(int chapter){return chapter+1==chapters?count:courses[chapter+1].start;}
     Kind unit()const{
         if(id()<=16)return academyUnits[id()];
-        if(id()>=30)return academyUnits[17+id()-30];
+        if(id()>=30&&id()<42)return academyUnits[17+id()-30];
         return MeshCount;
     }
     bool unitDrill()const{return id()>0&&unit()!=MeshCount;}

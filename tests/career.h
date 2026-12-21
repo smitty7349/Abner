@@ -11,11 +11,39 @@ static void checkCareerSkills(){
     auto legacy=save(c);
     assert(legacy.find("ABNER_CAREER 2 ")==0&&restore(legacy)&&save(c)==legacy);
     assert(c.skills[Fortification]==3&&c.points()==33);
+    // Old saves include just the XP earned since the last Prestige.
+    auto reset=legacy;reset.replace(reset.find("48000 0 "),8,"3000 2 ");
+    assert(restore(reset)&&c.level()==102&&c.xp==101000&&c.stars()==10);
+    assert(restore(save(c))&&c.xp==101000&&c.points()==35);
+    assert(restore(legacy));
     c.xp=49000;assert(c.points()==35);
     for(int i=0;i<5;++i){
         assert(c.adjustSkill(i,5)&&c.adjustSkill(i,5)&&c.skills[i]==10&&!c.adjustSkill(i,1));
     }
     assert(!c.points());
+    {
+        Commander vet=c;
+        assert(vet.colors()==6);
+        vet.xp=59693;assert(vet.level()==60&&vet.stars()==2&&vet.colors()==8);
+        vet.paint=7;vet.xp=54000;assert(!restore(save(vet)));
+        vet.xp=99000;vet.paint=9;assert(vet.colors()==paintCount);
+        Game round;round.reset(false);round.winner=0;round.ticks=60*ticksPerSecond;
+        round.career.captured=7;round.career.built=18;round.armies[0].combat.kills=20;
+        round.practice=true;
+        assert(!vet.finish(round,{},21000).total()&&!vet.tourProgress[0]);
+        round.practice=false;
+        auto reward=vet.finish(round,{},21000);
+        assert(reward.ribbons==2&&vet.level()>50&&vet.tourProgress[0]==7&&vet.ribbons[1]==1);
+        vet.serviceTitle=2;vet.xp=144237;
+        round.career.captured=1;round.career.built=0;round.armies[0].combat.kills=0;
+        assert(vet.finish(round,{},21008).ribbons==1&&vet.ribbons[0]==1&&!vet.tourProgress[0]);
+        assert(vet.stars()>=19&&!vet.points()&&vet.skills==c.skills&&vet.designation()=="Quartermaster  /  1");
+        std::istringstream file(save(vet));Commander again;
+        assert(again.read(file)&&save(again)==save(vet));
+        vet.tourProgress[0]=vet.tour(0).count;
+        std::istringstream damaged(save(vet));assert(!again.read(damaged));
+        Game field;again.deploy(field);assert(field.career.rank==50&&field.career.skills==c.skills);
+    }
     auto full=save(c);
     assert(full.find("ABNER_CAREER 5 ")==0&&restore(full)&&save(c)==full);
     c.academy=16;
@@ -97,7 +125,7 @@ static void checkCareer(){
         assert(g.find(0,Mine)&&g.find(0,Factory)&&g.find(0,Power));
         assert(g.team[0].metal-g.team[1].metal==120&&g.team[0].cap>g.team[1].cap+3);
     }
-    c.ascend();assert(c.level()==1&&c.prestige==1&&!c.points()&&c.medals==63&&c.unlocked(25));
+    c.prestige=1;assert(c.level()==50&&c.points()==35&&c.medals==63&&c.unlocked(25));
     std::ostringstream out;c.write(out);
     Commander restored;std::istringstream in(out.str());assert(restored.read(in));
     std::ostringstream saved;restored.write(saved);assert(saved.str()==out.str());

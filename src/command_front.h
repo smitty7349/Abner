@@ -227,7 +227,8 @@ bool App::commandKey(int code,bool ctrl,bool shift){
                 return true;
             }
             if(code==VK_RETURN&&ghost>=Mine&&ghost<=ShieldHub){
-                auto sites=autoSites(game,*site,Kind(ghost),1,site->p,false);
+                auto sites=ghost==Mine&&site->k==Engineer?freeDeposits(game,*site,site->p,1):
+                    autoSites(game,*site,Kind(ghost),1,site->p,false);
                 if(sites.empty()){notify("No nearby site. Move the engineer closer or click a legal site.");return true;}
                 V at=sites.front().p;
                 auto why=game.place(*site,Kind(ghost),at,true,true);

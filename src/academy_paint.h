@@ -70,7 +70,8 @@ void academyDirectory(){
         box(rect,rect.has(a.mouse)||s.cursor==i?0x193445:deep);
         if(s.cursor==i)outline(rect,ice);
         text(q+15,mid,done?"DONE":"+"+num(item.id()==29?500:100),13,done?green:gold,4);
-        string label=item.unit()!=MeshCount?spec[item.unit()].name:"Drill "+num(i+1);
+        string label=item.id()==42?"Skyfall":item.id()==43?"Bastion":
+            item.unit()!=MeshCount?spec[item.unit()].name:"Drill "+num(i+1);
         text(q+76,mid,label,15,white,2,188);
         text(q+267,mid,item.brief().title,15,muted,1,343);
         a.buttons.push_back({rect,AcademyPick+i,{}});

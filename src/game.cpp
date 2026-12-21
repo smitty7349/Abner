@@ -1,6 +1,7 @@
 #include "game.h"
 #include "crew.h"
 #include "archipelago.h"
+#include "terrain_ops.h"
 namespace riven {
 Entity& Game::add(int side,Kind k,V p){
     return addAt(side,k,nav.snap(p,spec[k].domain));
@@ -116,19 +117,21 @@ void Game::reset(MatchMode choice){
     reset(choice,nav.colossal?colossalDefaults:defaultMatches()[int(mapMode(choice))]);
 }
 void Game::reset(MatchMode choice,const MatchRules& settings){
+    nearby.clear();
     armies={};completeRecords=true;orbit={};combatRewards=true;combatNotices.clear();
     career={};
     officer={};space={};
     stocks={};
     relay=-1;
     voyage={};
+    convoy={};
     opener={};openingLayoutSent=false;observed.clear();lesson={};
     mode=mapMode(choice);
     rules=mode==choice&&validRules(mode,settings)?settings:defaultMatches()[int(mode)];
     eight=nav.colossal&&eight;
     players=nav.frontier()?(eight?(teams&&players==2?2:teams?4:8):clamp(players,2,4)):2;
     teams=teams&&mode==MatchMode::Frontier&&(players==2||(eight&&players==4));
-    allyAuto=true;
+    allyAuto=true;directives={};
     practice=false;
     time=0;winner=-1;serial=ticks=nextTicket=0;result.clear();
     waves.clear();nextWave=dispatched=sent=sharedOrders=blockedSites=0;
@@ -437,6 +440,7 @@ void Game::score(){
         }
         if(owner!=b.owner&&b.owner>=0)career.secured(*this,int(&b-beacons.data()));
     }
+    if(teams&&!bots[0])updateDirectives(*this);
     if(career.enabled)orbit.step(*this);
     space.step(*this);
     economy();
@@ -546,32 +550,48 @@ bool Game::reconCovers(int side,V point)const{
     constexpr int index=int(Satellite::Recon);
     constexpr float radius=satelliteSpecs[index].radius;
     const auto& pass=team[side].satellites[index];
-    return pass.until>ticks&&sq(point-pass.p)<=radius*radius;
+    return pass.until>ticks&&sq(point-pass.p)<=radius*radius&&!convoy.blackout(ticks,point,nav.middle);
 }
 void Game::scan(){
     revealGround();
     const auto conditions=career.climate(ticks,nav.seed);
     const bool fog=conditions.sky==1;
     const float sight=lightSight[conditions.light];
+    nearby.build(all,nav.W,nav.H);
+    struct Observer {float range=0;bool high=false;};
+    vector<Observer> eyes(all.size());
+    float outer=16;
     vector<const Entity*> jammers,radars;
-    for(auto& a:all)if(a.up()){
+    for(size_t i=0;i<all.size();++i){
+        const auto& a=all[i];
+        if(!a.up())continue;
         if(a.k==Jammer&&a.disabledUntil<=ticks)jammers.push_back(&a);
         if(a.k==Radar&&a.disabledUntil<=ticks)radars.push_back(&a);
+        auto& eye=eyes[i];
+        eye.range=(a.experimental&&a.k==Arty?19.f:a.k==Jet?32:max(a.type().range+2,a.mobile()?19.f:15.f))*sight;
+        if(a.mobile()&&!a.plane()&&a.type().domain!=Sea){
+            const auto tile=nav.tiles[nav.cell(a.p)];
+            eye.range*=rule(tile).vision;
+            eye.high=tile==Surface::Ridge;
+        }
+        outer=max(outer,eye.range);
     }
     for(auto& e:all){
         e.sight=0;e.contacts={};
         if(!e.active())continue;
-        if(!submarine(e.k))for(int s=0;s<players;++s)
+        bool blackout=convoy.blackout(ticks,e.p,nav.middle);
+        if(!blackout&&!submarine(e.k))for(int s=0;s<players;++s)
             if(s!=e.side&&reconCovers(s,e.p))e.contacts[s]=2;
         bool cloaked=e.abilityUntil>ticks&&(e.k==Phantom||e.k==Mole);
-        bool concealed=cloaked;
+        const bool ambush=coast::ambush(*this,e);
+        bool concealed=cloaked||ambush;
         for(auto* j:jammers)if(j->side==e.side){
             float radius=jammerRadius(j->level());
             if(sq(e.p-j->p)<radius*radius){concealed=true;break;}
         }
         // Resolve sensors before optical checks, so a radar built after
         // the observer gives it the same benefit as one built before it.
-        if(!concealed)for(auto* a:radars){
+        if(!blackout&&!concealed)for(auto* a:radars){
             if(a->side==e.side)continue;
             auto& contact=e.contacts[a->side];
             if(contact==2)continue;
@@ -581,8 +601,9 @@ void Game::scan(){
         }
         const bool hidden=fog&&e.mobile()&&!e.plane()&&
             (nav.tiles[nav.cell(e.p)]==Surface::Reeds||shelter(e.p,Fir));
-        for(auto& a:all){
-            if(!a.up()||a.side==e.side)continue;
+        for(int index:nearby.query(all,e.p,outer,false)){
+            const auto& a=all[index];
+            if(!eyes[index].range||a.side==e.side)continue;
             auto& contact=e.contacts[a.side];
             if(contact==2)continue;
             float d=sq(e.p-a.p);
@@ -592,23 +613,19 @@ void Game::scan(){
             }else if(submarine(e.k)){
                 if((a.k==Boat||a.k==Gunship||a.k==Kraken)&&d<16*16)contact=2;
             }else{
-                float vision=a.experimental&&a.k==Arty?19.f:a.k==Jet?32:max(a.type().range+2,a.mobile()?19.f:15.f);
-                vision*=sight;
-                bool high=false;
-                if(a.mobile()&&!a.plane()&&a.type().domain!=Sea){
-                    const auto tile=nav.tiles[nav.cell(a.p)];
-                    vision*=rule(tile).vision;
-                    high=tile==Surface::Ridge;
-                }
+                float vision=eyes[index].range;
+                bool high=eyes[index].high;
                 // A radar track lifts the fog penalty at this contact
                 // without turning a distant ping into a firing solution.
                 if(fog&&!high&&!contact)vision*=hidden?.64f:.8f;
+                if(ambush&&!high&&!a.plane())vision=min(vision,8.f);
                 if(d<vision*vision)contact=2;
             }
             if(players==2&&contact==2)break;
         }
         e.sight=e.contacts[e.side?0:1];
     }
+    nearby.clear();
 }
 string Game::convertFactory(Entity& f,bool commit){
     if(f.k!=Factory||!f.up()||f.experimental||f.disabledUntil>ticks)return "Choose an active land factory";
@@ -822,7 +839,11 @@ string Game::stamp(Entity& eng,const vector<PlannedSite>& sites,bool commit,bool
     if(!eng.builds()||!eng.up())return "Select an engineer or Command mech";
     if(automatic&&(eng.k!=Engineer||eng.partner))return "Use an unpaired engineer for Auto build";
     if(sites.empty())return "Empty layout";
-    if(sites.size()>maxLayout)return "Layout exceeds "+std::to_string(maxLayout)+" buildings";
+    // A map-wide deposit sweep is bounded by the map and builder queue.
+    // Saved templates and ordinary building grids retain the 100-site limit.
+    bool sweep=automatic&&sites.size()>maxLayout&&sites.size()<=seams.size()&&
+        std::all_of(sites.begin(),sites.end(),[](const PlannedSite& s){return s.k==Mine;});
+    if(sites.size()>maxLayout&&!sweep)return "Layout exceeds "+std::to_string(maxLayout)+" buildings";
     if(eng.orders.size()+sites.size()>maxBuilderOrders)return "Builder queue full";
     for(size_t i=0;i<sites.size();++i){
         const auto& site=sites[i];
@@ -1028,6 +1049,12 @@ void Game::industry(Entity& e){
     child.wing=e.wing;
     if(work.experimental){
         child.experimental=true;child.tier=3;child.hp=child.type().hp;child.shield=child.shieldLimit();
+        if(!e.side&&e.wing){
+            auto& a=directives.orders[e.wing];
+            if(a.reply==Reply::Training&&a.focus==e.id&&(a.task==Directive::Skyfall?Arty:Tank)==k){
+                a.reply=Reply::Complete;a.since=ticks;a.point=child.p;
+            }
+        }
     }
     auto trained=[&](Kind type){
         ++t.units;

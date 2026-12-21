@@ -25,13 +25,14 @@ void App::focusExercise(){
     if(school.id()==0&&game.find(0,Engineer))lead=game.find(0,Engineer);
     if(school.id()==24&&game.find(0,Factory))lead=game.find(0,Factory);
     if(school.id()==25&&game.team[0].hqTier>=2)lead=game.get(d.ally);
+    if(school.id()==42)lead=game.get(d.ally); // Fly the scout while Skyfall watches the coast.
     if(!lead)return;
     selected={lead->id};
     if(school.id()==26)selected={d.player,d.ally,d.extra};
     idleOpen=build=placingPass=false;ghost=-1;quickTrain=0;planner={};strikePick=StrikePick::Closed;
     v.yaw=v.tilt=0;v.intro=false;v.targetSpan=0;
     V a=lead->p,b=d.target;
-    if(school.id()==19)b=game.get(d.enemy)?game.get(d.enemy)->p:d.target;
+    if(school.id()==42||school.id()==19)b=game.get(d.enemy)?game.get(d.enemy)->p:d.target;
     float wide=fabsf(b.x-a.x),high=fabsf(b.z-a.z);
     v.span=max(44.f,max(wide*1.9f,(high+14)*.72f*v.w/v.playHeight()));
     if(school.id()==28)v.span=88;

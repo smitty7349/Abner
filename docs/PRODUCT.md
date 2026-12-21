@@ -1,8 +1,10 @@
 # Abner | Breakwater
 
-The [Breakwater campaign](features/breakwater.md) starts with six operations across the coast and continues with [four advanced missions](features/operations.md). Each victory unlocks the next map and preserves the best stars and difficulty for the current profile. The Tide Cache moves between beacons and rewards the side in control when its timer expires. Guided practice and all skirmish maps are available from the start.
+The [Breakwater campaign](features/breakwater.md) starts with six operations across the coast and continues with [four advanced missions and a three-part team campaign](features/operations.md). Each victory unlocks the next map and preserves the best stars and difficulty for the current profile. The Tide Cache moves between beacons and rewards the side in control when its timer expires. Guided practice and all skirmish maps are available from the start.
 
-Each profile has a [Commander career](features/career.md) with 50 levels, five skill paths, medals, daily and weekly challenges, unit mastery and optional prestige. Completed battles earn experience. Players can review the last ten games as a sequence of sampled map positions and scores. Standard skirmishes keep the original opening and economy.
+Each profile has a [Commander career](features/career.md) with ongoing levels, five skill paths, medals, daily and weekly challenges, unit mastery and repeating service tours. Completed battles earn experience. Players can review the last ten games as a sequence of sampled map positions and scores. Standard skirmishes keep the original opening and economy.
+
+[Field Command](validation/field-command.md) adds mixed-army [routing](features/routes.md), [allied assignments](features/directives.md), optional coastal rules, six saves per profile and [shareable skirmish settings](features/challenges.md). The offline Windows package has an optional [installer with rollback](features/recovery.md).
 
 World conquest links all 25 battlefields. Players secure Riven Sound, take adjacent provinces and defend against three rivals with different priorities. Discoveries in Rust Badlands, Glass Harbors and Compass Lake provide starting bonuses. To take Starfall, players must reach its border, hold all three discoveries and keep at least 15 provinces.
 

@@ -56,6 +56,23 @@ Layout buildingGrid(Kind kind,int count,V center,bool spaced){
     return result;
 }
 
+Layout freeDeposits(const Game& game,const Entity& engineer,V center,int limit){
+    if(limit<=0||engineer.k!=Engineer||!engineer.up()||engineer.partner||engineer.escort||
+        engineer.reboot>0||!(center.x>=0&&center.x<=game.nav.W&&center.z>=0&&center.z<=game.nav.H))return {};
+    vector<V> ore=game.seams;
+    std::stable_sort(ore.begin(),ore.end(),[&](V a,V b){return sq(a-center)<sq(b-center);});
+    Layout sites;
+    for(V p:ore){
+        if(!game.checkSite(engineer,Mine,p,true).empty())continue;
+        PlannedSite site{Mine,p};
+        if(std::any_of(sites.begin(),sites.end(),[&](auto& s){return overlaps(s,site);}))continue;
+        if(game.access(Engineer,engineer.p,p,5.9f)!=Access::Direct)continue;
+        sites.push_back(site);
+        if(int(sites.size())==limit)break;
+    }
+    return sites;
+}
+
 Layout autoSites(const Game& game,const Entity& engineer,Kind kind,int count,V center,bool spaced){
     bool hqReactor=engineer.fixed&&kind==Power&&count==1;
     if(kind<Mine||kind>ShieldHub||count<1||count>maxLayout||(!engineer.builds()&&!hqReactor)||

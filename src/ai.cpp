@@ -5,7 +5,7 @@ namespace riven {
 // A radar blip does not tell the AI which type of unit is approaching.
 struct Roster {
     int total=0,ground=0,air=0,sea=0;
-    int aircraft=0,subs=0,armor=0;
+    int aircraft=0,subs=0,armor=0,siege=0;
     std::array<int,MeshCount> count{};
     void include(Kind k){
         ++total;++count[k];
@@ -26,6 +26,7 @@ struct Roster {
                 if(e.plane()&&e.type().damage)++aircraft;
                 if(submarine(e.k))++subs;
                 if(e.k==Tank||e.k==Behemoth||e.k==Arty)++armor;
+                if(e.experimental&&(e.k==Arty||e.k==Tank))++siege;
             }
         }
     }
@@ -70,6 +71,7 @@ struct Roster {
         // Preserve the first two capture units. A hard rival reacts to the
         // first contact, a medium rival waits to see a group.
         int threshold=level==Difficulty::Hard?1:2;
+        if(siege&&line==Field&&count[Gunship]<min(8,2+2*siege))return Gunship;
         if(line==Factory&&count[Raider]+count[Tank]<2)return planned;
         if(aircraft>=threshold&&count[Truck]+count[Jet]<min(4,(aircraft+1)/2)){
             if(line==Field)return Jet;
@@ -88,6 +90,7 @@ static int frontierLimitFor(Difficulty level){
     return level==Difficulty::Easy?12:level==Difficulty::Hard?24:18;
 }
 
+#include "directive_ai.h"
 #include "colossal_ai.h"
 
 // Save for an advanced role without borrowing metal or queuing an
@@ -353,7 +356,7 @@ void Game::bot(int s){
     const bool easy=difficulty==Difficulty::Easy,hard=difficulty==Difficulty::Hard;
     t.think=time+(easy?5.5f:hard?1.4f:2.5f)/rate();
     if((nav.colossal||teams)&&mode==MatchMode::Frontier){
-        runFront(*this,s,0,style);
+        runFront(*this,s,0,strategy(*this,s,0));
         return;
     }
     V base=nav.home(s);
@@ -464,9 +467,9 @@ void Game::bot(int s){
         int mines=0,factories=0;
         for(auto& e:all)if(e.side==s&&e.hp>0){mines+=e.k==Mine;factories+=e.k==Factory;}
         if(mines<5){
-            auto nearby=seams;
-            std::stable_sort(nearby.begin(),nearby.end(),[base](V a,V b){return sq(a-base)<sq(b-base);});
-            for(auto p:nearby){
+            auto ore=seams;
+            std::stable_sort(ore.begin(),ore.end(),[base](V a,V b){return sq(a-base)<sq(b-base);});
+            for(auto p:ore){
                 if(ownMine(p))continue;
                 placed=build(Mine,p);
                 if(placed||save)break;
@@ -519,6 +522,7 @@ void Game::bot(int s){
     if(frontier){
         recruitFrontier(*this,s,save,army,style);
         playFrontier(*this,s,base,style);
+        respondToThreats(*this,s,0);
         return;
     }
     const Kind plan[3][8]={{Tank,Raider,Truck,Tank,Raider,Arty,Tank,Truck},
@@ -550,9 +554,13 @@ void Game::bot(int s){
         k=army.specialist(*this,e,army.adapt(difficulty,e.k,k),save);
         if(t.metal>=save+spec[k].cost&&t.freePower()>=drain(k)&&enqueue(e,k).empty())army.include(k);
     }
-    if(mode==MatchMode::Flags)return playFlags(*this,s);
-    if(hill)return playHill(*this,s);
-    if(siege)return playSiege(*this,s,*hq);
+    if(mode==MatchMode::Flags||hill||siege){
+        if(hill)playHill(*this,s);
+        else if(siege)playSiege(*this,s,*hq);
+        else playFlags(*this,s);
+        if(army.siege&&mode!=MatchMode::Flags)respondToThreats(*this,s,0);
+        return;
+    }
     int wave=turn/5;
     // A campaign cache merits a small detachment, including anyone already
     // en route. Never send the whole team out of position for the bonus.
@@ -621,5 +629,6 @@ void Game::bot(int s){
             p=beacons[orbitSite].p;
         command(e,p+unit(e.id*2.34f)*3);
     }
+    if(army.siege)respondToThreats(*this,s,0);
 }
 }

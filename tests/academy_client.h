@@ -64,6 +64,8 @@
             case 26:key(VK_TAB);commandKey('1',true,false);key('F');key(VK_RIGHT);key('F');order(d.target,2);break;
             case 27:key('F');key('R');key('F');break;
             case 28:commandKey('E',true,false);key('J');key('2');key('N');break;
+            case 42:ensure(first()&&first()->k==Jet);record="build/academy-skyfall.bmp";order(d.target,2);break;
+            case 43:ensure(first()&&first()->experimental);record="build/academy-bastion.bmp";order(d.target,2);break;
             }
             runFor(90);
             if(school.phase!=Academy::Won)throw std::runtime_error("Academy support order failed "+std::to_string(drill)+" "+message);
@@ -74,9 +76,9 @@
             // Force the final tick to exercise the graduation reward and replay path.
             game.ticks=game.rules.minutes*60*ticksPerSecond-1;game.time=game.ticks*dt;
             game.team[1].points=1;
-            runFor(1);ensure(school.phase==Academy::Won&&school.xp==500&&commander().xp==4600);
+            runFor(1);ensure(school.phase==Academy::Won&&school.xp==500&&commander().xp==4800);
             key('R');key(VK_RETURN);ensure(game.ticks==0&&school.phase==Academy::Live);
-            game.winner=1;updateExercise();ensure(school.phase==Academy::Lost&&commander().xp==4600);
+            game.winner=1;updateExercise();ensure(school.phase==Academy::Lost&&commander().xp==4800);
         }
         action(AcademyList);
     }

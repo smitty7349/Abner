@@ -20,8 +20,11 @@ constexpr float pi=3.14159265f;
 inline constexpr int maxSides=8;
 constexpr int ticksPerSecond=20;
 inline constexpr const char* weatherName[]={"Clear","Fog","Rain","Snow"};
-inline constexpr const char* paintName[]={"Cyan","Amber","Mint","Sapphire","Pearl","Orchid"};
-inline constexpr unsigned paintColor[]={0x55deff,0xffc34e,0x51ff9f,0x78aaff,0xe7f7ff,0xff87db};
+inline constexpr const char* paintName[]={"Cyan","Amber","Mint","Sapphire","Pearl","Orchid","Lagoon","Copper","Ion","Aurora"};
+inline constexpr unsigned paintColor[]={0x55deff,0xffc34e,0x51ff9f,0x78aaff,0xe7f7ff,0xff87db,0x22ebcb,0xff9756,0xb5f865,0xb19bff};
+inline constexpr int paintUnlock[]={1,1,5,5,10,50,55,60,75,100};
+inline constexpr int paintCount=sizeof(paintName)/sizeof(*paintName);
+static_assert(paintCount==sizeof(paintColor)/sizeof(*paintColor)&&paintCount==sizeof(paintUnlock)/sizeof(*paintUnlock));
 inline constexpr const char* skinName[]={"Standard","Brass","Glacier","Obsidian"};
 constexpr int weatherCycle=120,clearSeconds=75;
 // Simulation time, including after a restore or a speed change.

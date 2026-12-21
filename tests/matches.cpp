@@ -28,23 +28,38 @@ static bool healthy(Game& g,int& hillOwner){
     }
     for(int s:{0,1}){
         int cap=0,load=0,units=0,reserved=0;
-        int income=scoring[s];
+        float income=0;
+        const auto& team=g.team[s];
+        for(size_t i=0;i<team.satellites.size();++i)
+            if(team.satellites[i].until>g.ticks)load+=satelliteSpecs[i].power;
+        if(team.nuke.stage==NukeStage::Building&&!team.nuke.paused)reserved+=nukePower;
         for(auto& e:g.all)if(e.side==s){
             if(!std::isfinite(e.p.x+e.p.z+e.hp+e.shield)||e.p.x<0||e.p.x>=g.nav.W||
                 e.p.z<0||e.p.z>=g.nav.H||e.hp<=0||e.shield<0||e.shield>e.shieldLimit()||e.queue.size()>30)return false;
             if(trainedUnit(e.k))++units;
-            if(e.progress>=1){cap+=e.output();load+=drain(e.k);}
-            if(e.up()&&e.k==HQ)income+=2;
-            if(e.up()&&e.k==Mine)income+=e.extraction();
-            if(g.producing(e)){
-                if(e.queue.empty()||e.built<0)return false;
-                reserved+=drain(e.queue.front());
+            // A Mole can shut down an extractor or reactor. The building
+            // stays connected and draws power throughout the outage.
+            const bool disabled=e.disabledUntil>g.ticks;
+            if(e.progress>=1){
+                load+=e.upkeep();
+                if(!disabled)cap+=e.output();
+            }
+            if(!disabled&&e.up()&&e.k==HQ)income+=2;
+            if(!disabled&&e.up()&&e.k==Mine)income+=e.extraction()*g.mineBonus(s,e.wet);
+            if(e.job==Job::Running){
+                if(disabled||!e.up()||e.queue.empty()||e.built<0)return false;
+                reserved+=e.queue.front().power();
             }
         }
-        auto& team=g.team[s];
-        if(team.held!=scoring[s]||team.income!=income*g.rate())return false;
-        if(team.metal<0||!std::isfinite(team.metal)||team.points<0||team.cap!=cap||
-            team.load!=load||team.reserved!=reserved||team.units!=units||reserved>max(0,cap-load))return false;
+        income=(income+scoring[s])*g.rate();
+        if(team.held!=scoring[s]||team.income!=income||team.cap!=cap||
+           team.load!=load||team.reserved!=reserved||team.units!=units){
+            std::printf("Side %d actual/expected | held %d/%d | income %.3f/%.3f | cap %d/%d | load %d/%d | reserved %d/%d | units %d/%d\n",
+                s,team.held,scoring[s],team.income,income,team.cap,cap,team.load,load,team.reserved,reserved,team.units,units);
+            return false;
+        }
+        if(team.metal<0||!std::isfinite(team.metal)||team.points<0||!std::isfinite(team.points)||
+            reserved>max(0,cap-load))return false;
     }
     return g.time>=Game::opening||(g.winner<0&&g.find(0,HQ)&&g.find(1,HQ));
 }

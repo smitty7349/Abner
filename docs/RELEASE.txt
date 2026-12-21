@@ -1,5 +1,36 @@
-ABNER  /  BREAKWATER                                       VERSION 2.3.0
+ABNER  /  BREAKWATER                                       VERSION 3.0.0
 Windows x64  |  Offline single-player and private LAN Fronts
+
+FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+
+NEW IN 3.0.0
+
+Extractor orders now search the entire battlefield. Build all queues
+every available deposit. Engineer Tasks can split them across a crew.
+
+Level 50 now keeps going. Open Commander career and press T for three
+repeatable service tours. Earn ribbons, titles, hull finishes and a
+service star every five levels past 50. Your skills and starting bonuses
+stay intact. XP above 50 counts and past Prestige resets get credit.
+
+Direct allied wings with Ctrl+F. Preview routes before moving, press
+Ctrl+L to request missing lift and use an engineer at a low-tide shoal
+to launch a carrier. Try The Broken Crossing, Break the Blockade and
+Storm's End. Learn both experimental units in the Academy.
+
+In a Colossal skirmish, V enables coastal rules and repair convoys.
+Fight for the convoy, time a crossing, hide raiders in cover or put
+artillery on high ground. Share starting conditions with a challenge
+code. Review lead changes in History before you retry the same seed.
+
+Use F9 at Home or while paused for three manual slots and three
+automatic recovery copies per profile. F10 opens graphics, contrast,
+shortcut and diagnostic options. Keep a separate backup of your player
+folder before upgrading. Older builds may not read new saves.
+
+This local candidate is unsigned. Test performance on your PC before
+starting a long game. Full 3D battles are offline. Fronts remains a
+separate private LAN board. See PLAY.txt for controls and recovery.
 
 NEW IN 2.3.0
 
@@ -44,7 +75,7 @@ NEW IN 2.2.0
 Train 12 new specialists in solo battles. Land eight tanks on an island,
 jam coastal defenses, rescue a veteran or interrupt a satellite pass.
 F1 > Unit roles > Specialists shows targets and capture strength.
-Press A at Home for 42 Academy exercises covering all 29 units.
+Press A at Home for 44 Academy exercises covering all 29 units.
 The 12 new drills award 100 XP each on your first win.
 
 Six formations reward mixed armies. Crews can rise from Recruit to
@@ -144,7 +175,7 @@ COMMANDER CAREER
 Press R at Home for Commander career. Finish battles to earn XP, even
 in defeat. Spend points on five skill paths, complete daily and weekly
 challenges and customize team paint and flagship armor. At level 50,
-prestige lets you restart the climb while keeping medals and records.
+service tours unlock and the climb continues with your skills intact.
 
 Career deployments add crystals for building upgrades and biomass for
 automatic training boosts. Groups can reduce incoming damage. Units gain

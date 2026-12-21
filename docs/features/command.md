@@ -34,6 +34,19 @@ While the engineer build menu is open, the number row follows the same order as 
 
 **Ctrl+B** opens Auto build for an engineer. **H**, **Z**, **C** and **V** find the HQ, land factory, naval yard and airfield. Pick a numbered recipe. Hold **Shift** while picking a regular unit for five copies. **Backspace** cancels a job. Press **Esc** before using the numbers to recall armies.
 
+### Extractor shortcuts
+
+| Selection | Keys | Result |
+| --- | --- | --- |
+| Hover engineer | **B**, **1**, **Enter** | Order one extractor nearest the engineer. |
+| Hover engineer | **B**, **1**, **Shift+Enter** | Append a sweep of every available deposit. |
+| Hover engineer | **Ctrl+B**, choose **Extractor** | Review the [map-wide count](../frames/3-extractor-sweep.png). Click Build all or press Enter for a sweep. Type a number and click a location for a smaller order. |
+| Several engineers | **J**, **Ctrl+E** | Split all open deposits across the [selected crew](../frames/3-tasks.png). |
+
+The order includes distant offshore deposits. Enemy guns can reach workers crossing the map. For a safe opening, order a few sites near your base. To recover from a lost worker, use Build all again for unpaid sites. Use Resume for abandoned paid construction.
+
+### Defense Works
+
 At a finished land factory, press **K** for Defense Works. Use **1** for three Pulse kits, **2** for three Stasis kits or **3** for a flak truck. The eight-batch kit line runs alongside vehicle production. It waits for enough metal and stock space, charging 90 or 105 metal per batch when finished. **Backspace** withdraws the last kit batch. Flak trucks use the vehicle queue.
 
 An engineer's **K** starts Pulse placement on land or Echo on water. The first available Pulse kit pays for a site, otherwise the cost is 40 metal. **Shift+K** selects Stasis, which waits for a kit and slows movement for eight seconds. Pick **1–9** before clicking for a batch. Blocked spots are skipped. Each army has 48 slots shared by deployed and queued sites. Ctrl-click a friendly site in placement mode to retire it.

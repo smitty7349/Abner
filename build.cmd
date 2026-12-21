@@ -13,6 +13,7 @@ if errorlevel 1 exit /b 1
 set "CXX=cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /W4 /Isrc /Fobuild\"
 set "GAME=src\game.cpp src\orders.cpp src\forecast.cpp src\ai.cpp src\terrain.cpp src\landscape.cpp src\templates.cpp src\access.cpp src\waves.cpp src\tiers.cpp src\profiles.cpp src\opening.cpp src\campaign.cpp src\career.cpp src\commander.cpp src\dominion.cpp src\checkpoint.cpp src\resources.cpp src\crew.cpp src\space.cpp src\facilities.cpp"
 set "GAME=%GAME% src\academy.cpp src\unit_drills.cpp src\support_drills.cpp src\supply_pods.cpp src\specialists.cpp src\recovery.cpp src\battle_economy.cpp"
+if "%1"=="endurance" goto endurance
 if "%1"=="test" goto test
 if "%1"=="link-test" goto link-test
 if "%1"=="roster" goto roster
@@ -27,7 +28,7 @@ if "%1"=="quick" goto exe
 if "%1"=="" goto sculta
 if "%1"=="sculta" goto sculta
 if not "%1"=="blender" (
-  echo Usage: build.cmd [sculta^|blender^|quick^|minor^|major^|test^|audio^|matches^|frontier^|link-test^|roster]
+  echo Usage: build.cmd [sculta^|blender^|quick^|minor^|major^|endurance^|test^|audio^|matches^|frontier^|link-test^|roster]
   exit /b 1
 )
 if not defined BLENDER set "BLENDER=%ProgramFiles%\Blender Foundation\Blender 5.3\blender.exe"
@@ -58,6 +59,10 @@ exit /b %errorlevel%
 %CXX% %GAME% tests\scenarios.cpp /Febuild\scenarios.exe || exit /b 1
 build\scenarios.exe
 exit /b %errorlevel%
+:endurance
+%CXX% %GAME% tests\endurance.cpp /Febuild\endurance.exe || exit /b 1
+echo Run python tools\endurance.py --jobs 2 to start the full matrix.
+exit /b 0
 :matches
 %CXX% %GAME% tests\matches.cpp /Febuild\matches.exe || exit /b 1
 build\matches.exe %2

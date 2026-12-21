@@ -5,7 +5,7 @@
 namespace riven {
 struct Game;
 
-enum class Feat {Mines,Air,Hold,Upgrade,Ports,Sweep,Airlift,Screen,Supply,Coalition};
+enum class Feat {Mines,Air,Hold,Upgrade,Ports,Sweep,Airlift,Screen,Supply,Coalition,Escort,Raid,Beachhead};
 struct Operation {
     const char *name,*story,*goal,*bonus,*hint;
     MapId map;
@@ -13,8 +13,9 @@ struct Operation {
     MatchRules rules;
     int sides,cacheTarget;
     Feat feat;
+    bool teams=false;
 };
-inline constexpr int operationCount=10,campaignStars=operationCount*3;
+inline constexpr int teamCampaign=10,operationCount=13,campaignStars=operationCount*3;
 inline string operationNumber(int index){return (index<9?"0":"")+std::to_string(index+1);}
 inline constexpr std::array<Operation,operationCount> operations={{
     {"First Light","The coastal grid went dark at dawn. Reconnect the signal chain before the rival fleet closes the Sound.",
@@ -50,7 +51,19 @@ inline constexpr std::array<Operation,operationCount> operations={{
     {"Crown of Tides","The final signal comes from a flooded lowland. Hold the roads, control the tidal creeks and protect your skies.",
      "Lead on total outpost points at 30:00.","Score on 7 posts with a tank, cruiser and jet deployed",
      "Use an AA cruiser on the water and an interceptor above the tanks. Creeks split land routes.",
-     MapId::Crown,MatchMode::Frontier,{30,0,0,1750,85,20},4,5,Feat::Coalition}
+     MapId::Crown,MatchMode::Frontier,{30,0,0,1750,85,20},4,5,Feat::Coalition},
+    {"The Broken Crossing","Guard the coast while your ally lands at E. At 08:00 a repair convoy sets out. A storm follows its arrival.",
+     "Lead on team outpost points at 22:00.","Escort a convoy to earn a loaded carrier in mission 12",
+     "Ctrl+F, 1, A guards home. At 08:00 try Ctrl+F, 8 to escort. Keep guns near the convoy.",
+     MapId::Whale,MatchMode::Frontier,{22,0,0,1250,110,10},2,2,Feat::Escort,true},
+    {"Break the Blockade","The enemy convoy carries repair kits to F. Cut it off before it reaches the central island.",
+     "Lead on team outpost points at 22:00.","Raid a convoy to bring two gunships into mission 13",
+     "Press Insert to find the convoy. Outnumber its guards. Ctrl+F, 3, F sends a raid to the beach.",
+     MapId::Crescent,MatchMode::Frontier,{22,0,0,1400,105,10},2,3,Feat::Raid,true},
+    {"Storm's End","Their Skyfall has range. Your Bastion has a shield. Move a landing force before the storm blinds your radars.",
+     "Lead on team outpost points at 26:00.","Land 4 troops and score at E and F with an experimental",
+     "Send the loaded carrier to E. Shift focus to F as the storm cuts radar. Keep a scout forward.",
+     MapId::Compass,MatchMode::Frontier,{26,0,0,1650,100,20},2,4,Feat::Beachhead,true}
 }};
 
 // The reward goes to the scoring owner on the exact simulation tick.
@@ -62,7 +75,7 @@ struct Voyage {
     bool active()const{return index>=0;}
     const Operation& mission()const{return operations[index];}
     int awards()const{return 1|(achieved?2:0)|(caches>=mission().cacheTarget?4:0);}
-    void start(Game& g,int id);
+    void start(Game& g,int id,bool reinforcement=false);
     void step(Game& g);
 };
 struct Logbook {
@@ -74,10 +87,19 @@ struct Logbook {
         return total;
     }
     int next()const{
+        // A fresh profile may start with the team campaign. Keep offering
+        // its next briefing until the three-operation tour is complete.
+        if(awards[teamCampaign])
+            for(int i=teamCampaign+1;i<operationCount;++i)if(!awards[i])return i;
         for(int i=0;i<int(awards.size());++i)if(!awards[i])return i;
         return int(awards.size());
     }
-    bool open(int id)const{return id>=0&&id<int(awards.size())&&id<=next();}
+    bool open(int id)const{
+        return id>=0&&id<int(awards.size())&&(id==0||id==teamCampaign||awards[id-1]);
+    }
+    bool reinforcement(int id)const{
+        return id>teamCampaign&&id<operationCount&&(awards[id-1]&2);
+    }
     void finish(const Game& g);
 };
 struct Preferences {

@@ -3,6 +3,7 @@
 #include "reinforcement_mesh.h"
 #include "experimental_mesh.h"
 #include <d3dcompiler.h>
+#include <dxgi1_6.h>
 #include <fstream>
 
 namespace riven {
@@ -12,7 +13,7 @@ struct FrameParams {
     float camera[4],lens[4],orbit[4],atlas[4],sunMap[4],pad[4];
     struct Impact {float x,z,radius,life;} impacts[maxSides]{};
     float paint[4]{},weather[4]{},sunlight[4]{},livery[4]{};
-    float lightRay[4]{.57f,.39f,0,0};
+    float lightRay[4]{.57f,.39f,0,0},fieldOptions[4]{};
 };
 static_assert(sizeof(FrameParams)%16==0);
 // Give the visible ground the full resolution of the existing light map.
@@ -53,15 +54,28 @@ void Renderer::init(HWND window,Game& g){
     desc.BufferDesc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;desc.BufferCount=2;
     desc.OutputWindow=window;desc.Windowed=TRUE;desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
-    for(auto mode:{D3D_DRIVER_TYPE_HARDWARE,D3D_DRIVER_TYPE_WARP}){
-        auto res=D3D11CreateDeviceAndSwapChain(nullptr,mode,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            nullptr,0,D3D11_SDK_VERSION,&desc,&swap,&device,nullptr,&ctx);
-        if(SUCCEEDED(res)){software=mode==D3D_DRIVER_TYPE_WARP;break;}
-        if(mode==D3D_DRIVER_TYPE_WARP)check(res);
+    // Prefer the dedicated graphics processor on hybrid laptops. The
+    // normal adapter and software paths also cover systems without DXGI 1.6.
+    auto create=[&](IDXGIAdapter* adapter,D3D_DRIVER_TYPE mode){
+        D3D_FEATURE_LEVEL required=D3D_FEATURE_LEVEL_11_0;
+        return D3D11CreateDeviceAndSwapChain(adapter,mode,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            &required,1,D3D11_SDK_VERSION,&desc,swap.ReleaseAndGetAddressOf(),device.ReleaseAndGetAddressOf(),
+            nullptr,ctx.ReleaseAndGetAddressOf());
+    };
+    ComPtr<IDXGIFactory6> adapters;
+    ComPtr<IDXGIAdapter1> preferred;
+    if(SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&adapters)))&&
+       SUCCEEDED(adapters->EnumAdapterByGpuPreference(0,DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,IID_PPV_ARGS(&preferred))))
+        create(preferred.Get(),D3D_DRIVER_TYPE_UNKNOWN);
+    if(!device&&FAILED(create(nullptr,D3D_DRIVER_TYPE_HARDWARE))){
+        check(create(nullptr,D3D_DRIVER_TYPE_WARP));software=true;
     }
     UINT levels=0;
     device->CheckMultisampleQualityLevels(desc.BufferDesc.Format,4,&levels);
-    if(!levels||software)samples=1;
+    if(!levels||software)maxSamples=1;
+    levels=0;device->CheckMultisampleQualityLevels(desc.BufferDesc.Format,2,&levels);
+    if(!levels||software)balancedSamples=1;
+    samples=balancedSamples;
     ComPtr<IDXGIFactory> parent;
     check(swap->GetParent(IID_PPV_ARGS(&parent)));
     parent->MakeWindowAssociation(window,DXGI_MWA_NO_ALT_ENTER);
@@ -323,9 +337,12 @@ void Renderer::bakeScenery(const Game& g){
         scenery.push_back(o);
     }
     if(area.frontier())outpostDebris(scenery,g);
+    std::stable_sort(scenery.begin(),scenery.end(),[](const Instance& a,const Instance& b){return a.z<b.z;});
 }
 void Renderer::resize(UINT w,UINT h,View& v){
-    if(!w||!h||(width==w&&heightPx==h))return;
+    UINT desired=quality==0?1:quality==1?balancedSamples:maxSamples;
+    if(!w||!h||(width==w&&heightPx==h&&samples==desired))return;
+    samples=desired;
     overviewTerrain.Reset();terrainTime=-1;
     for(auto& thumb:thumbnails)thumb.Reset();
     for(auto& preview:previews)preview.Reset();
@@ -444,10 +461,13 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     particles.clear();
     float animation=reducedMotion||overview?0.f:t;
     FrameParams constants=frameParams(g,v,animation,menu);
-    if(g.career.paint){
-        unsigned rgb=paintColor[clamp(g.career.paint,0,5)];
+    constants.fieldOptions[0]=float(quality);
+    constants.fieldOptions[1]=contrast?1.f:0.f;
+    if(g.career.paint&&!contrast){
+        unsigned rgb=paintColor[clamp(g.career.paint,0,paintCount-1)];
         for(int i=0;i<3;++i)constants.paint[i]=((rgb>>(16-8*i))&255)/255.f;
         constants.paint[3]=1;
+        if(g.career.paint>=6)constants.fieldOptions[2]=float(g.career.paint-5);
     }
     if(!v.overview()&&!menu){
         // Match time controls the light, including after loading a checkpoint.
@@ -521,8 +541,17 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
             }
         }
     }
-    for(const auto& o:scenery){
-        if(g.nav.frontier()&&o.side>=-1&&o.scale*v.scale()<1.65f)continue;
+    // Only visit the trees, rocks and ruins inside the camera's row range.
+    const float extent=v.span*.5f*fabsf(v.right.z)+
+        (v.h*.5f/v.scale()+fabsf(v.offset())+(g.nav.colossal?14:5)*v.up)*fabsf(v.right.x)/v.pitch;
+    float rowsInView=extent+21.f/v.pitch;
+    auto begin=std::lower_bound(scenery.begin(),scenery.end(),v.center.z-rowsInView,
+        [](const Instance& obj,float z){return obj.z<z;});
+    const float sceneScale=v.scale();
+    const float minPixels=quality==0?3.4f:1.65f;
+    for(auto i=begin;i!=scenery.end()&&i->z<=v.center.z+rowsInView;++i){
+        auto& o=*i;
+        if(g.nav.frontier()&&o.side>=-1&&o.scale*sceneScale<minPixels)continue;
         if(!g.cover[g.nav.cell({o.x,o.z})].cleared)add(o);
     }
     batches[MeshCount].push_back(instance(MeshCount,{},0));
@@ -541,7 +570,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
         for(auto& e:g.all)if(e.k==Mine&&sq(e.p-p)<1)free=false;
         if(free)add(instance(Ore,p,g.nav.height(p)));
     }
-    bool detail=v.scale()>=7.8f;
+    bool detail=v.scale()>=(quality==2?6.3f:10.4f);
     if(!overview){
         for(const auto& r:g.recovery.ruins)if(!r.claimed)
             add(derelict(r.k,r.p,g.nav.height(r.p)-.18f,r.scale,r.yaw,r.damage));
@@ -625,6 +654,19 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
             if(e.drones>0)escorts(add,g.nav,e,y,animation);
             if(!reducedMotion){
                 bursts::specialist(particles,g,e,y,partial);
+                if(quality&&!e.reboot&&e.hp<e.type().hp*.38f&&!e.inbound()&&e.k!=Sub){
+                    bursts::Burst plume{particles,e.p,y,clamp(e.type().size,.62f,2.8f),g.time+partial,float(e.id%31)};
+                    float damage=1-e.hp/(e.type().hp*.38f);
+                    int layers=quality==2?5:3;
+                    for(int j=0;j<layers;++j){
+                        float age=fmodf(plume.t*.61f+plume.seed*.33f+float(j)/layers,1.f);
+                        V drift={.54f*age*age,.12f*age*sinf(age*6+plume.seed)};
+                        plume.puff(drift,.66f+1.45f*age,.18f+.44f*age,.26f*(1-age),
+                                   (.32f+.43f*damage)*(1-age),j,1.18f);
+                    }
+                    if(damage>.33f)plume.add(bursts::Glow,{},.6f,.39f,.54f,bursts::gold,
+                        damage*(.51f+.21f*sinf(plume.t*15+plume.seed)));
+                }
                 if(!e.orders.empty()&&e.orders.front().recover&&e.orders.front().workTicks>0){
                     bursts::Burst work{particles,e.p,y,1.45f,g.time+partial,float(e.id%31)};
                     work.weld(.5f);
@@ -740,7 +782,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     ctx->PSSetShader(nullptr,nullptr,0);
     ctx->ClearDepthStencilView(shadow.Get(),D3D11_CLEAR_DEPTH,1,0);
     ctx->OMSetRenderTargets(0,nullptr,shadow.Get());
-    drawSolids();
+    if(quality)drawSolids();
     float bg[]={.043f,.1f,.15f,1};
     vp.Width=float(width);vp.Height=float(heightPx);ctx->RSSetViewports(1,&vp);
     ctx->OMSetRenderTargets(1,rtv.GetAddressOf(),depth.Get());
@@ -752,8 +794,6 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     ctx->PSSetSamplers(0,1,sample.GetAddressOf());
     // Ground triangles are laid out row by row. Skip rows outside even a
     // rotated view, allowing for the highest ridge and the camera offset.
-    float extent=v.span*.5f*fabsf(v.right.z)+
-        (v.h*.5f/v.scale()+fabsf(v.offset())+(g.nav.colossal?14:5)*v.up)*fabsf(v.right.x)/v.pitch;
     int first=clamp(int(floorf(v.center.z-extent))+12,0,g.nav.H+24);
     int last=clamp(int(ceilf(v.center.z+extent))+12,0,g.nav.H+24);
     UINT rowSize=6*(g.nav.W+24),start=piece[MeshCount].start;

@@ -1,6 +1,8 @@
 #include "app.h"
+#include "terrain_ops.h"
 #include <chrono>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <mmsystem.h>
 #include <cstring>
@@ -12,9 +14,11 @@ static bool held(int code){return !testing&&(GetKeyState(code)&0x8000)!=0;}
 #include "career_front.h"
 #include "space_front.h"
 #include "command_front.h"
+#include "directive_front.h"
 #include "passenger_front.h"
 #include "type_front.h"
 #include "academy_front.h"
+#include "challenge_front.h"
 void App::audio(int index){
     if(sound&&!testing)soundtrack.cue(index);
 }
@@ -55,7 +59,7 @@ vector<Entity*> App::leaders(){
     }
     return group;
 }
-Reach App::selectionReach(V target,float radius){
+Reach App::selectionReach(V target,float radius,vector<Approach>* approaches){
     Reach result;
     auto count=[&](Kind k,Access route,int n=1){
         int weight=n*captureWeight(k);
@@ -78,17 +82,26 @@ Reach App::selectionReach(V target,float radius){
     for(auto* e:leaders())if(e->mobile()&&e->up()&&!e->reboot){
         if(e->boarding()&&chosen(e->orders.front().focus))continue;
         if(e->loading){
-            bool valid=game.access(Tank,radius?game.nav.home(0):target,target,radius)!=Access::Blocked;
+            V landing=target;
+            bool valid=game.access(Tank,radius?game.nav.home(0):target,target,radius,&landing)!=Access::Blocked;
             for(auto& p:game.all)if(p.hp>0&&(p.carrier==e->id||
-                (p.boarding()&&p.orders.front().focus==e->id)))count(p.k,valid?Access::Ferry:Access::Blocked);
+                (p.boarding()&&p.orders.front().focus==e->id))){
+                auto route=valid?Access::Ferry:Access::Blocked;
+                count(p.k,route);
+                if(approaches)approaches->push_back({&p,route,e->p,landing,true});
+            }
         }
-        V goal=target;
-        auto route=game.access(e->k,e->p,target,radius,&goal);
+        bool append=(queueMode||held(VK_SHIFT))&&!e->orders.empty()&&!e->boarding()&&!e->inbound();
+        V goal=target,from=append?e->orders.back().p:e->p;
+        auto route=game.access(e->k,from,target,radius,&goal);
         count(e->k,route);
+        if(approaches)approaches->push_back({e,route,from,goal});
         if(auto* other=game.get(e->partner);other&&other->up()){
             // A paired escort follows its leader's approach rather than
             // independently finding a different bank of the same outpost.
-            count(other->k,route==Access::Blocked?route:game.access(other->k,other->p,goal));
+            auto second=route==Access::Blocked?route:game.access(other->k,other->p,goal);
+            count(other->k,second);
+            if(approaches)approaches->push_back({other,second,other->p,goal});
         }
     }
     return result;
@@ -128,9 +141,12 @@ Entity* App::pick(V m,bool own){
     return hit;
 }
 void App::reset(MatchMode mode,bool training,const MatchRules* fixedRules){
+    sharing={};
     resetControls();
+    directives={};
     conditions=false;
     if(!menu)rememberOpening(true);
+    recent.clear();browsing=false;overwrite=-1;
     timeline={};reward={};report=editingSeed=crewPanel=false;checkpointId=0;careerNote.clear();
     showArmy=false;relocating=0;
     leaving=0;options=results=logged=false;celebration=intensity=0;
@@ -209,9 +225,11 @@ void App::loadPassengers(Entity& ferry,const vector<int>& ids){
     for(int id:ids)if(auto* unit=game.get(id);unit&&unit!=&ferry){
         auto why=game.board(*unit,ferry);
         if(!why.empty()){error=why;++skipped;continue;}
+        takeCommand(game,*unit);
         completed.erase(id);++added;
     }
     if(!added){notify(error.empty()?"No eligible idle land vehicles nearby":error);return;}
+    takeCommand(game,ferry);
     completed.erase(ferry.id);
     selected={ferry.id};queueMode=false;idleOpen=false;
     message=std::to_string(game.cargoCount(ferry,true))+" / "+std::to_string(ferry.seats())+" seats taken. ";
@@ -304,7 +322,68 @@ void App::nukeAction(int id){
     if(!error.empty())notify(error);
     else{notice=3;audio(1);}
 }
+void App::tune(int id){
+    auto& t=tuning;t.note.clear();
+    if(id==EditControls){t.editing=!t.editing;t.source=-1;buttons.clear();return;}
+    if(id==ExportReport){
+        std::ostringstream out;
+        out<<"Abner "<<ABNER_BUILD<<"\nWindows x64, Direct3D 11 "<<(r.software?"software":"hardware")
+            <<"\nResolution "<<r.width<<" x "<<r.heightPx<<"\nQuality "<<t.levels[t.quality]
+            <<"\nHigh contrast "<<t.contrast<<"\nReduced motion "<<r.reducedMotion
+            <<"\nMap "<<game.nav.name()<<", seed "<<game.nav.seed<<", Colossal "<<game.nav.colossal
+            <<"\nMode "<<int(game.mode)<<", lineup "<<game.lineup()<<", difficulty "<<int(game.difficulty)
+            <<"\nTick "<<game.ticks<<", entities "<<game.all.size()<<"\nRecent game actions (tick, action code)\n";
+        for(auto [tick,actionCode]:recent)out<<tick<<" "<<actionCode<<"\n";
+        t.note=(!testing||isolatedSaves)&&t.write(L"diagnostics.txt",out.str())?"Saved to %LOCALAPPDATA%\\Abner\\diagnostics.txt":"Report was not written.";
+        return;
+    }
+    if(id==QualitySetting)t.quality=(t.quality+1)%3;
+    if(id==ContrastSetting)t.contrast=!t.contrast;
+    if(id==DefaultControls){t.bindings=t.defaults;t.source=-1;}
+    if(id>=BindKey&&id<BindKey+t.count)t.swapKey(id-BindKey);
+    r.quality=t.quality;r.contrast=t.contrast;r.terrainTime=-1;
+    if((!testing||isolatedSaves)&&!t.save())t.note="Could not save these options. Check local storage.";
+}
 void App::action(int id){
+    if(id>=ChallengeOpen&&id<EndChallenge){challengeAction(*this,id);return;}
+    if(sharing.open)return;
+    if(id==Start&&sharing.active&&!menu&&game.winner>=0){
+        deployChallenge(*this,Challenge::from(game));return;
+    }
+    if(options&&id>=QualitySetting&&id<BindKey+FieldSettings::count){tune(id);return;}
+    if(!menu&&!paused&&!options&&!profile.open&&game.winner<0&&id>0&&id<10000){
+        recent.emplace_back(game.ticks,id);if(recent.size()>16)recent.pop_front();
+    }
+    if(id>=OrdersOpen&&id<OrdersEnd){directiveAction(*this,id);return;}
+    if(id==RequestLift){
+        if(!menu&&!paused&&!help&&!build&&!planner.open()&&game.winner<0&&!passengers.open()){
+            message=requestLift(game);notice=4;audio(1);
+        }
+        return;
+    }
+    if(browsing||id==BrowseSaves){saveAction(id);return;}
+    if(id==ConvoyToggle){
+        if(menu&&page==FrontPage::Skirmish&&game.nav.colossal)convoyNext=!convoyNext;
+        return;
+    }
+    if(id==ConvoyFocus){
+        if(!menu&&game.convoy.enabled){
+            v.focus(game.convoy.position(game));restCamera();
+        }
+        return;
+    }
+    if(id==LaunchCarrier){
+        if(menu||paused||help||build||planner.open()||passengers.open()||!game.convoy.enabled||game.winner>=0)return;
+        auto* worker=selected.size()==1?first():nullptr;
+        int idNew=0;
+        auto error=coast::launch(game,worker,idNew);
+        if(!error.empty()){notify(error);return;}
+        takeCommand(game,*worker);
+        freshSelection();selected={idNew};
+        message="Carrier launched. Press U near idle vehicles, then right-click a beach.";
+        notice=4;audio(1);
+        return;
+    }
     if(passengers.open()||id==CargoOpen){
         passengerAction(id);
         return;
@@ -317,7 +396,7 @@ void App::action(int id){
         vector<Entity*> front;
         for(auto& u:game.all)if(!u.side&&u.wing&&u.up()&&trainedUnit(u.k)&&u.type().damage&&
             !transport(u.k)&&!u.wave&&!u.partner&&!u.fetch&&!u.boarding()&&!u.inbound()&&!u.returning&&
-            u.disabledUntil<=game.ticks){
+            u.disabledUntil<=game.ticks&&!game.directives.orders[u.wing].contains(u.id)){
             auto route=game.access(u.k,u.p,dest,3);
             if(route==Access::Direct||route==Access::Support)front.push_back(&u);
         }
@@ -420,7 +499,7 @@ void App::action(int id){
     if(id>=ReconPass&&id<=FalloutWatch){satelliteAction(id);return;}
     if(id>=NukeBuild&&id<=NukeWatch){placingPass=false;nukeAction(id);return;}
     if(id!=MapView&&id!=EdgePan&&id!=Speed&&id!=Sound&&id!=Help&&id!=Pause&&
-       (id<ManualControls||id>ManualKeys)&&id!=SpecialistGuide&&
+       (id<ManualControls||id>ManualCommand)&&id!=SpecialistGuide&&
        (id<Jump||id>=Jump+int(game.beacons.size()))){
         strikePick=StrikePick::Closed;placingPass=false;
     }
@@ -456,6 +535,7 @@ void App::action(int id){
         if(!e||e->k!=Leviathan||!e->up()||e->side)return;
         auto wing=game.launch(*e,id==LaunchAll?MeshCount:deckTypes[id-LaunchType]);
         if(wing.empty()){notify("No aircraft aboard to launch");return;}
+        for(auto unitId:wing)if(auto* plane=game.get(unitId))takeCommand(game,*plane);
         freshSelection();selected=std::move(wing);planner={};idleOpen=build=false;ghost=-1;
         message="Launched "+std::to_string(selected.size())+". Right-click to send the selected aircraft.";
         notice=3;audio(1);return;
@@ -526,6 +606,7 @@ void App::action(int id){
         reset(game.mode,id==Practice);menu=false;v.intro=false;v.center=game.nav.home(0)+V{1,-2};v.span=48;v.adjust();
         selected={game.find(0,HQ)->id};
         if(id==Practice){game.practice=true;break;}
+        if(game.nav.colossal&&convoyNext)game.convoy.start();
         game.career.setClimate(skies,daylight);
         timeline.sample(game);
         if(openingSettings().autoStart){startProfile();break;}
@@ -540,7 +621,7 @@ void App::action(int id){
     case OurFlag:case TheirFlag:v.focus(game.flags[id-OurFlag].p);break;
     case Headquarters:case FixedHQ:game.stationary=id==FixedHQ;reset(game.mode);advance(0);break;
     case Help:drag=None;help=!help;manual=ManualControls;break;
-    case ManualControls:case ManualRoles:case ManualField:case ManualModes:case ManualOrders:case ManualKeys:case SpecialistGuide:manual=id;break;
+    case ManualCommand:case ManualControls:case ManualRoles:case ManualField:case ManualModes:case ManualOrders:case ManualKeys:case SpecialistGuide:manual=id;break;
     case Pause:drag=None;crewPanel=false;careerNote.clear();paused=!paused;break;
     case MapView:drag=None;v.toggleMap();restCamera();break;
     case EdgePan:prefs.edge=edgePan=!edgePan;restCamera();storePrefs();break;
@@ -581,6 +662,7 @@ void App::action(int id){
         if(e&&!e->side&&!e->mobile()&&e->up()&&e->hp<e->type().hp){
             auto* worker=game.idleEngineer(*e);
             if(!worker||!game.command(*worker,e->p,false,e->id)){notify("No idle engineer available.");break;}
+            takeCommand(game,*worker);
             completed.erase(worker->id);
             message=string("Engineer sent to repair ")+e->title()+". No metal needed.";notice=3;audio(1);
         }
@@ -588,6 +670,7 @@ void App::action(int id){
     case ResumeSite:
         if(e&&!e->side&&!e->mobile()&&e->progress<1){
             if(auto* worker=game.resumeSite(*e)){
+                takeCommand(game,*worker);
                 completed.erase(worker->id);
                 message=string("Engineer sent to finish ")+e->title()+". Already paid.";
                 notice=3;ping=e->p;pingTime=1;audio(1);
@@ -617,6 +700,7 @@ void App::action(int id){
         auto* other=selected.size()==2?game.get(selected[1]):nullptr;
         if(!other){notify("Select two mobile allies. Shift-click to add the second.");break;}
         if(auto why=game.pairUnits(*e,*other);!why.empty()){notify(why);break;}
+        takeCommand(game,*e);
         if(e->escort)std::swap(e,other);
         selected={e->id,other->id};
         completed.erase(other->id);
@@ -625,6 +709,7 @@ void App::action(int id){
     case Stop:
         queueMode=false;
         for(auto* b:leaders()){
+            takeCommand(game,*b);
             if(b->k==Engineer&&!b->orders.empty()&&b->orders.front().construction){
                 b->assist=false;
                 message="Construction stopped. Help off for this engineer.";notice=3;
@@ -660,8 +745,9 @@ void App::action(int id){
         Stance mode=id==AttackMode?Stance::Attack:id==DefenseMode?Stance::Defense:Stance::Balanced;
         int skipped=0;
         for(int i:selected)if(auto* b=game.get(i);b&&!b->side&&b->mobile()){
-            if(!b->setStance(mode))++skipped;
-            else if(game.practice&&mode!=Stance::Balanced)practicedStance=true;
+            if(!b->setStance(mode)){++skipped;continue;}
+            takeCommand(game,*b);
+            if(game.practice&&mode!=Stance::Balanced)practicedStance=true;
             else if(game.teaching()&&trainedUnit(b->k)&&b->type().damage)game.lesson.stance=int(mode);
         }
         if(skipped){message="Support units keep their current stance";notice=2;}
@@ -770,6 +856,14 @@ void MapPicker::step(int key){
 void App::key(int code){
     restCamera();
     if(keyboardFocus(code))return;
+    if(sharing.open){challengeKey(*this,code);return;}
+    if(directives.open){directiveKey(*this,code);return;}
+    if(browsing){
+        if(code==VK_ESCAPE)action(CloseSaves);
+        else if(code>='1'&&code<='6')action(ChooseSave+code-'1');
+        return;
+    }
+    if((paused||(menu&&page==FrontPage::Title))&&!school.active()&&!options&&!help&&!profile.open&&!combined&&code==VK_F9){action(BrowseSaves);return;}
     if(passengers.open()){passengerKey(code);return;}
     if(conditions){
         if(code==VK_ESCAPE||code==VK_RETURN||code=='W')action(Conditions);
@@ -798,7 +892,16 @@ void App::key(int code){
     if(relocating&&(code==VK_ESCAPE||code=='Y')){relocating=0;return;}
     if(leaving){if(code==VK_ESCAPE)action(Stay);return;}
     if(code==VK_F11){action(FullScreen);return;}
-    if(options){if(code==VK_ESCAPE||code==VK_F10)action(OptionsBack);return;}
+    if(options){
+        if(tuning.editing){
+            if(code==VK_ESCAPE||code==VK_F10)action(EditControls);
+            else if(code>='A'&&code<='Z'){
+                auto k=tuning.bindings.find(char(code));
+                if(k!=string::npos)action(BindKey+int(k));
+            }
+        }else if(code==VK_ESCAPE||code==VK_F10)action(OptionsBack);
+        return;
+    }
     if(menu&&ruleEdit.field>=0){ruleKey(code);return;}
     if(maps.open()){
         if(code==VK_ESCAPE||code=='M')action(CloseMaps);
@@ -825,7 +928,7 @@ void App::key(int code){
         else if(code>='1'&&code<='9'){crewSize=code-'0';nearestPosts=min(int(game.beacons.size()),crewSize);}
         else if(code=='N')action(NearestSend);
         else if(code=='A')action(CrewCapture);
-        else if(code=='E')action(CrewExtract);
+        else if(code=='E')action(held(VK_CONTROL)?CrewExtractAll:CrewExtract);
         else if(code=='P')action(CrewPower);
         else if(code=='Q')action(CrewAppend);
         return;
@@ -836,8 +939,8 @@ void App::key(int code){
     if(code==VK_F10&&!help&&game.winner<0){action(Options);return;}
     if(help){
         if(code==VK_ESCAPE||code==VK_SPACE)help=false;
-        else if(code==VK_TAB||code==VK_RIGHT)manual=manual==ManualRoles?SpecialistGuide:manual==SpecialistGuide?ManualField:manual==ManualKeys?ManualControls:manual+1;
-        else if(code==VK_LEFT)manual=manual==ManualField?SpecialistGuide:manual==SpecialistGuide?ManualRoles:manual==ManualControls?ManualKeys:manual-1;
+        else if(code==VK_TAB||code==VK_RIGHT)manual=manual==ManualRoles?SpecialistGuide:manual==SpecialistGuide?ManualField:manual==ManualCommand?ManualControls:manual+1;
+        else if(code==VK_LEFT)manual=manual==ManualField?SpecialistGuide:manual==SpecialistGuide?ManualRoles:manual==ManualControls?ManualCommand:manual-1;
         return;
     }
     if(!menu&&!paused&&game.winner<0&&spaceInput(*this,code,held(VK_CONTROL)))return;
@@ -868,6 +971,12 @@ void App::key(int code){
     if(menu&&code=='R'){action(CareerScreen);return;}
     if(menu&&code=='M'){action(BrowseMaps);return;}
     if(menu&&page==FrontPage::Skirmish&&code=='X'){action(ColossalMap);return;}
+    if(menu&&page==FrontPage::Skirmish&&game.nav.colossal&&code=='V'){action(ConvoyToggle);return;}
+    if(!menu&&!paused&&game.winner<0){
+        if(code==VK_INSERT&&game.convoy.enabled){action(ConvoyFocus);return;}
+        if(code=='Y'&&held(VK_CONTROL)&&game.convoy.enabled){action(LaunchCarrier);return;}
+        if(code==VK_DELETE&&game.relay>=0&&game.teams){action(CacheFocus);return;}
+    }
     if(code==VK_RETURN&&held(VK_CONTROL)&&!paused&&!school.active()){
         action(menu?SetupDeploy:SetupLive);return;
     }
@@ -876,9 +985,12 @@ void App::key(int code){
         if(code==VK_ESCAPE)action(results?RecordDetail:Reset);
         return;
     }
+    if(!menu&&!paused&&game.winner<0&&!held(VK_CONTROL)&&!planner.open()&&!worksOpen&&!regiments&&!objectiveKey&&!crewPanel&&!school.active())
+        code=tuning.mapKey(code);
     if(!paused&&code=='J'&&!menu&&game.winner<0&&!planner.counting()){
         for(int n:selected)if(auto* e=game.get(n);e&&e->k==Engineer&&e->up()){action(CrewMenu);return;}
     }
+    if(!paused&&code=='F'&&held(VK_CONTROL)&&game.teams&&!game.practice){action(OrdersOpen);return;}
     if(!paused&&code==VK_F8&&game.teams&&!game.practice){action(held(VK_CONTROL)?AllyAssist:held(VK_SHIFT)?AllyToggle:AllyFocus);return;}
     if(!paused&&code==VK_F8&&game.relay>=0){action(CacheFocus);return;}
     if(menu||game.winner>=0){if(code==VK_SPACE||code==VK_RETURN)action(Start);return;}
@@ -895,6 +1007,9 @@ void App::key(int code){
     }
     if(code==VK_SPACE){action(Pause);return;}
     if(paused)return;
+    if(code==VK_RETURN&&((planner.automatic()&&planner.brush==Mine)||(build&&ghost==Mine&&held(VK_SHIFT)))){
+        action(BuildAllOre);return;
+    }
     if(planner.counting()&&!held(VK_CONTROL)){
         int digit=code>=VK_NUMPAD0&&code<=VK_NUMPAD9?code-VK_NUMPAD0:code-'0';
         if(digit>=0&&digit<=9){
@@ -915,7 +1030,7 @@ void App::key(int code){
     case 'Y':action(Relocate);break;
     case VK_F9:action(TidalSurge);break;
     case 'T':action(OpenTemplates);break;
-    case 'L':action(Pair);break;
+    case 'L':action(held(VK_CONTROL)?RequestLift:Pair);break;
     case 'J':action(LaunchAll);break;
     case 'U':action(first()&&(first()->k==Field||first()->k==Yard)&&!build?CargoOpen:LoadNearby);break;
     case 'Z':action(Scout+40);break;
@@ -959,6 +1074,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
     restCamera();
     int previousPick=lastGroupPick;lastGroupPick=0;
     keysOn=objectiveKey=false;quickTrain=0;
+    if(directives.open){directiveClick(*this,button,dbl);return;}
     if(passengers.open()){
         if(button==2)action(CargoCancel);
         else if(button==1)for(auto b:buttons)if(b.rect.has(mouse)){
@@ -967,7 +1083,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
         }
         return;
     }
-    if(school.modal()||conditions){
+    if(school.modal()||conditions||browsing||sharing.open){
         if(button==1&&!dbl)for(auto b:buttons)if(b.rect.has(mouse)){action(b.id);break;}
         return;
     }
@@ -1016,7 +1132,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
     if(button==1)for(auto b:buttons)if(b.rect.has(mouse)){
         // Ignore a second click that falls through a closing map picker.
         if(dbl&&menu&&(b.id==Start||b.id==SetupDeploy||b.id==Practice||b.id==Exit||b.id==ColossalMap||b.id==BrowseMaps||b.id==CampaignStart))return;
-        if(dbl&&(b.id==ConfirmPrestige||b.id==ConfirmWorld||b.id==ConfirmLeave||b.id==Upgrade||b.id==UpgradeAll||b.id==CancelUpgrades||b.id==CancelUpgrade||b.id==CancelReactor||(b.id>=TypeBack&&b.id<TypeEnd)))return;
+        if(dbl&&(b.id==ConfirmWorld||b.id==ConfirmLeave||b.id==Upgrade||b.id==UpgradeAll||b.id==CancelUpgrades||b.id==CancelUpgrade||b.id==CancelReactor||(b.id>=TypeBack&&b.id<TypeEnd)))return;
         action(b.id);return;
     }
     if(menu&&ruleEdit.field>=0){
@@ -1039,6 +1155,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
             V p=v.world(mouse);
             string error=game.relocate(*e,p,true);
             if(!error.empty()){notify(error);return;}
+            takeCommand(game,*e);
             ping=p;pingTime=1;notify("Relocated    /    "+std::to_string(relocateCost(*e))+" metal spent");
         }
         relocating=0;return;
@@ -1078,6 +1195,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl){
         bool again=held(VK_SHIFT)&&!first()->fixed;
         V p=v.world(mouse);string why=placeOrResume(*first(),p,true,again||queueMode);
         if(why.empty()){
+            takeCommand(game,*first());
             if(!again){ghost=-1;build=false;}
             notice=0;ping=p;pingTime=1;audio(1);
             if(resuming){message="Resume order accepted. No extra metal needed.";notice=3;}
@@ -1188,6 +1306,7 @@ void App::order(V from,V to,bool line,bool mini){
     if(!line&&single&&!mini&&!supplyOrder&&rallyBeacon<0&&
        (single->k==Engineer||single->k==Salvager)&&(!target||target->side)&&
        game.recovery.order(game,*single,b,held(VK_SHIFT)||queueMode,target?target->id:0)){
+        takeCommand(game,*single);
         ping=b;pingTime=1;completed.erase(single->id);audio(1);
         message=target?"Vehicle takeover ordered":"Recovery ordered";notice=2;return;
     }
@@ -1197,6 +1316,7 @@ void App::order(V from,V to,bool line,bool mini){
         }
         if(single->loading){
             if(auto why=game.deliver(*single,b,rallyBeacon);!why.empty()){notify(why);return;}
+            takeCommand(game,*single);
             ping=single->drop;pingTime=1;
             message=game.cargoCount(*single)==game.cargoCount(*single,true)?
                 "Landing set. Passengers will unload automatically.":"Landing set. The transport will finish pickup and unload automatically.";
@@ -1213,7 +1333,7 @@ void App::order(V from,V to,bool line,bool mini){
         int accepted=0;
         for(int id:selected)if(auto* plane=game.get(id);plane&&plane->plane()){
             auto why=game.land(*plane,*target);
-            if(why.empty()){++accepted;completed.erase(id);}
+            if(why.empty()){takeCommand(game,*plane);++accepted;completed.erase(id);}
             else error=why;
         }
         if(accepted||!error.empty()){
@@ -1257,6 +1377,7 @@ void App::order(V from,V to,bool line,bool mini){
     });
     bool islandTrip=dist(b,game.nav.middle)<9*game.nav.scale;
     int skipped=0,full=0,repairs=0;
+    vector<Entity*> selectedRamps;
     Reach reach;
     if(rallyBeacon>=0)reach=selectionReach(b,Beacon::radius);
     else if(!line&&!target)reach=selectionReach(b);
@@ -1267,14 +1388,24 @@ void App::order(V from,V to,bool line,bool mini){
     for(auto* e:group){
         if(!e->up()||target==e||(target&&e->partner==target->id))continue;
         if(e->boarding()&&chosen(e->orders.front().focus))continue;
-        if(rallyBeacon>=0&&e->mobile()){
-            if(game.access(e->k,e->p,b,Beacon::radius)==Access::Blocked)continue;
+        bool patrol=held('P'),append=held(VK_SHIFT)||(queueMode&&e->mobile());
+        bool groupMove=n>1&&!line&&!target&&!flagOrder&&!supplyOrder;
+        if((rallyBeacon>=0||groupMove)&&e->mobile()){
+            V start=append&&!e->orders.empty()?e->orders.back().p:e->p;
+            if(game.access(e->k,start,b,rallyBeacon>=0?Beacon::radius:0)==Access::Blocked){++skipped;continue;}
         }
         // A box selection may include the transport. Let it collect the
         // passengers before leaving, even on a plain terrain click.
-        if(e->k==Ferry&&!e->partner&&reach.lift&&!e->loading)continue;
+        if(transport(e->k)&&!e->partner&&reach.lift&&!e->loading&&!game.cargoCount(*e)){
+            if(!append){
+                e->orders.clear();e->returning=false;e->wave=0;e->finishedTick=-1;
+                takeCommand(game,*e);
+                if(e->k==LandingShip)selectedRamps.push_back(e);
+            }
+            continue;
+        }
         if(transport(e->k)&&e->loading){
-            if(game.deliver(*e,b,rallyBeacon).empty())++i;
+            if(game.deliver(*e,b,rallyBeacon).empty()){takeCommand(game,*e);++i;}
             else ++skipped;
             continue;
         }
@@ -1296,7 +1427,8 @@ void App::order(V from,V to,bool line,bool mini){
             else if(shape==4)p+=unit(2*pi*i/n)*min(19.f,max(2.4f,n*.45f));
             else p+=V{(i%cols-(cols-1)*.5f)*2.55f,(i/cols-((n-1)/cols)*.5f)*2.55f};
         }
-        bool patrol=held('P'),append=held(VK_SHIFT)||(queueMode&&e->mobile());
+        if(groupMove&&e->mobile())
+            p=fitSlot(game,*e,b,p,direction,i,rallyBeacon>=0?Beacon::radius:0);
         if(!game.command(*e,p,append,target?target->id:0,patrol,rallyBeacon)){
             if(e->k==Behemoth&&!target&&rallyBeacon<0&&
                game.access(e->k,e->p,game.nav.snap(p,Land))==Access::Blocked){
@@ -1306,12 +1438,22 @@ void App::order(V from,V to,bool line,bool mini){
             if(e->mobile()||producer(e->k))++full;
             continue;
         }
-        if(game.teams&&e->mobile()&&e->k!=HQ)e->wing=false;
+        takeCommand(game,*e);
         completed.erase(e->id);
         if(e->k==Engineer&&!e->orders.empty()&&e->orders.back().repair)++repairs;
         if((e->canShare()||(trainedUnit(e->k)&&e->type().damage))&&rallyBeacon>=0)game.recordRally(rallyBeacon);
         if(game.practice&&e->orders.size()>1)practicedOrders=true;
         ++i;
+    }
+    for(auto* ramp:selectedRamps){
+        // An explicitly selected ramp can serve a crossing without the
+        // player having to reselect the passengers and reserve seats.
+        for(auto* passenger:group){
+            V goal;
+            if(!crossing(game,*passenger,goal))continue;
+            if(std::any_of(game.all.begin(),game.all.end(),[&](const Entity& other){return other.fetch==passenger->id;}))continue;
+            ramp->fetch=passenger->id;break;
+        }
     }
     if(full){
         notify(std::to_string(full)+(full==1?" queue full":" queues full")+"    /    "+std::to_string(i)+" orders accepted");
@@ -1322,9 +1464,13 @@ void App::order(V from,V to,bool line,bool mini){
         message=string("Repair ")+target->title()+"    /    "+std::to_string(repairs*engineerRepairRate)+" HP/s in range";
         notice=3;
     }else if(reach.lift&&i){
-        message=game.find(0,Ferry)?"Auto-ferry requested. Free dropships collect up to four per trip.":
-            "Crossing queued. Train an assault dropship at an airfield for automatic pickup.";
+        message=std::to_string(reach.lift)+" by lift";
+        if(reach.direct)message+="    /    "+std::to_string(reach.direct)+" direct";
+        if(reach.blocked)message+="    /    "+std::to_string(reach.blocked)+" blocked";
+        message+=planLift(game).shortfall()?"    /    Ctrl+L to request lift":"    /    Pickup arranged";
         notice=4;
+    }else if(skipped&&!target&&!supplyOrder&&!line&&rallyBeacon<0){
+        notify(std::to_string(skipped)+" cannot reach this terrain. Previous orders kept.");
     }else if(supplyOrder&&reach.count()){
         message=collector?"Moving to the supply pod. Clear the ring to collect.":
             "Send a hover engineer or a surface unit that can reach the ring.";
@@ -1448,6 +1594,8 @@ void App::combatFeedback(int before,NukeStage previous){
     }
 }
 void App::advance(float seconds){
+    if(paused||menu||game.winner>=0)directives={};
+    if(directives.open)return;
     if(link.open){link.update(seconds);return;}
     if(paused||game.winner>=0)spacePanel.open=false;
     if(!testing){
@@ -1587,6 +1735,9 @@ void App::advance(float seconds){
     if(game.ticks>before){
         if(!school.active()&&!game.practice&&!game.bots[0])timeline.sample(game);
         combatFeedback(before,project);feedback(before,oldCache);
+        directiveReport(*this,before);
+        constexpr int cadence=120*ticksPerSecond;
+        if(before/cadence!=game.ticks/cadence&&game.winner<0)suspendBattle(-1,true);
     }
     if(!school.active()&&(game.time>=300||game.winner>=0)&&openingSettings().remember&&!profile.recorded&&!profile.checked)
         rememberOpening(true);
@@ -1598,13 +1749,23 @@ void App::advance(float seconds){
     }
     auto* obj=aimingNuke()||aimingSatellite()?nullptr:pick(mouse,false);hover=obj?obj->id:0;
 }
-void App::draw(){
+void App::draw(FrameTimes* times){
+    using Timer=std::chrono::steady_clock;
+    auto start=times?Timer::now():Timer::time_point{};
+    auto measure=[&](){
+        auto now=Timer::now();
+        double elapsed=std::chrono::duration<double,std::milli>(now-start).count();
+        start=now;return elapsed;
+    };
     updatePreview();
     r.homeScene=menu&&page==FrontPage::Title;
     r.draw(game,v,clock,menu,preview,issue.empty(),acc);
+    if(times)times->scene=measure();
     hud();
+    if(times)times->hud=measure();
     if(record){r.save(record);record=nullptr;}
     check(r.swap->Present(testing?0:1,0));
+    if(times)times->present=measure();
 }
 }
 
@@ -1649,10 +1810,12 @@ static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
-    testing=wcsstr(args,L"--verify")!=nullptr;
+    const bool benchmark=wcsstr(args,L"--benchmark")!=nullptr;
+    testing=benchmark||wcsstr(args,L"--verify")!=nullptr;
     SetProcessDPIAware();
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     try{
+        if(benchmark)std::filesystem::create_directories("build");
         WNDCLASSW wc{};wc.style=CS_DBLCLKS;
         wc.hInstance=instance;wc.lpfnWndProc=process;
         wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
@@ -1665,6 +1828,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
         if(!window)throw std::runtime_error("Cannot create window");
         App app;app.window=window;app.r.init(window,app.game);
         SetWindowLongPtrW(window,GWLP_USERDATA,(LONG_PTR)&app);
+        if(benchmark){
+            if(wcsstr(args,L"--benchmark-performance"))app.tuning.quality=app.r.quality=0;
+            app.benchmarkClient();return 0;
+        }
         if(testing){app.testClient();return 0;}
         app.library.load();
         app.profiles.load();
@@ -1672,8 +1839,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
         for(int i=0;i<3;++i){
             app.careerError[i]=!app.careers[i].load(i,app.prefs.books[i]);
             app.careers[i].refresh(calendarDay());
-            app.available[i]=hasCheckpoint(i);
+            app.scanSaves(i);
         }
+        app.tuning.load();app.r.quality=app.tuning.quality;app.r.contrast=app.tuning.contrast;
         app.r.reducedMotion=app.prefs.reduced;
         ShowWindow(window,show);
         if(app.prefs.fullscreen)app.fullscreen(true);
@@ -1704,7 +1872,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
             }
         }
     }catch(const std::exception& ex){
-        if(testing)std::ofstream("build/client.txt")<<"ERROR "<<ex.what();
+        if(testing)std::ofstream(benchmark?"build/benchmark.txt":"build/client.txt")<<"ERROR "<<ex.what();
         else MessageBoxA(nullptr,ex.what(),"Abner",MB_OK|MB_ICONERROR);
         return 1;
     }

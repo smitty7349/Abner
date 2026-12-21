@@ -6,9 +6,27 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
+FIELD COMMAND    /    VERSION 3.0.0
+
+S then X    Choose a Colossal map. Choose 4 vs 4 for allied command.
+V           Toggle the repair convoy and coastal rules on that setup.
+Ctrl+F      Give an ally a job or hold back part of the shared budget.
+Ctrl+L      Request transport after sending an army across water.
+Insert      Follow a convoy. Cover the moving ring or raid an enemy run.
+Ctrl+Y      At low tide, launch a landing carrier at a shoal with one
+            idle, unpaired engineer. Costs 420 metal and 3 power.
+End         Hide or restore panels. Right-drag to pan. M for the map.
+F10         Change graphics, contrast and shortcuts. Choose two keys
+            in Battle shortcuts to swap them. Ctrl combinations stay.
+F9          At Home or while paused, open saved games. In battle,
+            F9 still activates Tidal surge on selected submarines.
+
+Try campaign operations 11 through 13 to learn the new team battles.
+The Academy has 44 drills including Skyfall artillery and Bastion.
+
 CHOOSE YOUR FIRST GAME
 
-A       Commander Academy. Choose one of ten chapters. Left and Right
+A       Commander Academy. Choose a chapter. Left and Right
         browse exercises. Enter opens the briefing, then begins play.
         Use Find unit to recover your selection or Retry for a fresh start.
         Win the final ten-minute Blitz against an Easy commander.
@@ -108,7 +126,15 @@ can only train engineers and build local reactors.
 Find a producer with H, Z, C or V. Press its numbered recipes while
 the keys are highlighted. Shift plus a number queues five regular
 units. Backspace removes a job. Esc returns numbers to army recall.
-Ctrl+B opens Auto build for an engineer. Ctrl+U upgrades one building
+Ctrl+B opens Auto build for an engineer. Select Extractor and click
+Build all or press Enter to queue every open deposit. A number takes
+the closest available sites to the marker, even across open water.
+B then 1 then Shift+Enter also orders the full sweep. B then 1 then
+Enter orders just one. For a team of engineers, press J and choose
+All beside Extractors or press Ctrl+E in Tasks. Engineers wait for
+metal, skip occupied sites and can cross into hostile territory.
+
+Ctrl+U upgrades one building
 or a selection of one unit type. Ctrl+Shift+U upgrades that type across
 the map. HQ tier 2 opens tier 2. HQ tier 3 and a Tech Core open tier 3.
 Turrets advance from Turret to Medium turret to Heavy turret.
@@ -314,9 +340,23 @@ seconds, score at the post with a unit present for 12 seconds in a row.
 Click the reward before you win to switch between 180 metal and a
 delivery of 4 crystals plus 4 biomass. One side wins each delivery.
 
-Every 1,000 XP earns a level up to level 50. Press Tab to cycle through
-Deploy, Skills, Challenges, Armory, History and Factions. Try History after a
-close finish. Space plays the map summary. Left and Right step through it.
+Every 1,000 XP earns a level. At level 50 you keep all 50 skill points
+and all starting bonuses. You never need to reset. Previously banked XP
+counts. An old Prestige badge restores 49,000 XP per reset, once.
+
+From Home press R, then T for Service tours. After reaching 50, play a
+match for at least a minute and finish it. Capturing posts, building an
+economy and fighting can all advance assignments in the same match.
+Each track rotates through four goals. Completing one earns 500 XP and
+a ribbon. Choose a title on that card. Progress has no expiry date.
+Every five levels past 50 adds a service star to your rank. In Armory,
+cycle Hull paint for Orchid at 50, Lagoon at 55, Copper at 60, Ion at 75
+and Aurora at 100. High contrast overrides paint on the battlefield.
+
+Tab cycles Deploy, Skills, Challenges, Armory, History, Factions and
+Tours. History keeps ten finished matches. Space plays the map summary.
+Left and Right step through it. Jump to a scoring swing or lead change.
+The timeline shows samples and can miss short exchanges.
 
 ARMY REPORT
 
@@ -369,7 +409,27 @@ Replays and watching a match add no entries.
 
 SAVE AND RESUME
 
-Press Space and choose Save battle. Wait for the save message before
-quitting. Choose Resume save at Home on the same profile.
-There is one local checkpoint per profile. Saving again replaces it.
-Practice and completed games cannot be saved as checkpoints.
+Press Space and choose Save battle. Wait for the confirmation before
+quitting. Each profile has three manual slots and three autosaves.
+F9 while paused lets you choose a manual slot. Choose an occupied slot
+twice to replace a different battle. Recovery copies rotate every two
+minutes of game time. At Home, Resume opens the most recent available
+save. Press F9 to choose a different copy. Finishing a battle retires
+its other copies so you earn rewards once. Practice, Academy and finished
+matches do not create checkpoints. A conquest save needs the same turn.
+
+CHALLENGE A FRIEND
+
+In Skirmish choose Challenge code. Set a seed and copy with Ctrl+C.
+On the same game version, paste with Ctrl+V in the challenge panel,
+review the settings and deploy. Both players play offline. The code
+shares the starting rules. Your career, orders and results stay private.
+History > Retry seed restores new skirmish setups. Older or scripted
+matches use the same map and seed under standard skirmish rules.
+
+REPORT A PROBLEM
+
+Press F10 and choose Save diagnostics. The game writes build, display,
+map and recent command IDs to %LOCALAPPDATA%\Abner\diagnostics.txt.
+Review it before sharing. Nothing is sent automatically. Include the
+steps that led to the problem and your build label.

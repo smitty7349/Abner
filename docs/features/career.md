@@ -20,10 +20,11 @@ Finishing a player-controlled match earns experience even in defeat. Abandoning 
 
 ## Take a crew into the field
 
-**Engineer tasks work in all modes.** Select one or more available, unpaired hover engineers and press **J** or choose **Tasks**. Orders already committed to building and repair stay in the queue. Use the append option to keep a movement route too. For a smaller route, select specific letters such as A, C and E before choosing **Capture selected posts**. **All** resets the filter.
+**Engineer tasks work in all modes.** Select one or more available, unpaired hover engineers and press **J** or choose **Tasks**. Orders already committed to building and repair stay in the queue. Use the append option to keep a movement route too. For a smaller route, select specific letters such as A, C and E before choosing **Capture selected posts**. **All posts** resets the filter.
 
 - **Capture** divides accessible neutral and enemy posts among the crew. Each engineer skips posts that are already scoring for you. If an enemy prevents progress for 20 seconds inside a capture ring, the engineer moves on.
-- **Extractors and reactors** use one quantity for the whole crew. For example, set four to get four sites across three engineers. Hold **Shift** while using the quantity buttons to change by five. The crew searches within 60 map units of each engineer, skips reserved sites and waits for metal. If the area has too few sites, move the crew and queue the remainder.
+- Choose **Extractors** (E) to search the whole map. Set a total for the crew or choose **All** next to Extractors (Ctrl+E) to queue every reachable free deposit. Engineers share the work and choose nearby sites from the end of each route. If their queues fill, the message shows how many sites fit. Use **All** again once there is space.
+- Choose **Power reactors** (P) to search within 60 map units of each engineer. Each quantity applies to the whole crew. Hold **Shift** while using the quantity buttons to change by five. Both building tasks skip reserved sites and wait for metal.
 - **Crew speed** depends on the number of friendly engineers within 12 map units of each worker, counting the worker. Three or four give 10% faster building and repairs. Five or more give 20%. They can work on separate jobs.
 
 In career and conquest, **cohesion** reduces damage that reaches a unit's hull by 6%. Keep a paired partner or at least two other friendly units within eight map units. Aircraft count with aircraft. Surface units count with other surface units. Spreading a formation too far apart ends the bonus.
@@ -78,7 +79,7 @@ In the campaign, the difficulty you choose sets the victory bonus. The operation
 | 20 | General | Choose a land factory, airfield, depot, radar or extra reactor under **Skills → Gift** |
 | 25 | Fleet Admiral | Obsidian finish |
 | 30 | Grand Admiral | Elite campaign |
-| 50 | Supreme Commander | Optional prestige |
+| 50 | Supreme Commander | Orchid paint and service tours |
 
 **Skills** gives you one point at each level from 2 through 49 and two at level 50. Each of the five branches takes ten points. Use **+** and **-** between battles to spend and refund points. Hold **Shift** to change up to five at once. Older commanders keep their allocations and receive all unspent points for their level.
 
@@ -106,7 +107,19 @@ Finished solo battles add up to 1,000 [combat XP](army.md#battlefield-economy) e
 
 **Armory** lets you choose a title from your medals and customize your team's paint and flagship finish. Tactical symbols stay cyan. You begin with Cyan and Amber. Level 5 adds Mint, Sapphire and the Brass flagship finish. Level 10 adds Pearl paint. Level 15 unlocks Glacier and level 25 unlocks Obsidian.
 
-At level 50, **Skills → Prestige** resets your level, opening bonuses and skill points. You keep your medals, records, world progress, cosmetics and Elite access. Prestige also unlocks Orchid paint.
+## Continuing past level 50
+
+From Home press **R**, then **T** for [Service tours](../frames/3-tours.png). At level 50, three assignments run side by side. Each checks a completed player battle of at least one minute. A loss counts for any goal that does not require victory. A track can earn one ribbon per match, worth 500 XP. The next goal replaces only the finished one. Your other progress stays. There is no seasonal reset.
+
+| Track | Repeating sequence |
+| --- | --- |
+| Pathfinder | Capture 8 posts, take 2 island posts, capture 12 posts, then win 2 matches in which you captured a post. |
+| Quartermaster | Complete 18 buildings, build 6 extractors, train 50 units, then salvage 300 metal from wrecks. |
+| Vanguard | Defeat 20 units, defeat 3 veterans, win after training a ship, then destroy 32 units. |
+
+Select a ribbon card to wear its title and lifetime count. **Use rank title** restores your rank. You gain a level every 1,000 XP and a service star every five levels after 50. The Armory adds Orchid at 50, Lagoon at 55, Copper at 60, Ion at 75 and Aurora at 100. High contrast uses fixed team colors during play. Subsequent stars and ribbons continue to count. The 50 skill points and deployment benefits stay capped so a long career does not keep raising combat statistics.
+
+Profiles retain the XP stored beyond the old level 50 display limit. Each legacy Prestige reset adds back 49,000 XP once. Excess XP discarded by an old reset cannot be recovered. If a reset already erased your skill allocations, spend the restored points on **Skills**. Other skill selections remain intact.
 
 ## Win World conquest
 
@@ -118,7 +131,9 @@ At level 50, **Skills → Prestige** resets your level, opening bonuses and skil
 
 ## Resume a battle or review the result
 
-During a match, press **Space** and choose **Save battle**. Wait for the save message before quitting. At Home, select the same profile and choose **Resume save**. The checkpoint restores the map, camera, groups, orders, queues, resource timers and match state. Each profile has one checkpoint. **Replace saved battle** overwrites it. Finishing the saved battle retires the checkpoint. A conquest checkpoint belongs to the turn on which you saved it.
+Press **Space** and choose **Save battle**. **F9** at Home or while paused lists three manual slots and three automatic recovery copies for that profile. Each autosave replaces the oldest recovery copy every two minutes of game time. The legacy save is slot 1. Home resume uses the most recently written valid copy. The checkpoint restores camera, groups, orders, queues, conditions and match state. A conquest checkpoint belongs to the turn on which you saved it. Finishing a battle retires all its copies. Keep an external [backup before updating](recovery.md).
+
+See [challenge codes and turning points](challenges.md) for copying the setup or jumping to a lead change.
 
 **History** keeps the last ten completed matches. Select one, use **Space** to play or pause, and step with **Left** and **Right**. The summary samples scores, objectives and known positions. Long games use wider intervals between samples. You can review a past lead or a lost objective here. To continue playing an unfinished game, use **Resume save** at Home.
 

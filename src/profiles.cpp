@@ -262,7 +262,7 @@ bool Preferences::save(){
 }
 
 void Preferences::write(std::ostream& out)const{
-    out<<"ABNER_LOG 2 "<<music<<' '<<effects<<' '<<pan<<' '<<edge<<' '
+    out<<"ABNER_LOG 3 "<<music<<' '<<effects<<' '<<pan<<' '<<edge<<' '
        <<reduced<<' '<<fullscreen<<' '<<muted<<' '<<assist<<'\n';
     for(auto& page:books){
         out<<page.played<<' '<<page.wins;
@@ -274,10 +274,10 @@ bool Preferences::read(std::istream& in){
     Preferences p;
     string magic;int version;
     if(!(in>>std::setw(16)>>magic>>version>>p.music>>p.effects>>p.pan>>p.edge>>p.reduced>>p.fullscreen>>p.muted>>p.assist)
-       ||magic!="ABNER_LOG"||(version!=1&&version!=2)||p.music<0||p.music>100||p.effects<0||p.effects>100||p.pan<50||p.pan>200)return false;
+       ||magic!="ABNER_LOG"||version<1||version>3||p.music<0||p.music>100||p.effects<0||p.effects>100||p.pan<50||p.pan>200)return false;
     // The original three profiles have six pairs each. Read each row at
     // its saved width so later profiles stay aligned when new missions open.
-    int entries=version==1?6:operationCount;
+    int entries=version==1?6:version==2?10:operationCount;
     for(auto& page:p.books){
         if(!(in>>page.played>>page.wins)||page.played>999999||page.wins<0||page.wins>page.played)return false;
         for(int i=0;i<entries;++i){
@@ -286,7 +286,7 @@ bool Preferences::read(std::istream& in){
             if(mask?(!(mask&1)||!level||!page.open(i)):level!=0)return false;
             page.awards[i]=mask;page.bestLevel[i]=level;
         }
-        if(page.next()>page.wins)return false;
+        if(std::count_if(page.awards.begin(),page.awards.end(),[](int mask){return mask!=0;})>page.wins)return false;
     }
     in>>std::ws;
     if(in.bad()||!in.eof())return false;

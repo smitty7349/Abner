@@ -9,12 +9,16 @@
 #include <wrl/client.h>
 #include <stdexcept>
 #include <map>
+#include <tuple>
 #include "templates.h"
 #include "commander.h"
+#include "challenge.h"
 #include "academy.h"
 #include "link.h"
 #include "checkpoint.h"
+#include "field_settings.h"
 #include "crew.h"
+#include "route.h"
 #include "soundtrack.h"
 #include "../build/version.h"
 
@@ -151,15 +155,19 @@ struct Renderer {
     ComPtr<ID2D1Bitmap> map;
     std::array<ComPtr<ID2D1Bitmap>,mapCount> thumbnails,previews,colossalThumbs,colossalPreviews;
     std::map<int,ComPtr<IDWriteTextFormat>> styles;
+    using Label=std::tuple<int,float,float,string>;
+    std::map<Label,ComPtr<IDWriteTextLayout>> labels;
     static constexpr int Dome=MeshCount+1;
     static constexpr int Experimental=MeshCount+2;
     std::array<Piece,Experimental+3> piece;
     std::array<vector<Instance>,Experimental+3> batches;
     vector<Instance> scenery,particles;
-    UINT width=0,heightPx=0,samples=4;
+    UINT width=0,heightPx=0,samples=1,maxSamples=4,balancedSamples=2;
     float dpi=1;
     bool software=false;
     bool reducedMotion=false;
+    int quality=1;
+    bool contrast=false;
     bool homeScene=false;
     void init(HWND window,Game& g);
     void bake(Game& g);
@@ -174,8 +182,15 @@ struct Renderer {
     void save(const char* name);
 };
 inline constexpr Kind deckTypes[]={Jet,Ferry,Gunship,Bomber,Phantom,Valkyrie};
+enum DirectiveAction {OrdersOpen=6000,OrdersClose,OrdersMetal,OrdersPower,OrdersLocate,OrdersResume,
+    OrdersWing=6010,OrdersChoose=6020,OrdersEnd=6029};
+struct DirectivePanel {
+    bool open=false;
+    Directive aim=Directive::Free;
+    string feedback;
+};
 enum Action {Start=1,Mode,Help,Pause,Reset,Sound,All,Center,Worker,Repeat,Cancel,Stop,Build,Back,Exit,Speed,Scout,Headquarters,MapView,EdgePan,FixedHQ,
-    ManualControls=23,ManualRoles,ManualField,ManualModes,ManualOrders,ManualKeys,GroupPanels,SpecialistGuide=96,
+    ManualControls=23,ManualRoles,ManualField,ManualModes,ManualOrders,ManualKeys,ManualCommand,SpecialistGuide=96,GroupPanels,
     BatchOne=30,BatchFive,BatchTen,AllSites,LocalPower,CancelSite,ShareQueue,AutoBuild,AssistBuild,ResumeSite,Level=45,
     Suggest=60,Buy=100,BuyLoaded=180,BuyEmpty,Construct=200,Jump=300,
     PlacePulse=965,
@@ -186,15 +201,18 @@ enum Action {Start=1,Mode,Help,Pause,Reset,Sound,All,Center,Worker,Repeat,Cancel
     Pair=360,LaunchAll,LoadNearby,Upgrade,UpgradeAll,CancelUpgrade,CancelUpgrades,CancelReactor,RepairSite,
     LaunchType=370,OpenTemplates=400,BaseTab,UnitTab,UndoSite,CopyArea,SaveBase,PrintBatch,SaveBatch,ClearBatch,DefaultBatch,SendBatch,
     GridOne,GridFour,GridTwenty,GridFifty,GridLess,GridMore,GridSpacing,AddGrid,FitSites,
-    PickBase=420,NewBase=430,AddProduct=440,SubProduct=450,PlanKind=460,CrewStamp=490,EndTemplates=500,
+    PickBase=420,NewBase=430,AddProduct=440,SubProduct=450,PlanKind=460,CrewStamp=490,BuildAllOre,EndTemplates=500,
     ProfilePanel=510,ProfileClose,ProfileRun,ProfileName,ProfileAuto,ProfileRemember,ProfileLearn,ProfileForget,
     ProfilePreset,ProfileLearned,ProfileWorkerLess,ProfileWorkerMore,ProfileOreLess,ProfileOreMore,
     ProfilePowerLess,ProfilePowerMore,ProfileBase,ProfilePrev,ProfileNext,ProfileSlot=530,
     ProfileBuildTab=533,ProfileExtrasTab,ProfileExtras,ProfileQuick,ProfileScope,ProfileEdit,ProfileSteps,EndProfile=540,
     SetupDeploy=1300,SetupLive,StepSave,StepCancel,StepClear,StepUndo,StepPageBack,StepPageNext,StepAppend=1310,StepDelete=1330,StepEnd=1340,
     AcademyOpen=1350,AcademyExit,AcademyRun,AcademyRetry,AcademyNext,AcademyList,AcademyFocus,AcademyStart,
-    AcademyChapter=1360,AcademyPick=1370,AcademyEnd=1412,
+    AcademyChapter=1360,AcademyPick=1370,AcademyEnd=AcademyPick+Academy::count,
     Conditions=1420,PickSky=1430,PickLight=1440,
+    RequestLift=6200,
+    ChallengeOpen=6250,ChallengeBack,ChallengeCopy,ChallengePaste,ChallengeSeed,ChallengeLaunch,
+    ChallengeRetry,ChallengeHistory,JumpEvent=6280,EndChallenge=6290,
     CargoOpen=1600,CargoCancel,CargoConfirm,CargoEmpty,CargoDefault,CargoClear,CargoUndo,
     CargoAdd=1610,CargoMinus=1620,CargoFill=1630,CargoSeat=1640,CargoEnd=1650,
     TypeBack=1450,TypePrev,TypeNext,UpgradeSelected,CancelSelected,TypeOnly=1460,TypeEverywhere=1520,TypeEnd=1580,
@@ -204,12 +222,13 @@ enum Action {Start=1,Mode,Help,Pause,Reset,Sound,All,Center,Worker,Repeat,Cancel
     BrowseMaps=640,CloseMaps,ColossalMap,AllyFocus,AllyToggle,ConvertFactory,AllyAssist,MapChoice=650,
     TitleScreen=700,SkirmishScreen,CampaignScreen,CampaignStart,CampaignAssist,NextMission,RecordDetail,CacheFocus,
     Options,OptionsBack,MusicDown,MusicUp,EffectsDown,EffectsUp,PanDown,PanUp,Motion,FullScreen,ToggleEdges,
-    AskLeave,AskQuit,Stay,ConfirmLeave,MissionLevel=730,MissionChoice=740,CareerScreen=750,ConquestScreen,WorldStart,WorldReset,CareerStart,EliteStart,
-    CycleRival,CycleWeather,CycleSeed,ClearSeed,CycleMode,CyclePlayers,SaveRun,ResumeRun,Prestige,
+    AskLeave,AskQuit,Stay,ConfirmLeave,MissionLevel=730,MissionChoice=735,CareerScreen=750,ConquestScreen,WorldStart,WorldReset,CareerStart,EliteStart,
+    CycleRival,CycleWeather,CycleSeed,ClearSeed,CycleMode,CyclePlayers,SaveRun,ResumeRun,ServiceRank,
     NextPaint,NextSkin,NextGift,NextTitle,PlayRecord,BackFrame,NextFrame,CareerReport,ResetSkills,
-    ConfirmPrestige,ConfirmWorld,SeedInput,CareerTab=780,ProvinceChoice=800,SkillChoice=830,RefundSkill=835,
-    PastBattle=850,CrewMenu=865,CrewFewer,CrewMore,CrewCapture,CrewExtract,CrewPower,CrewAppend,CrewClose,CrewSite=880,CrewAll=900,NearestLess,NearestMore,NearestSend,
+    ConfirmWorld,SeedInput,CareerTab=780,TourTitle=790,ProvinceChoice=800,SkillChoice=830,RefundSkill=835,
+    PastBattle=850,CrewMenu=865,CrewFewer,CrewMore,CrewCapture,CrewExtract,CrewPower,CrewAppend,CrewClose,CrewExtractAll,CrewSite=880,CrewAll=900,NearestLess,NearestMore,NearestSend,
     ArmyPanel=912,ArmyTrends,ArmyMetric=914,ArmySide=941,EndFrontPage=960,IdleUnit=10000,
+    ConvoyToggle=6400,ConvoyFocus,LaunchCarrier,
     Armies=-100,OfficerEconomy,OfficerRepair,Multiplayer,GroupShape=-95,GroupRecall=-90,
     GroupSave=-80,GroupAdd=-70,GroupRefill=-60,GroupClear=-50,
     Works=-39,MakePulse,MakeStasis,MakeFlak,ClearKit,ChooseStasis,StoreTroops,ReleaseTroops,CombinedUse};
@@ -241,7 +260,7 @@ struct Planner {
     Kind brush=Power;
     Layout layout;
     vector<size_t> undo;
-    int quantity=1,shifted=0;
+    int quantity=1,shifted=0,deposits=0;
     bool spaced=false,fit=false,typing=false,crew=false;
     static constexpr float bar=48;
     void appendGrid(const Layout& sites){
@@ -281,6 +300,7 @@ struct PassengerPicker {
 
 struct App {
     Academy school;
+    bool convoyNext=false;
     void schoolAction(int id);
     bool schoolKey(int code);
     void startExercise();
@@ -315,8 +335,18 @@ struct App {
     bool menu=true,paused=false,help=false,sound=true,build=false;
     FrontPage page=FrontPage::Title;
     Preferences prefs;
+    FieldSettings tuning;
+    std::deque<std::pair<int,int>> recent;
+    void tune(int id);
     std::array<Commander,3> careers;
     Commander& commander(){return careers[profiles.active];}
+    enum { BrowseSaves=6600, CloseSaves, ChooseSave=6610 };
+    struct Entry {long long key=0,written=0;int seconds=0;string name;};
+    std::array<std::array<Entry,saveBanks>,3> shelves{};
+    bool browsing=false;
+    int overwrite=-1;
+    void scanSaves(int slot);
+    void saveAction(int id);
     bool available[3]{},careerError[3]{};
     bool hasSave()const{return available[profiles.active];}
     bool crewPanel=false,crewAppend=true,isolatedSaves=false;
@@ -330,6 +360,7 @@ struct App {
     long long checkpointId=0;
     Reward reward{};
     string careerNote;
+    ChallengePanel sharing;
     Journal timeline;
     void careerAction(int id);
     void deployCareer(bool world);
@@ -337,8 +368,8 @@ struct App {
     void recordMatch();
     void storeCareer();
     void careerKey(int code);
-    void suspendBattle();
-    void resumeBattle();
+    void suspendBattle(int bank=-1,bool automatic=false);
+    void resumeBattle(int bank=-1);
     void openRecord(int index);
     Logbook& book(){return prefs.books[profiles.active];}
     Soundtrack soundtrack;
@@ -433,6 +464,7 @@ struct App {
     void copyBuildings(Rect area);
     bool queueMode=false,idleOpen=false;
     int allyIndex=0;
+    DirectivePanel directives{};
     bool panelsExpanded=false,cleanView=false;
     int lastGroupPick=0;
     bool mobileGroup()const;
@@ -458,14 +490,16 @@ struct App {
     vector<Hot> buttons;
     Entity* first();
     vector<Entity*> leaders();
-    Reach selectionReach(V target,float radius=0);
+    RouteChart routeChart;
+    Reach selectionReach(V target,float radius=0,vector<Approach>* approaches=nullptr);
     int hoverBeacon()const;
     vector<Entity*> producers();
     Entity* pick(V m,bool own);
     bool chosen(int i) const{return std::find(selected.begin(),selected.end(),i)!=selected.end();}
     void reset(MatchMode mode,bool training=false,const MatchRules* fixedRules=nullptr);
     void advance(float seconds);
-    void draw();
+    struct FrameTimes {double scene=0,hud=0,present=0;};
+    void draw(FrameTimes* times=nullptr);
     void hud();
     void action(int id);
     void key(int code);
@@ -480,5 +514,6 @@ struct App {
     void order(V from,V to,bool line,bool mini);
     void select(Kind k);
     void testClient();
+    void benchmarkClient();
 };
 }

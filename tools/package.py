@@ -12,12 +12,13 @@ root = Path(__file__).resolve().parents[1]
 out = root / "out"
 
 
-def inputs():
+def inputs(side_by_side=False):
     release = json.loads((root / "version.json").read_text(encoding="utf-8"))
     version, digest = release["version"], release["sha256"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("Invalid release record")
-    exe = (out / "Abner.exe").read_bytes()
+    folder = out / f"Abner-v{version}" if side_by_side else out
+    exe = (folder / "Abner.exe").read_bytes()
     pe = int.from_bytes(exe[60:64], "little")
     if exe[:2] != b"MZ" or exe[pe:pe + 6] != b"PE\0\0\x64\x86":
         raise ValueError("Expected an x64 Windows executable")
@@ -57,8 +58,10 @@ def verify(path, sidecar, files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Verify the existing ZIP without writing files")
+    parser.add_argument("--side-by-side", action="store_true",
+                        help="Use out/Abner-vVERSION/Abner.exe while a previous version is running")
     args = parser.parse_args()
-    name, files = inputs()
+    name, files = inputs(args.side_by_side)
     path, sidecar = out / name, out / (name + ".sha256")
     if not args.check:
         with TemporaryDirectory(dir=out) as staging:

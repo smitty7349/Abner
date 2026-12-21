@@ -39,6 +39,7 @@ Entity* hospital(Game& g,const Entity& e){
 
 void Game::formations(){
     // Collect occupied transports once, even when many squads overlap.
+    nearby.build(all,nav.W,nav.H);
     std::unordered_set<int> occupied;
     for(auto& a:all)if(a.carrier&&a.hp>0)occupied.insert(a.carrier);
     for(auto& e:all){
@@ -46,7 +47,9 @@ void Game::formations(){
         if(!trainedUnit(e.k)||!e.up())continue;
         std::array<int,MeshCount> n{};
         int subs=0,loaded=0;
-        for(const auto& a:all)if(a.up()&&a.side==e.side&&trainedUnit(a.k)&&sq(a.p-e.p)<=18*18){
+        for(int index:nearby.query(all,e.p,18,false)){
+            const auto& a=all[index];
+            if(!a.up()||a.side!=e.side||!trainedUnit(a.k)||sq(a.p-e.p)>18*18)continue;
             ++n[a.k];
             if(submarine(a.k))++subs;
             if(a.k==Ferry&&occupied.count(a.id))++loaded;
@@ -59,6 +62,7 @@ void Game::formations(){
         else if((e.k==Ferry||e.k==Gunship)&&loaded>=3&&n[Gunship]>=2)e.formation=Airborne;
         else if(e.k==Engineer&&n[Engineer]>=5&&crewBonus(*this,e)==20)e.formation=ConstructionCorps;
     }
+    nearby.clear();
 }
 
 // Contacts are derived from the local sensor picture, never additional combatants.

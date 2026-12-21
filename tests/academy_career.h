@@ -19,13 +19,13 @@ static void academyCareerTests(){
     std::istringstream input(original);
     Commander copy;
     assert(copy.read(input)&&copy.academy==(1<<30)-1&&encode(copy)==original);
-    for(int id=30;id<Commander::exerciseCount;++id)
+    for(int id=30;id<42;++id)
         assert(player.completeExercise(id)==100&&!player.completeExercise(id));
     assert(player.xp==4600&&player.level()==5&&player.points()==4);
     const auto full=encode(player);
     std::istringstream all(full);
     assert(full.find("ABNER_CAREER 6 ")==0&&copy.read(all)&&encode(copy)==full);
-    assert(copy.academy==(1ULL<<Commander::exerciseCount)-1&&bitCount(copy.academy)==42);
+    assert(copy.academy==(1ULL<<42)-1&&bitCount(copy.academy)==42);
     for(auto mask:{"-1","4398046511104","18446744073709551616","?"}){
         auto invalid=full;
         size_t first=invalid.find('\n')+1;
@@ -33,10 +33,18 @@ static void academyCareerTests(){
         std::istringstream broken(invalid);
         assert(!copy.read(broken)&&encode(copy)==full);
     }
-    copy.xp=49000;copy.ascend();
-    assert(copy.prestige==1&&!copy.xp&&!copy.completeExercise(29)&&!copy.completeExercise(41)&&copy.academy==player.academy);
-    Commander capped;capped.xp=99999997;
-    assert(capped.completeExercise(29)==3&&capped.xp==100000000);
+    for(int id:{42,43})assert(player.completeExercise(id)==100&&!player.completeExercise(id));
+    auto newCourse=encode(player);std::istringstream upgradedCourse(newCourse);
+    assert(newCourse.find("ABNER_CAREER 9 ")==0&&copy.read(upgradedCourse)&&encode(copy)==newCourse);
+    assert(copy.academy==(1ULL<<Commander::exerciseCount)-1&&bitCount(copy.academy)==44&&copy.xp==4800);
+    size_t maskLine=newCourse.find('\n',newCourse.find('\n')+1)+1;
+    newCourse.replace(maskLine,newCourse.find('\n',maskLine)-maskLine,std::to_string(1ULL<<Commander::exerciseCount));
+    std::istringstream invalidCourse(newCourse);assert(!copy.read(invalidCourse));
+    copy.xp=49000;
+    assert(!copy.completeExercise(42)&&!copy.completeExercise(43));
+    assert(copy.level()==50&&copy.xp==49000&&!copy.completeExercise(29)&&!copy.completeExercise(41)&&copy.academy==player.academy);
+    Commander capped;capped.xp=serviceLimit-3;
+    assert(capped.completeExercise(29)==3&&capped.xp==serviceLimit);
     assert(!capped.completeExercise(2)&&(capped.academy&(1<<2)));
 
     // Loading an old profile resets only the new milestones. The first
@@ -63,5 +71,5 @@ static void academyCareerTests(){
             assert(!restored.read(broken)&&encode(restored)==saved);
         }
     }
-    std::cout<<"Academy progression, first-clear XP, legacy saves and prestige passed\n";
+    std::cout<<"Academy progression, first-clear XP, legacy saves and service progression passed\n";
 }

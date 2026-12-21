@@ -24,15 +24,15 @@ void App::campaignStart(){
     if(!book().open(mission))return;
     if(!game.voyage.active())skirmish={game.nav.id,game.mode,game.difficulty,game.players,game.stationary,game.nav.colossal,game.teams,game.eight};
     const auto& op=operations[mission];
-    game.nav.load(op.map);game.teams=false;game.players=op.sides;game.difficulty=challenge;game.stationary=false;
+    game.nav.load(op.map);game.teams=op.teams;game.players=op.sides;game.difficulty=challenge;game.stationary=false;
     reset(op.mode,false,&op.rules);
-    game.voyage.start(game,mission);
+    game.voyage.start(game,mission,book().reinforcement(mission));
     game.career.setClimate(skies,daylight);
     if(eliteNext&&commander().unlocked(30)){
         game.career.elite=mission;game.difficulty=Difficulty::Hard;
         for(int s=1;s<game.players;++s){
             game.team[s].metal+=320;
-            if(auto* hq=game.find(s,HQ))hq->tier=2;
+            for(auto& hq:game.all)if(hq.k==HQ&&hq.side==s)hq.tier=2;
         }
         game.economy();
     }
@@ -88,7 +88,7 @@ void App::frontAction(int id){
     case Options:
         if(!menu&&!paused)paused=true;
         options=true;break;
-    case OptionsBack:options=false;break;
+    case OptionsBack:options=false;tuning.editing=false;tuning.source=-1;tuning.note.clear();break;
     case MusicDown:case MusicUp:prefs.music=clamp(prefs.music+(id==MusicDown?-10:10),0,100);storePrefs();break;
     case EffectsDown:case EffectsUp:prefs.effects=clamp(prefs.effects+(id==EffectsDown?-10:10),0,100);storePrefs();break;
     case PanDown:case PanUp:prefs.pan=clamp(prefs.pan+(id==PanDown?-25:25),50,200);storePrefs();break;
@@ -108,6 +108,20 @@ void App::feedback(int before,int oldCache){
         else if(trip.lastOwner==0){message="Tide Cache secured   "+amount;audio(Soundtrack::Objective);}
         else message="AI "+std::to_string(trip.lastOwner)+" secured the cache   "+amount;
         notice=4;
+    }
+    const auto& column=game.convoy;
+    if(column.enabled&&game.winner<0){
+        int departure=column.next(before);
+        if(departure<=game.ticks){
+            message=column.side?"Raid the convoy. Outnumber its guard for 12 seconds. Insert to focus.":
+                "Escort the convoy for 12 seconds and cover the landing. Insert to focus.";
+            notice=7;audio(Soundtrack::Objective);
+        }else if(column.stormUntil-Convoy::stormTime>before){
+            message=column.repairUntil?(column.side?"Rivals secured field repairs.":"Field repairs online for 75 seconds."):
+                column.damage==Convoy::raidLimit?"Raid stopped the convoy.":"The convoy lost its escort.";
+            message+=" Island storm cuts remote vision for 90 seconds.";
+            notice=7;audio(Soundtrack::Objective);
+        }
     }
     if(game.winner>=0&&!logged){
         logged=true;

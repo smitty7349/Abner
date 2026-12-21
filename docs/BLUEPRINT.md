@@ -1,12 +1,14 @@
 # Abner | Breakwater
 
-Blueprint v24 | Windows x64 | 2026-12-20 | v2.3.0
+Blueprint v25 | Windows x64 | 2026-12-20 | v3.0.0 candidate
 
 ## 1. Overview
 
 A single player commands a 3D force across a coastline. From one HQ, decide which deposits to claim, where to build and how many units the grid can sustain. Follow an engineer on the shore or zoom out and direct several groups across the map.
 
 Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier maps offer Colossal variants with up to eight HQs. Commander Academy teaches the standard roster in live exercises. Career adds persistent ranks and three worlds to conquer. After a match, compare your army with each rival's and choose one change to try next time. Fronts is a separate private LAN game.
+
+**Field Command** | [Decision 0018](decisions/0018-field-command.md) covers the new career records, checkpoint compatibility and offline scope. [Test evidence](validation/field-command.md) lists outstanding release work.
 
 ## 2. Goals
 
@@ -18,11 +20,13 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **M2** | Make all 30 campaign stars attainable. Keep the highest difficulty cleared and every earned star across retries. Preserve skirmish settings.
 
-**M3** | Keep three careers independent. Offer 50 levels, 25 connected provinces, one checkpoint per slot and ten recent battle records. Preserve the regular skirmish opening.
+**M3** | Keep three careers independent. Offer 50 combat progression levels, continuing service ranks, 25 connected provinces, six checkpoints per profile and ten recent battle records. Preserve the regular skirmish opening.
 
 **M3** | Let players compare armies after a match, send a ready squad by air, move a misplaced building and assign engineers to a short route.
 
 **M4** | Let players command allied armies and issue orders at the edges of 1,152 x 1,152 maps. Support long-range siege with warning time for defenders.
+
+**M5** | Move a mixed army to an island, call for transport and assign an allied escort. Resume that battle and review a sampled turning point. Share a versioned challenge without sharing profile data.
 
 ## 3. Strategy and architecture review
 
@@ -84,7 +88,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 | 20 | General | Choose a land factory, airfield, depot, radar or reactor |
 | 25 | Fleet Admiral | Obsidian flagship finish |
 | 30 | Grand Admiral | Elite campaign |
-| 50 | Supreme Commander | Optional prestige |
+| 50 | Supreme Commander | Service tours and Orchid paint |
 
 **Skills** | Earn up to 50 refundable points. Industry, Fortress, Aerospace, Naval and Logistics each have ten ranks and new abilities at ranks 5 and 10. See [Career](features/career.md).
 
@@ -92,7 +96,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **Armory** | Training 10, 50 and 200 of a unit type earns 100 XP per milestone. Nine medals grant 500 XP each and unlock titles. They track metal, building, island captures, a narrow HQ escape, a Frontier comeback, victories on all 25 maps, one flagship kill, 25 veteran kills and 5,000 metal from wrecks.
 
-**Elite** | Replay unlocked operations on Hard against rivals with tier 2 headquarters and 320 extra metal each. An Elite win adds 600 XP. At level 50, prestige resets XP and skill allocations while retaining medals, records, cosmetics, history and conquest progress.
+**Elite** | Replay unlocked operations on Hard against rivals with tier 2 headquarters and 320 extra metal each. An Elite win adds 600 XP. At level 50, permanent service tours open. Skills and battlefield bonuses cap here. Past Prestige resets earn 49,000 XP each on migration.
 
 ### Provinces and orbital deliveries
 
@@ -146,7 +150,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **Heavy production** | Each completed land factory, naval yard and airfield supports one queued or active flagship of its kind. With a tier 3 HQ, Tech Core and reactor, convert an idle tier 3 land factory for 1,800 metal and 8 extra power. The new line replaces its Behemoth slot with one slot for [Skyfall or Bastion](features/army.md#experimental-factory).
 
-**Work queues** | Engineers and walking HQs hold 128 orders. A reserved site waits for a builder and enough metal. Upgrades and the Tech Core project can also wait for metal. Tier and power limits still apply. Cancel unpaid orders for free. Satellite passes require immediate payment.
+**Work queues** | Engineers and walking HQs hold 256 orders. A reserved site waits for a builder and enough metal. Upgrades and the Tech Core project can also wait for metal. Tier and power limits still apply. Cancel unpaid orders for free. Satellite passes require immediate payment.
 
 **Upgrades** | Upgrade one building or a selection of deployed units of one type. Upgrade all raises that type across the map. Skip unfinished, locked, fully upgraded and already queued targets. Completion fully repairs the hull. Shield charge and production progress stay unchanged.
 
@@ -163,6 +167,8 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 **Fallout** | For 45 seconds after impact, mobile units from any side within 15 map units take 10 damage per second before modifiers. Overlaps count once. Fallout and satellite repairs include aircraft and skip buildings and passengers.
 
 **Terrain** | Riven Sound has 12 deposits, Twin Narrows 18 and Frost Divide 24. Other duels have 20 and standard Frontier maps have 40. Colossal variants have 112 deposits or 160 with eight HQs. Salt raises speed but limits sight. Reeds reduce speed, sight and damage taken. Trees and rocks yield metal once when cleared.
+
+**Field Command records** | Profile format 9 restores legacy XP and adds retired battle IDs, tour progress and titles. Format 10 records shareable skirmish starts. SESSION3 records a stable run ID and independent save time. Checkpoint 12 includes allied jobs, convoy progress, team missions and service finishes. Derived spatial indexes and graphics caches stay out of saves.
 
 ## 5. Roles and permissions
 
@@ -216,7 +222,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **Variations** | Seed 0 loads the authored terrain. Reuse a map and seed from 1 to 999999 to reproduce reshaped shores and resource locations. Optional weather cycles through 75 clear seconds and a 45-second front. Fog cuts vision 20%, rain slows aircraft 12% and snow slows land units 15%.
 
-**Specialists** | Twelve [specialists](features/specialists.md) use normal training, shared production, templates and the army report. Academy includes 42 exercises. The additional ground, naval and air roles share existing structures. Eclipse can also enter the airfield queue from the orbital chart. Six named bonuses check deployed forces near each unit.
+**Specialists** | Twelve [specialists](features/specialists.md) use normal training, shared production, templates and the army report. Academy includes 44 exercises. The additional ground, naval and air roles share existing structures. Eclipse can also enter the airfield queue from the orbital chart. Six named bonuses check deployed forces near each unit.
 
 **Combat rewards** | [Solo economy](decisions/0016-combat-rewards.md) pays the side that deals the final blow. Crew rank and tier raise the base 10% bounty. Difficulty increases the player payout and enemy salvage. Combat XP caps at 1,000 per battle. Keep direct unit defeats separate from attributed kills.
 
@@ -280,6 +286,8 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 **M4** | T-026 and T-027. Verify custom loads, transfer, disembarkation and saved orders on both transports. Verify all 29 units in automated play, the 12 new drills, production shortcuts, rescues, mixed formations, recovery, saves and native rendering.
 
 **M4** | T-025. Test clicks, zoom, camera drags and formations at all four edges in group view. Reopen the command panels and check unit filters, production, keyboard focus and minimap orders.
+
+**M5** | T-030. [Allied orders](features/directives.md), [routes](features/routes.md), [challenge history](features/challenges.md), [team operations](features/operations.md), [service tours](features/career.md), [recovery](features/recovery.md) and [benchmark](features/benchmark.md).
 
 ## 11. Open decisions
 

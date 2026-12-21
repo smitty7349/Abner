@@ -4,6 +4,24 @@
 static void checkCrew(){
     using namespace riven;
     {
+        // Test completion as well as reservations. Take enemy guns out of the
+        // exercise so a destroyed engineer cannot invalidate the route check.
+        Game g;
+        g.nav.load(MapId::Starfall,4123,true);g.stationary=true;g.lineup(6);
+        g.reset(MatchMode::Frontier,colossalDefaults);
+        for(int s=0;s<g.players;++s)g.bots[s]=false;
+        g.practice=true;
+        for(auto& e:g.all)if(e.side)e.hp=0;
+        vector<int> crew;
+        for(int i=0;i<5;i++)crew.push_back(g.add(0,Engineer,g.nav.home(0)+V{7.f,float(i)*3}).id);
+        g.team[0].metal=0;
+        assignCrew(g,crew,Mine,allExtractors,true);
+        for(int id:crew)assert(g.get(id)->orders.size()==32);
+        run(g,900);
+        assert(std::count_if(g.all.begin(),g.all.end(),[](const Entity& e){return e.k==Mine&&!e.side&&e.up();})==160);
+        for(int id:crew)assert(g.get(id)&&g.get(id)->orders.empty());
+    }
+    {
         Game g;g.nav.load(MapId::Starfall);
         auto rules=defaultMatches()[int(MatchMode::Frontier)];
         rules.outposts=20;
@@ -69,6 +87,34 @@ static void checkCrew(){
         g.walk(a);assert(site.planned==Power&&!site.focus);
         g.team[0].metal=500;
         g.walk(a);assert(site.focus&&g.get(site.focus)->k==Power);
+    }
+    {
+        // All 30 deposits lie beyond the old local search. Reserve one
+        // outside the crew and keep a travel order on the first worker.
+        Game g;g.team[0].metal=0;g.seams.clear();
+        for(int i=0;i<30;++i)g.seams.push_back({104.f+6*(i%5),20.f+6*(i/5)});
+        auto& a=g.add(0,Engineer,{15,90});
+        auto& b=g.add(0,Engineer,{32,30});
+        auto& c=g.add(0,Engineer,{27,44});
+        assert(g.stamp(c,{{Mine,g.seams.back()}},true,true).empty());
+        assert(g.command(a,{18,85}));
+        vector<int> group={a.id,b.id};
+        assignCrew(g,group,Mine,1,true);
+        assert(a.orders.size()==1&&b.orders.size()==1&&b.orders.front().planned==Mine);
+        assert(dist(b.p,b.orders.front().p)>60);
+        auto result=assignCrew(g,group,Mine,allExtractors,true);
+        assert(result.find("28 extractors queued")!=string::npos&&g.team[0].metal==0);
+        assert(a.orders.size()==15&&b.orders.size()==15&&a.orders.front().planned==MeshCount);
+        assert(c.orders.size()==1&&c.orders.front().autoBuild);
+        for(V seam:g.seams){
+            int hits=0;
+            for(auto* worker:{&a,&b,&c})for(auto& o:worker->orders)if(o.planned==Mine&&dist(seam,o.p)<.01f){
+                assert(o.construction&&(worker==&c||!o.autoBuild));++hits;
+            }
+            assert(hits==1);
+        }
+        assignCrew(g,group,Mine,allExtractors,false);
+        assert(a.orders.size()==15&&b.orders.size()==15);
     }
     {
         Game g;

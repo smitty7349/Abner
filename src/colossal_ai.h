@@ -5,6 +5,8 @@ struct CommandWing {
     float bank;
     int power;
     bool research;
+    bool project;
+    int style;
     bool owns(const Entity& e)const{return e.side==side&&e.wing==wing&&e.hp>0;}
 };
 template<class Build>
@@ -23,6 +25,7 @@ static bool developColossal(Game& g,const CommandWing& post,Build& build,float& 
     }
     // The HQ can recover from a blackout even with no engineer in the field.
     int reserve=post.power+min(32,3+3*(sites[Factory]+sites[Field]+sites[Yard]));
+    if(post.project)reserve=max(reserve,post.power+conversionPower+prototypePower(Arty));
     if(post.research&&sites[Factory]>=3&&grid.metal>=conversionCost+bastion.cost)
         reserve=max(reserve,conversionPower+prototypePower(Arty)+8);
     if(!idle&&capacity>=reserve)return false;
@@ -64,7 +67,13 @@ static bool developColossal(Game& g,const CommandWing& post,Build& build,float& 
         };
         if(capacity<reserve&&request(Power,sites[Power]+1))continue;
         if(!idle)break;
-        if(request(Mine,1)||request(Factory,1)||request(Mine,3)||
+        if(request(Mine,1)||request(Factory,1)||request(Mine,3))continue;
+        if(post.project){
+            if(request(Core,1)||request(Power,1)||request(Mine,5))continue;
+            break;
+        }
+        if((post.style==Ibis&&request(Yard,1))||
+           (post.style==Orin&&request(Flak,1))||
            request(Field,1)||request(Yard,1)||request(Mine,5)||request(Core,1)||
            request(Radar,1)||request(Flak,1)||request(ShieldHub,1))continue;
         // Expand industry with the ore supply. Leave time and money for the
@@ -79,14 +88,23 @@ static bool developColossal(Game& g,const CommandWing& post,Build& build,float& 
     return projects>0;
 }
 
-// Only the main AI directs research. Keep two conventional lines, finish
-// their current jobs, and fund the conversion and first vehicle together.
+// Automatic research keeps two conventional lines. An explicit directive
+// can convert a wing's only factory and must preserve the human reserve.
 static bool researchColossal(Game& g,const CommandWing& post,Roster& army){
     auto& grid=g.team[post.side];
+    auto& order=g.directives.orders[post.wing];
+    Kind k=post.project?(order.task==Directive::Skyfall?Arty:Tank):post.seat%2?Arty:Tank;
+    if(post.project&&order.reply==Reply::Training){
+        auto* lab=g.get(order.focus);
+        if(!lab||!post.owns(*lab)||!lab->experimental)signal(g,order,Reply::Lost);
+        else if(lab->queue.empty()||lab->queue.front().kind!=k)signal(g,order,Reply::Blocked);
+        else order.arrival=g.producing(*lab)?g.ticks+int(ceilf(g.queueSeconds(*lab,1)*ticksPerSecond)):0;
+        return false;
+    }
     Entity *lab=nullptr,*factory=nullptr,*core=nullptr,*reactor=nullptr,*hq=nullptr;
     int lines=0;
     for(auto& e:g.all)if(post.owns(e)&&e.up()&&!e.reboot&&e.disabledUntil<=g.ticks){
-        if(e.experimental){lab=&e;continue;}
+        if(e.experimental){if(e.k==Factory&&e.queue.empty())lab=&e;continue;}
         if(e.k==HQ)hq=&e;
         if(e.k==Core&&(!core||e.tier>core->tier))core=&e;
         if(e.k==Power&&(!reactor||e.tier>reactor->tier))reactor=&e;
@@ -95,11 +113,13 @@ static bool researchColossal(Game& g,const CommandWing& post,Roster& army){
             if(!factory||e.tier>factory->tier||(e.tier==factory->tier&&e.queue.empty()))factory=&e;
         }
     }
-    if(!lab&&lines<3)return false;
+    if(!lab&&lines<(post.project?1:3))return false;
+    float floor=post.project?post.bank:1200.f;
+    int power=post.project?post.power:8;
     // Buy at most one prerequisite tier this turn. Never queue an unpaid
     // upgrade or consume the reserve kept for replacing ordinary losses.
     auto promote=[&](Entity* site){
-        return site&&!site->upgradePending&&grid.metal>=1200+site->upgradeCost()&&
+        return site&&!site->upgradePending&&grid.metal>=floor+site->upgradeCost()&&
             (!g.career.enabled||grid.crystals>=crystalCost(*site))&&g.upgrade(*site,true).empty();
     };
     if(grid.hqTier<3)return promote(hq);
@@ -108,15 +128,24 @@ static bool researchColossal(Game& g,const CommandWing& post,Roster& army){
     if(!lab&&factory->tier<3)return promote(factory);
     // The single experimental berth can launch even at the ordinary AI
     // recruitment target. The normal power check still applies to the order.
-    if((lab&&!lab->queue.empty())||army.total>post.limit)return false;
-    Kind k=post.seat%2?Arty:Tank;
-    if(grid.freePower()<8+prototypePower(k)+(lab?0:conversionPower)||
-       grid.metal<1200+prototype(k).cost+(lab?0:conversionCost))return false;
+    if(!post.project&&army.total>post.limit)return false;
+    if(post.project)signal(g,order,Reply::Funding);
+    if(grid.freePower()<power+prototypePower(k)+(lab?0:conversionPower)||
+       grid.metal<floor+prototype(k).cost+(lab?0:conversionCost))return false;
     if(!lab){
         if(!g.convertFactory(*factory,true).empty())return false;
+        factory->wing=post.wing;
         lab=factory;
     }
-    if(!g.enqueue(*lab,k).empty())return false;
+    if(!g.enqueue(*lab,k).empty()){
+        if(post.project)signal(g,order,Reply::Blocked);
+        return false;
+    }
+    if(post.project){
+        order.focus=lab->id;
+        order.arrival=g.ticks+int(ceilf(g.queueSeconds(*lab,1)*ticksPerSecond));
+        signal(g,order,Reply::Training);
+    }
     army.include(k);
     return true;
 }
@@ -131,7 +160,7 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
     static constexpr Kind land[]={Raider,Tank,Truck,Tank,Raider,Arty,Tank,ShieldPack,Vanguard,Tank,Truck,Fortress};
     static constexpr Kind sea[]={Cruiser,Boat,Sub,Boat,Ship,Cruiser,Kraken,GhostSub};
     static constexpr Kind air[]={Gunship,Jet,Gunship,Bomber,Phantom,Jet,Gunship,Swarm,Valkyrie};
-    int airTarget=limit/(style==Vale?3:4);
+    int airTarget=limit/((style==Vale||army.siege)?3:4);
     int fleetTarget=g.beacons.size()>5?limit/(style==Ibis?4:6):min(6,limit/5);
     int groundTarget=limit-fleetTarget-airTarget;
     // Busy cheap lines can consume every metal tick. Bank the first landing
@@ -143,7 +172,7 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
     if(crossing||special!=MeshCount){
         Kind line=crossing||special==Tempest?Field:special==Behemoth?Factory:Yard;
         TrainingOrder job=crossing?TrainingOrder{Ferry,0,false,0,true,0,{Tank,Tank,Truck,Tank}}:TrainingOrder{special,0};
-        for(auto& e:g.all)if(post.owns(e)&&e.k==line&&!e.experimental&&e.up()&&e.queue.empty()){
+        for(auto& e:g.all)if(post.owns(e)&&e.k==line&&!e.experimental&&e.up()&&e.queue.empty()&&e.disabledUntil<=g.ticks){
             if(t.freePower()<post.power+job.power()||t.metal<save+job.cost())save+=job.cost();
             else if(g.enqueue(e,job.kind,false,job.loaded,job.cargo).empty()){
                 army.include(job.kind);
@@ -160,6 +189,10 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
         else if(e.k==Field&&army.air<airTarget)k=air[army.air%std::size(air)];
         else if(e.k==Yard&&army.sea<fleetTarget)k=sea[army.sea%std::size(sea)];
         else continue;
+        if(e.k==Factory&&army.ground>=3){
+            if(style==Vale&&army.count[Raider]*3<army.ground)k=Raider;
+            if(style==Orin&&army.count[ShieldPack]*7<army.ground)k=ShieldPack;
+        }
         if(!t.core&&heavy(k))k=product(e.k,0);
         Kind capital=e.k==Factory?Behemoth:e.k==Field?Tempest:Leviathan;
         if(!post.wing&&!easy&&t.core&&army.total>=24&&!army.count[capital]&&t.metal>=save+spec[capital].cost&&
@@ -179,6 +212,46 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
         k=army.adapt(g.difficulty,e.k,k);
         if(t.metal>=save+spec[k].cost&&t.freePower()>=post.power+drain(k)&&g.enqueue(e,k).empty())army.include(k);
     }
+}
+
+// Commit a small, reachable detachment. Hit only identified weapons, never
+// read the type or current position of a radar blip for a counterattack.
+static void respondToThreats(Game& g,int side,int wing){
+    Entity* siege=nullptr;
+    V base=g.nav.home(g.seat(side,wing));
+    if(g.difficulty!=Difficulty::Easy)for(auto& e:g.all){
+        if(e.side==side||!e.up()||g.seen(e,side)!=2||!e.experimental||(e.k!=Arty&&e.k!=Tank))continue;
+        if(!siege||(e.k!=siege->k?e.k==Arty:sq(e.p-base)<sq(siege->p-base)))siege=&e;
+    }
+    if(!siege&&!g.convoy.active())return;
+    auto& order=g.directives.orders[wing];
+    vector<Entity*> available;
+    for(auto& e:g.all){
+        if(e.side!=side||e.wing!=wing||!responsive(g,e)||e.orders.size()>1||
+           (!side&&order.contains(e.id)))continue;
+        if(e.plane()||e.k==Leviathan||e.k==Raider||e.type().domain==Sea||e.k==Arty)
+            available.push_back(&e);
+    }
+    auto send=[&](V point,int count,Entity* target){
+        std::stable_sort(available.begin(),available.end(),[&](auto* a,auto* b){
+            return travelTicks(*a,point)<travelTicks(*b,point);
+        });
+        for(auto it=available.begin();count&&it!=available.end();){
+            auto& u=**it;
+            V slot{};
+            if(target){
+                if(!g.canHit(u,*target)||(!u.plane()&&dist(u.p,point)>u.type().range&&
+                   !canRespond(g,u,point,2))){++it;continue;}
+                slot=point;
+            }else if(!canRespond(g,u,point,10,&slot)){++it;continue;}
+            u.setStance(target||side!=g.convoy.side?Stance::Attack:Stance::Defense);
+            if(g.command(u,slot,false,target?target->id:0)){
+                it=available.erase(it);--count;
+            }else ++it;
+        }
+    };
+    if(siege)send(siege->p,g.difficulty==Difficulty::Hard?4:2,siege);
+    if(g.convoy.active())send(g.convoy.position(g),g.convoy.side==side?4:3,nullptr);
 }
 
 static void playColossal(Game& g,const CommandWing& post,V base){
@@ -231,15 +304,21 @@ static void playColossal(Game& g,const CommandWing& post,V base){
     const int wave=clamp(g.team[s].units/count,3,14);
     const int rival=g.frontierLeader>=0&&g.frontierLeader<g.players&&g.frontierLeader!=s?
         g.frontierLeader:(s+1)%g.players;
+    const bool behind=g.frontierLeader==rival&&g.time>300&&
+        g.team[rival].outpostTicks-g.team[s].outpostTicks>60*ticksPerSecond;
     for(auto& e:g.all){
         if(!post.owns(e)||!e.up()||!trainedUnit(e.k)||e.k==Engineer||e.boarding()||e.fetch||e.wave||e.partner||
             e.hasDrop||e.returning||e.inbound())continue;
         if(!e.orders.empty())continue; // Finish the assignment, including long trips.
+        if(!s&&g.directives.orders[post.wing].contains(e.id))continue;
+        if(!s&&post.wing&&g.voyage.index==teamCampaign&&g.convoy.enabled&&g.ticks<Convoy::first&&
+           e.k==LandingShip&&e.loading&&g.convoy.beach>=0&&
+           g.deliver(e,g.beacons[g.convoy.beach].p,g.convoy.beach).empty())continue;
         if(!e.loading&&threat&&guards<8&&sq(e.p-base)<80*80&&g.canHit(e,*threat)&&
            g.command(e,threat->p,false,threat->id)){++guards;continue;}
         if(e.k==Ferry&&!e.loading)continue;
         // A raid uses the public start, never a hidden current HQ location.
-        if(!e.loading&&e.plane()&&g.difficulty!=Difficulty::Easy&&g.team[s].units>=40&&
+        if(!behind&&!e.loading&&e.plane()&&g.difficulty!=Difficulty::Easy&&g.team[s].units>=40&&
            (e.k==Bomber||(e.id%5==0&&e.type().damage))){
             V target=nav.home(g.seat(rival,post.wing))+unit(e.id*2.4f)*8;
             if(sq(e.p-target)>36)g.command(e,target);
@@ -271,6 +350,13 @@ static void playColossal(Game& g,const CommandWing& post,V base){
             }
             if(distance<Beacon::radius)score+=22;
             if(b.owner==rival)score+=27;
+            if(post.style==Orin&&own&&a.rivals)score+=45;
+            if(post.style==Vale&&b.owner<0&&!a.strength)score+=32;
+            if(post.style==Ibis&&a.landing&&!own)score+=33;
+            // Contest winnable points when behind. Support occupied posts
+            // with aircraft, then switch lanes if enough troops are en route.
+            if(behind&&b.owner==rival&&a.strength<wave&&a.rivals<=wave+3)
+                score+=120-6*a.rivals;
             if(score>best){best=score;goal=i;}
         }
         if(goal<0)continue;
@@ -297,17 +383,25 @@ static void playColossal(Game& g,const CommandWing& post,V base){
 static void runFront(Game& g,int s,int wing,int style){
     auto& grid=g.team[s];
     const bool easy=g.difficulty==Difficulty::Easy,hard=g.difficulty==Difficulty::Hard;
-    const bool allied=wing&&!g.bots[s];
+    const bool allied=wing&&!s&&!g.bots[s];
     // Budget each headquarters separately. Eight-seat games keep the
     // same total potential force in free-for-all and team formats.
     int budget=g.nav.colossal?(easy?96:hard?224:160):frontierLimitFor(g.difficulty);
     int limit=g.eight?(easy?56:hard?112:80):budget/g.teamSize();
     // Shared command uses one treasury. Reserve the player's starting share,
     // then a growing stockpile as the base develops. Protect expensive orders.
-    float bank=allied?max(float(g.rules.metal),min(float(nukeCost),grid.income*36.f)):0;
-    int reserve=allied?clamp(grid.cap/12,6,nukePower):0;
-    if(allied&&grid.nuke.stage==NukeStage::Pending){
-        bank=max(bank,float(nukeCost));reserve=nukePower;
+    auto& assignment=g.directives.orders[wing];
+    bool project=allied&&assignment.active()&&assignment.project();
+    auto budgetFloor=allied?allyBudget(g):AllyBudget{};
+    float bank=float(budgetFloor.metal);
+    int reserve=budgetFloor.power;
+    // Construction becomes a live load on completion. Count all unfinished
+    // allied sites before buying more units. New reactors count only once up.
+    if(allied)for(auto& e:g.all)if(!e.side&&e.wing&&e.hp>0&&e.progress<1)reserve+=drain(e.k);
+    if(allied&&!project)for(auto& a:g.directives.orders)if(a.active()&&a.project()&&a.reply!=Reply::Training){
+        bank+=conversionCost+prototype(a.task==Directive::Skyfall?Arty:Tank).cost;
+        reserve+=conversionPower+prototypePower(a.task==Directive::Skyfall?Arty:Tank);
+        break;
     }
     bool research=g.nav.colossal&&!wing&&g.bots[s]&&!easy&&g.time>=600&&
         (!g.rules.minutes||g.time+120<g.rules.minutes*60)&&grid.units>=36&&grid.core&&
@@ -316,7 +410,7 @@ static void runFront(Game& g,int s,int wing,int style){
     // occupies the side's single experimental slot.
     if(research)for(const auto& e:g.all)if(e.side==s&&e.hp>0&&e.experimental&&
         (e.k!=Factory||e.wing||!e.up()||e.disabledUntil>g.ticks||(!e.queue.empty()&&grid.labReady())))research=false;
-    CommandWing post{s,g.seat(s,wing),limit,wing,bank,reserve,research};
+    CommandWing post{s,g.seat(s,wing),limit,wing,bank,reserve,research,project,style};
     V base=g.nav.home(post.seat);
     Entity* hq=nullptr;
     int workers=0;
@@ -326,10 +420,13 @@ static void runFront(Game& g,int s,int wing,int style){
         if(e.k==Engineer)++workers;
         if(e.k==Factory&&!e.experimental)industry=true;
     }
-    if(!hq)return;
+    if(!hq){
+        if(allied&&assignment.active())standDown(g,wing,Reply::Lost);
+        return;
+    }
     Roster army(g,s,wing);
     int crew=g.nav.colossal&&industry?(easy?4:hard?8:6):2;
-    if(workers<crew&&army.total<post.limit&&hq->queue.empty()&&
+    if(workers<crew&&army.total<post.limit&&hq->queue.empty()&&hq->disabledUntil<=g.ticks&&
        (!workers||(grid.freePower()>post.power+1&&grid.metal>=bank+spec[Engineer].cost+spec[Mine].cost))&&
        (!allied||(grid.freePower()>post.power&&grid.metal>=bank+spec[Engineer].cost))&&
        g.enqueue(*hq,Engineer).empty())army.include(Engineer);
@@ -351,12 +448,15 @@ static void runFront(Game& g,int s,int wing,int style){
         if(b->fixed)busy=true;
     }
     auto build=[&](Kind k,V p){
+        if(allied&&drain(k)&&grid.freePower()<post.power+drain(k))return false;
         auto* worker=builder(k,p);
         if(!worker||!g.place(*worker,k,p,true).empty())return false;
+        if(allied)post.power+=drain(k);
         if(worker->fixed)busy=true;
         return true;
     };
     float save=0;
+    if(project)researchColossal(g,post,army);
     bool placed=developColossal(g,post,build,save);
     bool investing=research&&!placed&&!save&&researchColossal(g,post,army);
     if(!investing&&!allied&&!easy&&!placed&&!save&&grid.metal>bank+700&&g.time>150){
@@ -364,11 +464,13 @@ static void runFront(Game& g,int s,int wing,int style){
            (e.k==HQ||e.k==Core||e.canShare())&&grid.metal>=bank+500+e.upgradeCost()&&
            (!g.career.enabled||grid.crystals>=crystalCost(e))&&g.upgrade(e,wing!=0).empty())break;
     }
-    recruitColossal(g,post,bank+save,army,style);
+    if(!project||assignment.reply==Reply::Training)
+        recruitColossal(g,post,bank+save,army,style);
     playColossal(g,post,base);
+    respondToThreats(g,s,wing);
 }
 
 void Game::supportWing(int s,int wing){
     if(!teams||mode!=MatchMode::Frontier||s<0||s>=players||wing<1||wing>=teamSize()||(!bots[s]&&!allyAuto))return;
-    runFront(*this,s,wing,career.enabled?rivalAt(career.rival,s):StandardRival);
+    runFront(*this,s,wing,strategy(*this,s,wing));
 }

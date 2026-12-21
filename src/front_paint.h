@@ -40,13 +40,13 @@
         string next=n==operationCount?"All missions cleared":operationNumber(n)+"   "+operations[n].name;
         row(214,CampaignScreen,n==0?"Campaign":n==operationCount?"Replay campaign":"Continue campaign",
             next+"     /     "+std::to_string(log.stars())+" of "+std::to_string(campaignStars)+" stars","ENTER",true);
-        row(303,SkirmishScreen,"Skirmish",std::to_string(mapCount)+" maps    /    6 modes    /    Up to 3 rivals","S",false);
-        row(392,AcademyOpen,"Commander Academy",std::to_string(bitCount(a.commander().academy))+" / 42 drills     /     All 29 units     /     AI final","A",false);
+        row(303,SkirmishScreen,"Skirmish",std::to_string(mapCount)+" maps    /    6 modes    /    Up to 7 rivals","S",false);
+        row(392,AcademyOpen,"Commander Academy",std::to_string(bitCount(a.commander().academy))+" / "+num(Academy::count)+" drills     /     29 units + 2 experimentals","A",false);
         btn({x,y+489,142,42},ProfilePanel,"Profile    O");
         btn({x+150,y+489,142,42},Options,"Options   F10");
         btn({x+300,y+489,142,42},Help,"Manual    F1");
         auto& c=a.commander();
-        string rank=c.title?medalNames[c.title-1]:c.rank().name;
+        string rank=c.designation();
         btn({x,y+546,a.hasSave()?265.f:442.f,44},CareerScreen,"Commander career     /     L"+std::to_string(c.level())+"     R","",false,16);
         if(a.hasSave())btn({x+275,y+546,167,44},ResumeRun,"Resume save","",true,16);
         btn({x,y+604,105,36},Exit,"Exit game");
@@ -55,7 +55,8 @@
         text(w-520,51,a.profiles.current().name+"    /    "+rank+"    +"+std::to_string(c.points())+" skill points",16,paintColor[c.paint],2,457,2);
         btn({w-257,76,194,39},CombinedUse,"Unit history   U","Compare every saved army on this profile");
         btn({w-461,76,194,39},Practice,"Guided practice   P","Learn the basic controls without opposition");
-        text(x+277,y+622,a.saveError?"Saving paused":ABNER_BUILD,12,a.saveError?red:muted,4,165,2);
+        if(a.hasSave())btn({x+282,y+604,160,36},App::BrowseSaves,"Saved games    F9","Choose a slot or restore an autosave.");
+        if(!a.hasSave()||a.saveError)text(x+277,y+622+(a.hasSave()?34:0),a.saveError?"Saving paused":ABNER_BUILD,12,a.saveError?red:muted,4,165,2);
         float rx=w-66;
         text(rx-376,h-65,a.game.nav.name(),23,white,3,376,2);
         text(rx-376,h-36,"F12    KEYBOARD NAVIGATION    /    F1    MANUAL",13,ice,2,376,2);
@@ -78,34 +79,34 @@
         btn({x+974,y+6,148,40},TitleScreen,"Home   Esc");
         for(int i=0;i<int(operations.size());++i){
             const auto& entry=operations[i];
-            Rect row{x,y+76+53.f*i,396,49};
+            Rect row{x,y+76+41.f*i,396,38};
             float cy=row.y+row.h*.5f;
             bool active=i==n,hot=row.has(a.mouse),open=log.open(i);
             box(row,active?0x173e50:hot?0x132f41:panel,.98f,3);
             outline(row,active||hot?ice:edge,active?1:.68f);
             if(active)box({x,row.y,4,row.h},ice);
             text(x+20,cy,operationNumber(i),19,active?ice:muted,4);
-            text(x+65,cy-9,entry.name,17,open?white:muted,3,232);
-            text(x+65,cy+11,modeName(entry.mode)+string("   /   ")+std::to_string(entry.rules.minutes)+" min",13,muted,1,235);
+            text(x+63,cy,entry.name,16,open?white:muted,3,202);
+            text(x+263,cy,entry.teams?"2v2":num(entry.rules.minutes)+"m",13,entry.teams?gold:muted,1,35);
             if(open)stars({x+310,cy},log.awards[i],27,8);
             else text(x+306,cy,"LOCKED",14,dim,4);
             a.buttons.push_back({row,MissionChoice+i,{}});
         }
-        text(x,y+624,"Win to unlock the next mission.",16,white,2);
-        text(x,y+649,"Keep your best stars across victories.",15,muted);
+        text(x,y+624,"Start at 01 or join a team at 11.",16,white,2);
+        text(x,y+649,"Win to advance. Keep your best stars.",15,muted);
         box({q,y+76,698,588},panel,.98f,3);
         outline({q,y+76,698,588},edge);
         text(q+27,y+119,op.name,34,white,3,436);
         string best=log.bestLevel[n]?"Cleared on "+string(levelName(Difficulty(log.bestLevel[n]-1))):
-            std::to_string(op.sides)+" commanders";
+            op.teams?"2 vs 2    /    Shared command":std::to_string(op.sides)+" commanders";
         text(q+432,y+117,best,15,log.bestLevel[n]?gold:muted,2,237,2);
         Landscape area(op.map);
         Rect chart{q+28,y+158,320,200};
         dc->DrawBitmap(r.mapPreview(op.map,true),chart.box());outline(chart,edge);
-        for(int i=0;i<op.sides;++i){
+        for(int i=0;i<(op.teams?4:op.sides);++i){
             V pos=area.home(i);
             V at{chart.x+chart.w*pos.x/area.W,chart.y+chart.h*pos.z/area.H};
-            ring(at,12,deep,0);mark(at,8,teamColor(i));
+            ring(at,12,deep,0);mark(at,8,teamColor(op.teams&&i>=2?3-i:i));
             if(!i)ring(at,13+pulse()*5,ice,1.5f,.8f);
         }
         float l=q+376;
@@ -122,7 +123,9 @@
             text(q+59,cy,i==0?op.goal:i==1?op.bonus:cacheGoal(op),i?15:18,i?muted:white,i?1:2,606);
         }
         environmentButton({q+28,y+476,300,34});
-        text(q+369,y+492,"Hold the cache for metal. Find it with F8.",14,gold,1,299);
+        string extra=op.teams?"Del finds caches. Insert finds the convoy.":"Hold the cache for metal. Find it with F8.";
+        if(log.reinforcement(n))extra=op.feat==Feat::Raid?"Earned support   /   Loaded carrier":"Earned support   /   Two gunships";
+        text(q+369,y+492,extra,14,gold,1,299);
         if(a.eliteNext)text(q+28,y+538,"Hard rivals    /    T2 HQ and +320 metal",15,gold,2,330);
         else for(int j=0;j<3;++j)btn({q+28+108.f*j,y+519,99,39},MissionLevel+j,levelName(Difficulty(j)),{},j==int(a.challenge));
         btn({q+369,y+519,299,39},CampaignAssist,a.prefs.assist?"Auto opening on    /    O for profile":"Manual opening    /    O for profile");
@@ -134,6 +137,19 @@
         auto& p=a.prefs;
         box({0,0,w,h},deep,.83f);
         box({x,y,640,556},panel);box({x,y,640,4},ice);
+        auto& t=a.tuning;
+        if(t.editing){
+            text(x+36,y+42,"Battle shortcuts",29,white,3);
+            text(x+36,y+79,t.source<0?"Click two commands or press their keys to swap them.":"Swap "+string(t.labels[t.source])+" with another command.",16,ice,2,570);
+            for(int j=0;j<t.count;++j){
+                float tx=x+36+289*(j/8),ty=y+102+41*(j%8);
+                btn({tx,ty,279,36},BindKey+j,string(1,t.bindings[j])+"      "+t.labels[j],"",t.source==j,15);
+            }
+            text(x+36,y+450,"Applies to direct battle shortcuts. The Academy uses default keys.",14,muted,1,562);
+            btn({x+36,y+478,222,49},DefaultControls,"Restore defaults");
+            btn({x+270,y+478,334,49},EditControls,"Done    Esc","",true,16);
+            return;
+        }
         text(x+36,y+49,"Options",32,white,3);
         text(x+250,y+48,a.saveError?"Session only":"Saved on this device",15,a.saveError?red:muted,1,354,2);
         auto adjust=[&](float off,string label,int value,int cap,int id){
@@ -151,10 +167,13 @@
         btn({x+329,y+253,275,46},FullScreen,p.fullscreen?"Borderless   F11":"Windowed   F11");
         btn({x+36,y+310,274,46},ToggleEdges,p.edge?"Edge pan on":"Edge pan off");
         btn({x+329,y+310,275,46},Motion,p.reduced?"Reduced motion":"Full motion");
-        text(x+36,y+390,"Pan with right-drag or WASD. Use the wheel to zoom.",15,white);
-        text(x+36,y+421,a.saveError?"Could not save preferences on this device.":
-             "Reduced motion calms water, camera drift and decorative effects.",15,a.saveError?red:muted,1,570);
-        btn({x+36,y+465,568,54},OptionsBack,"Done   /   Esc","",true,17);
+        btn({x+36,y+367,187,42},QualitySetting,t.levels[t.quality],"Cycle performance, balanced or cinematic rendering.");
+        btn({x+233,y+367,181,42},ContrastSetting,t.contrast?"High contrast":"Team colors","Switch team colors for better contrast.",t.contrast,15);
+        btn({x+424,y+367,180,42},EditControls,"Battle shortcuts");
+        text(x+36,y+438,!t.note.empty()?t.note:a.saveError?"Could not save preferences on this device.":
+            "Diagnostics include build, display, map and action codes. Saved locally.",14,a.saveError?red:muted,1,570);
+        btn({x+36,y+465,218,54},ExportReport,"Save diagnostics","Write a local report. No files are sent.");
+        btn({x+264,y+465,340,54},OptionsBack,"Done   /   Esc","",true,17);
     }
     void cacheStatus(float x,float y){
         auto& g=a.game;
@@ -168,7 +187,7 @@
         diamond({b.x+17,b.y+18},7,c);
         text(b.x+32,b.y+18,"Cache "+string(1,char('A'+g.relay))+"  +"+std::to_string(g.voyage.value)+" M",14,gold,2,119);
         text(b.x+157,b.y+18,duration(ceilf(left*dt)),16,left<=200?gold:white,4);
-        text(b.x+217,b.y+18,"F8",14,ice,4);
+        text(b.x+211,b.y+18,g.teams?"Del":"F8",14,ice,4);
         a.buttons.push_back({b,CacheFocus,"Hold at zero to claim the metal. Click to focus. Pause for mission goals."});
     }
     void campaignResult(float m,float y){
@@ -244,7 +263,7 @@
             bool quit=a.leaving==AskQuit;
             box({m-262,y-122,524,244},panel);box({m-262,y-122,524,4},gold);
             center({m,y-66},quit?"Exit Abner?":"Leave this match?",30,white,3,475);
-            center({m,y-12},a.checkpointId?"Your last manual save will remain on Home.":"Unsaved progress in this match will be lost.",17,muted,1,488);
+            center({m,y-12},a.checkpointId?"Your last save will remain on Home.":"Unsaved progress in this match will be lost.",17,muted,1,488);
             btn({m-221,y+33,216,50},Stay,"Keep playing    Esc","",true,16);
             btn({m+5,y+33,216,50},ConfirmLeave,quit?"Exit game":"Leave match");
             return;
@@ -261,11 +280,12 @@
             center({m,top+133},op.goal,16,white,2,490);
             center({m,top+167},op.bonus,g.voyage.achieved?17:16,g.voyage.achieved?green:muted,1,475);
             center({m,top+194},"Tide Caches    "+std::to_string(g.voyage.caches)+" / "+std::to_string(op.cacheTarget),16,gold,2,445);
-            center({m,top+222},"Win to keep earned stars. F8 focuses the current cache.",14,muted,1,486);
+            center({m,top+222},g.teams?"Del finds the cache. Insert finds the convoy. Ctrl+F commands allies.":"Win to keep earned stars. F8 focuses the current cache.",14,muted,1,486);
         }
         float b=top+h-231;
-        if(canSave)btn({x+38,b-57,450,44},SaveRun,!a.careerNote.empty()?a.careerNote:
-            a.hasSave()?"Replace saved battle":"Save battle","Save this profile's battle, camera and groups.",false,16);
+        if(canSave)btn({x+38,b-57,292,44},SaveRun,!a.careerNote.empty()?a.careerNote:
+            "Save battle","Save this profile's battle, camera and groups.",false,16);
+        if(canSave)btn({x+340,b-57,148,44},App::BrowseSaves,"Slots    F9","Three manual slots and three rotating autosaves");
         btn({x+38,b,450,51},Pause,"Resume","",true,17);
         btn({x+38,b+63,220,43},Options,"Options    F10");
         btn({x+268,b+63,220,43},Help,"Manual    F1");

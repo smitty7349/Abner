@@ -3,7 +3,7 @@
 
 static void checkRollouts(){
     using namespace riven;
-    static_assert(maxOrders==24&&maxBuilderOrders==128&&maxLayout==100);
+    static_assert(maxOrders==24&&maxBuilderOrders==256&&maxLayout==100);
     auto reactors=[](V start,int cols){
         vector<PlannedSite> sites;
         for(int i=0;i<50;++i)

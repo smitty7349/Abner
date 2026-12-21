@@ -10,7 +10,11 @@ The title bar, deployment screen, pause menu and Windows product details show th
 | Minor | v0.3.10 → v0.4.0 | A deliberate gameplay milestone, such as introducing a campaign or a new way to play |
 | Major | v0.4.7 → v1.0.0 | The first stable release, then a new generation of the game with significant compatibility changes |
 
-Breakwater was the **v1.0.0** milestone for the portable offline game. Colossal Frontier is **v2.3.0**. The next changed build defaults to **v2.3.1**. The numbers count independently. A tenth update goes from .9 to .10. A milestone resets the smaller numbers to zero.
+Breakwater was the **v1.0.0** milestone for the portable offline game. Colossal Frontier is **v2.3.0**. Field Command is the **v3.0.0** local candidate. The next changed build defaults to **v3.0.1**. The numbers count independently. A tenth update goes from .9 to .10. A milestone resets the smaller numbers to zero.
+
+## Packaging beside a running game
+
+If the previous game is open, leave its executable and player files in place. Use a clean source export to compile the new version. Place a verified copy of its executable at `out/Abner-vVERSION/Abner.exe`, substituting the release number for VERSION. Run `python tools/package.py --side-by-side` and `python tools/package.py --side-by-side --check`. The same version and content checks apply. Close the old game before playing the new one.
 
 ## Building an update
 

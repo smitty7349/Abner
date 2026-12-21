@@ -15,7 +15,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=11;
+constexpr uint32_t legacyFormat=3,format=12;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -159,7 +159,8 @@ void recordCareer(IO& io,G& g){
        c.captured,c.islands,c.built,c.mines,c.trained,c.naval,c.losses,c.defeated,
        c.deficit,c.peak,c.recalls,c.income,c.made);
     require(between(c.province,-1,mapCount-1)&&between(c.rival,0,3)&&between(c.rank,1,50));
-    require(between(c.elite,-1,operationCount-1)&&between(c.paint,0,5)&&between(c.skin,0,3));
+    require(io.version>=12||(v.index<10&&c.elite<10));
+    require(between(c.elite,-1,operationCount-1)&&between(c.paint,0,io.version>=12?paintCount-1:5)&&between(c.skin,0,3));
     for(int n:c.skills)require(between(n,0,careerSkillLimit));
     for(int n:c.made)require(n>=0);
     for(int n:{c.captured,c.islands,c.built,c.mines,c.trained,c.naval,c.losses,c.defeated,
@@ -363,7 +364,7 @@ void recordDeployment(Archive<Read>& io,G& g){
     };
     for(auto& e:g.all){
         io(e.tideReady);
-        require(e.tideReady==0||(e.k==Sub&&e.tideReady>0));
+        require(e.tideReady==0||((e.k==Sub||(io.version>=12&&e.k==Engineer))&&e.tideReady>0));
         for(auto& t:e.queue){
             io(t.loaded);
             if(!t.loaded){require(t.cargo.empty());continue;}
@@ -497,7 +498,8 @@ uint64_t checksum(const string& bytes){
     return h;
 }
 
-fs::path fileFor(int slot){
+fs::path fileFor(int slot,int bank){
+    require(between(bank,0,saveBanks-1));
     require(between(slot,0,2));
     std::wstring folder(32768,L'\0');
     auto length=GetEnvironmentVariableW(L"LOCALAPPDATA",folder.data(),DWORD(folder.size()));
@@ -505,7 +507,7 @@ fs::path fileFor(int slot){
     folder.resize(length);
     fs::path root(folder);
     require(root.is_absolute());
-    return root/L"Abner"/(L"checkpoint-"+std::to_wstring(slot+1)+L".bin");
+    return root/L"Abner"/(L"checkpoint-"+std::to_wstring(slot+1)+(bank?L"-"+std::to_wstring(bank):L"")+L".bin");
 }
 
 bool replaceFile(const fs::path& path,const string& bytes){
@@ -554,12 +556,12 @@ Snapshot readFile(const fs::path& path,int slot){
 // Don't remove a newer match if another process replaced the profile's save
 // while this game was running.
 struct Stamp {bool known=false;uint64_t sum=0;};
-std::array<Stamp,3> lastSeen{};
+std::array<std::array<Stamp,saveBanks>,3> lastSeen{};
 }
 
-bool saveCheckpoint(const Game& game,int slot,const string& extra){
+bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
     try{
-        const auto path=fileFor(slot);
+        const auto path=fileFor(slot,bank);
         require(!game.practice&&game.winner<0&&extra.size()<=maxExtra);
         string bytes=magic;
         Archive<false> out{bytes};
@@ -593,7 +595,8 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra){
             });
         const bool large=game.nav.colossal||game.teams||!game.barrages.empty()||
             std::any_of(game.all.begin(),game.all.end(),[](auto& e){return e.experimental;});
-        const uint32_t version=large?format:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
+        const bool command=game.career.paint>=6||game.voyage.index>=10||game.career.elite>=10||game.convoy.enabled||game.directives.changed();
+        const uint32_t version=command?format:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
         record(out,game,extra);
@@ -603,17 +606,18 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra){
         if(version>=7)recordPods(out,game);
         if(version>=8)require(game.recovery.archive(out,game));
         if(version>=10)recordCombat(out,game);
+        if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
         uint64_t sum=checksum(bytes);
         bytes.append(reinterpret_cast<const char*>(&sum),sizeof(sum));
         if(!replaceFile(path,bytes))return false;
-        lastSeen[slot]={true,sum};
+        lastSeen[slot][bank]={true,sum};
         return true;
     }catch(...){return false;}
 }
 
-bool loadCheckpoint(Game& game,int slot,string& extra){
+bool loadCheckpoint(Game& game,int slot,string& extra,int bank){
     try{
-        auto snap=readFile(fileFor(slot),slot);
+        auto snap=readFile(fileFor(slot,bank),slot);
         Archive<true> in{snap.bytes,snap.start,snap.version};
         Game restored;
         string session;
@@ -630,25 +634,26 @@ bool loadCheckpoint(Game& game,int slot,string& extra){
             // Start counting from resume. Never replay kills for old defeats.
             for(auto& army:restored.armies)army.combat.partial=true;
         }
+        if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
         require(in.at==snap.bytes.size());
         game=std::move(restored);
         extra=std::move(session);
-        lastSeen[slot]={true,snap.sum};
+        lastSeen[slot][bank]={true,snap.sum};
         return true;
     }catch(...){return false;}
 }
 
-bool hasCheckpoint(int slot){
+bool hasCheckpoint(int slot,int bank){
     try{
-        readFile(fileFor(slot),slot);
+        readFile(fileFor(slot,bank),slot);
         return true;
     }catch(...){return false;}
 }
 
-void clearCheckpoint(int slot){
+void clearCheckpoint(int slot,int bank){
     try{
-        auto path=fileFor(slot);
-        auto& seen=lastSeen[slot];
+        auto path=fileFor(slot,bank);
+        auto& seen=lastSeen[slot][bank];
         if(seen.known&&seen.sum!=readFile(path,slot).sum)return;
         if(DeleteFileW(path.c_str()))seen={};
     }catch(...){}

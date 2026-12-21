@@ -1,4 +1,5 @@
 #include "commander.h"
+#include "challenge.h"
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -12,7 +13,7 @@ const Rank& Commander::rank()const{
     return *at;
 }
 int Commander::points()const{
-    int available=level()-1+(level()==careerCap);
+    int available=level()>=careerCap?careerCap:level()-1;
     for(int n:skills)available-=n;
     return available;
 }
@@ -30,16 +31,12 @@ void Commander::refresh(int day){
     int week=(day+3)/7;
     if(week>weekly){weekly=week;progress[4]=progress[5]=weekMaps=0;}
 }
-void Commander::ascend(){
-    if(level()<careerCap)return;
-    prestige=min(999,prestige+1);xp=0;skills={};
-}
 int Commander::completeExercise(int id){
     if(id<0||id>=exerciseCount)return 0;
     const uint64_t bit=1ull<<id;
     if(academy&bit)return 0;
     academy|=bit;
-    const int earned=min(id==29?500:100,100000000-xp);
+    const int earned=int(min(id==29?500LL:100LL,serviceLimit-xp));
     xp+=earned;
     return earned;
 }
@@ -58,7 +55,7 @@ bool Commander::choosePath(int n){
 }
 void Commander::deploy(Game& g)const{
     auto& c=g.career;
-    c.enabled=true;c.rank=level();c.skills=skills;c.paint=paint;c.skin=skin;
+    c.enabled=true;c.rank=min(level(),careerCap);c.skills=skills;c.paint=paint;c.skin=skin;
     c.faction=faction;c.path=paths[faction];
     auto* home=g.find(0,HQ);
     if(!home)return;
@@ -170,7 +167,21 @@ Reward Commander::finish(Game& game,Journal journal,int day){
     if(bitCount(wonMaps)==mapCount)medals|=32;
     medals|=combatMedals(*this);
     r.medals=medals^old;
-    xp=min(100000000,xp+r.total());
+    // A track advances independently, at most once per completed battle.
+    // No calendar expiry, missing a day cannot wipe work in progress.
+    if(level()>=careerCap&&game.ticks>=60*ticksPerSecond){
+        int credit[3][4]={{c.captured,c.islands,c.captured,won&&c.captured>0},
+            {c.built,c.mines,c.trained,battle.salvage},
+            {battle.kills,battle.veterans,won&&c.naval>0,battle.kills}};
+        for(int i=0;i<3;++i){
+            int need=tour(i).count-tourProgress[i];
+            tourProgress[i]+=clamp(credit[i][ribbons[i]%4],0,need);
+            if(tourProgress[i]==tour(i).count){
+                tourProgress[i]=0;++ribbons[i];++r.ribbons;
+            }
+        }
+    }
+    xp=min(serviceLimit,xp+r.total());
     journal.winner=game.winner;journal.xp=r.total();journal.sample(game,true);
     journal.economy=journal.measured=game.completeRecords;
     journal.firstRival=c.enabled?c.rival:0;
@@ -253,7 +264,10 @@ bool Journal::readArmy(std::istream& in,bool allowEconomy){
     return true;
 }
 void Commander::write(std::ostream& out)const{
-    bool giant=std::any_of(history.begin(),history.end(),[](const Journal& j){return j.colossal||j.teams;});
+    bool coded=std::any_of(history.begin(),history.end(),[](const Journal& j){return !j.challengeCode.empty();});
+    bool command=coded||paint>=6||prestige||xp>100000000||serviceTitle||ribbons!=std::array<int,3>{}||
+        tourProgress!=std::array<int,3>{}||retired[0]!=0||academy>=(1ull<<42)||elite>=(1<<10);
+    bool giant=command||std::any_of(history.begin(),history.end(),[](const Journal& j){return j.colossal||j.teams;});
     bool combat=giant||flagships||veterans||salvage||medals>63||
         std::any_of(history.begin(),history.end(),[](const Journal& j){return j.economy;});
     bool expanded=std::any_of(skills.begin(),skills.end(),[](int n){return n>3;});
@@ -268,10 +282,17 @@ void Commander::write(std::ostream& out)const{
     bool extended=combat||specialists||expanded||academy||faction||world.planet||world.turns;
     for(int n:service)extended|=n>0;
     for(auto& d:other)extended|=d.turns>0;
-    const int version=giant?8:combat?7:specialists?6:expanded?5:academy?4:extended?3:2;
+    const int version=coded?10:command?9:giant?8:combat?7:specialists?6:expanded?5:academy?4:extended?3:2;
     out<<"ABNER_CAREER "<<version<<' '<<lastCheckpoint<<'\n';
+    if(version>=9){for(auto id:retired)out<<id<<' ';out<<'\n';}
     if(version>=4)out<<academy<<'\n';
-    for(int n:{xp,prestige,paint,skin,gift,medals,title,elite,metal,structures,islands,wonMaps,army,endurance,earnings,today,weekly,weekMaps})out<<n<<' ';
+    if(version>=9){
+        out<<serviceTitle;
+        for(int i=0;i<3;++i)out<<' '<<ribbons[i]<<' '<<tourProgress[i];
+        out<<'\n';
+    }
+    out<<xp<<' ';
+    for(int n:{prestige,paint,skin,gift,medals,title,elite,metal,structures,islands,wonMaps,army,endurance,earnings,today,weekly,weekMaps})out<<n<<' ';
     if(version>=7)out<<flagships<<' '<<veterans<<' '<<salvage<<' ';
     for(int n:progress)out<<n<<' ';
     for(int n:skills)out<<n<<' ';
@@ -288,19 +309,31 @@ void Commander::write(std::ostream& out)const{
         j.write(out);
         if(giant)out<<j.colossal<<' '<<j.teams<<' '<<j.eight<<'\n';
         j.writeArmy(out);
+        if(coded)out<<(j.challengeCode.empty()?"-":j.challengeCode)<<'\n';
     }
 }
 bool Commander::read(std::istream& in){
     Commander c;
     string magic;int ver,count;
-    if(!(in>>std::setw(20)>>magic>>ver>>c.lastCheckpoint)||magic!="ABNER_CAREER"||ver<1||ver>8||c.lastCheckpoint<0)return false;
+    if(!(in>>std::setw(20)>>magic>>ver>>c.lastCheckpoint)||magic!="ABNER_CAREER"||ver<1||ver>10||c.lastCheckpoint<0)return false;
+    if(ver>=9)for(auto& id:c.retired)if(!(in>>id)||id<0)return false;
     auto take=[&](int& n,int limit=100000000){return bool(in>>n)&&n>=0&&n<=limit;};
-    if(ver>=4&&(!(in>>c.academy)||c.academy>=(1ull<<(ver>=6?exerciseCount:30))||(ver==4&&!c.academy)))return false;
-    if(!take(c.xp)||!take(c.prestige,999)||!take(c.paint,5)||!take(c.skin,3)||!take(c.gift,4)||
+    if(ver>=4&&(!(in>>c.academy)||c.academy>=(1ull<<(ver>=9?exerciseCount:ver>=6?42:30))||(ver==4&&!c.academy)))return false;
+    if(ver>=9){
+        if(!take(c.serviceTitle,3))return false;
+        for(int i=0;i<3;++i)if(!take(c.ribbons[i],2000000000)||!take(c.tourProgress[i],c.tour(i).count-1))return false;
+        if(c.serviceTitle&&!c.ribbons[c.serviceTitle-1])return false;
+    }
+    if(!(in>>c.xp)||c.xp<0||c.xp>(ver>=9?serviceLimit:100000000LL)||!take(c.prestige,999)||!take(c.paint,ver>=9?paintCount-1:5)||!take(c.skin,3)||!take(c.gift,4)||
        !take(c.medals,ver>=7?(1<<medalCount)-1:63)||!take(c.title,ver>=7?medalCount:6)||
-       !take(c.elite,(1<<operationCount)-1)||!take(c.metal)||!take(c.structures)||
+       !take(c.elite,(1<<(ver>=9?operationCount:10))-1)||!take(c.metal)||!take(c.structures)||
        !take(c.islands)||!take(c.wonMaps,(1<<mapCount)-1)||!take(c.army)||!take(c.endurance)||
        !take(c.earnings)||!take(c.today)||!take(c.weekly)||!take(c.weekMaps,(1<<mapCount)-1))return false;
+    // A legacy reset spent at least 49,000 XP. Version 9 stores the
+    // restored total so loading the same save never adds it twice.
+    if(ver<9)c.xp+=1LL*c.prestige*(careerCap-1)*levelCost;
+    if(c.paint>=6&&c.paint>=c.colors())return false;
+    if(c.level()<careerCap&&(c.ribbons!=std::array<int,3>{}||c.tourProgress!=std::array<int,3>{}||c.prestige))return false;
     if(c.title&&!(c.medals&(1<<(c.title-1))))return false;
     if(ver>=7&&(!take(c.flagships)||!take(c.veterans)||!take(c.salvage)||(c.medals&~63)!=combatMedals(c)))return false;
     for(int i=0;i<6;++i)if(!take(c.progress[i],objectiveGoal[i]))return false;
@@ -325,6 +358,15 @@ bool Commander::read(std::istream& in){
             if(!j.colossal||(j.teams?(j.players!=2&&j.players!=4):j.players!=8))return false;
         }else if(j.players>4||(j.teams&&j.players!=2))return false;
         if(ver>=2&&!j.readArmy(in,ver>=7))return false;
+        if(ver>=10){
+            string code;
+            if(!(in>>std::setw(Challenge::maxLength+1)>>code))return false;
+            if(code!="-"){
+                Challenge setup;
+                if(!Challenge::decode(code,setup)||!setup.matches(j))return false;
+                j.challengeCode=code;
+            }
+        }
     }
     in>>std::ws;
     if(!in.eof()||in.bad())return false;

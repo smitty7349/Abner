@@ -58,6 +58,24 @@ static void checkAutoSites(){
     assert(autoSites(g,worker,Power,maxLayout+1,home,false).empty());
     assert(autoSites(g,worker,HQ,1,home,false).empty());
     assert(autoSites(g,worker,Power,1,{-1,40},false).empty());
+    // The player may opt into a map-wide order. Automated openings still stay local.
+    auto full=freeDeposits(g,worker,home,500);
+    assert(full.size()>remaining.size()&&sq(full.front().p-ore[2].p)==0);
+    assert(std::any_of(full.begin(),full.end(),[&](auto& s){return dist(s.p,home)>autoSiteRadius;}));
+    assert(freeDeposits(g,worker,home,0).empty());
+    assert(g.stamp(worker,full,true,true).empty());
+    assert(freeDeposits(g,worker,home,500).empty());
+    {
+        Game big;
+        big.stationary=true;big.nav.load(MapId::Starfall,0,true);
+        big.lineup(6);big.reset(MatchMode::Frontier,defaultMatches()[int(MatchMode::Frontier)]);
+        auto& engineer=big.add(0,Engineer,big.nav.home(0));
+        big.team[0].metal=0;
+        auto sites=freeDeposits(big,engineer,engineer.p,int(big.seams.size()));
+        assert(sites.size()==160&&big.stamp(engineer,sites,true,true).empty());
+        assert(engineer.orders.size()==160&&big.team[0].metal==0);
+        assert(freeDeposits(big,engineer,engineer.p,160).empty());
+    }
     Game contested;contested.bots[1]=false;
     auto& claimant=contested.add(0,Engineer,{72,100});
     V seam=contested.seams.front();

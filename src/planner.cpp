@@ -65,6 +65,29 @@ void App::templateAction(int id){
         }else book.page=Page::Bases;
         return;
     }
+    if(id==BuildAllOre){
+        if(!((book.automatic()&&book.brush==Mine&&e->id==book.owner)||(build&&ghost==Mine)))return;
+        if(e->k!=Engineer||e->partner){notify("Select an unpaired hover engineer");return;}
+        V origin=e->orders.empty()?e->p:e->orders.back().p;
+        auto sites=freeDeposits(game,*e,origin,int(game.seams.size()));
+        if(sites.empty()){notify("No open deposits. Built and queued sites are skipped.");return;}
+        // Follow a nearby seam from each stop instead of zigzagging back across the HQ.
+        int depositCount=int(sites.size());
+        int slots=maxBuilderOrders-int(e->orders.size());
+        if(slots<=0){notify("Builder queue full. Choose another engineer.");return;}
+        for(int i=1;i<min(depositCount,slots);++i){
+            V p=sites[i-1].p;
+            auto next=std::min_element(sites.begin()+i,sites.end(),[&](auto& a,auto& b){
+                return sq(a.p-p)<sq(b.p-p);
+            });
+            std::iter_swap(sites.begin()+i,next);
+        }
+        if(depositCount>slots)sites.resize(slots);
+        if(auto why=game.stamp(*e,sites,true,true);!why.empty()){notify(why);return;}
+        message=std::to_string(sites.size())+" of "+std::to_string(depositCount)+" extractors queued. "+
+            (depositCount>slots?"Queue full. Use another engineer for the rest.":"Engineers build as metal arrives.");
+        book={};build=false;ghost=-1;preview.clear();issue.clear();notice=4;audio(1);return;
+    }
     if(!book.open()||e->id!=book.owner)return;
     if(book.page==Page::Stamp&&id==FitSites){book.fit=!book.fit;return;}
     if(book.page==Page::Stamp&&id==CrewStamp&&e->k==Engineer&&!e->partner){book.crew=!book.crew;return;}
@@ -199,13 +222,22 @@ void App::updatePreview(){
         bool home=mouse.z>=v.h-View::bottom-Planner::bar||mouse.z<View::top||v.mini().has(mouse);
         if(home){
             auto* hq=game.find(e->side,HQ);
-            if(!hq){issue="No HQ. Click a map location.";return;}
-            at=hq->p;
+            if(!hq&&planner.brush!=Mine){issue="No HQ. Click a map location.";return;}
+            at=hq?hq->p:e->p;
+        }
+        if(planner.brush==Mine){
+            preview=freeDeposits(game,*e,at,int(game.seams.size()));
+            planner.deposits=int(preview.size());
+            int count=min(planner.quantity,maxBuilderOrders-int(e->orders.size()));
+            if(preview.empty())issue="No open deposits. Built and queued sites are skipped.";
+            else if(count<=0){preview.clear();issue="Builder queue full. Choose another engineer.";}
+            else if(int(preview.size())>count)preview.resize(count);
+            return;
         }
         preview=autoSites(game,*e,planner.brush,planner.quantity,at,planner.spaced);
         if(int(preview.size())!=planner.quantity){
             issue="Found "+std::to_string(preview.size())+" of "+std::to_string(planner.quantity)+
-                (planner.brush==Mine?" deposits":" sites")+(home?" near HQ":"");
+                " sites"+(home?" near HQ":"");
         }else issue=game.stamp(*e,preview,false,true);
     }else if(planner.page==Page::Stamp){
         planner.shifted=0;
@@ -238,6 +270,9 @@ void App::printLayout(bool again){
     if(auto why=game.stamp(*first(),preview,true,shared);!why.empty()){notify(why);return;}
     message=std::to_string(preview.size())+(preview.size()==1?" site":" sites")+
         (shared?" queued. Engineers start each site as metal arrives.":" queued. The builder pays for each site when ready.");
+    if(planner.automatic()&&planner.brush==Mine&&int(preview.size())<planner.quantity)
+        message=std::to_string(preview.size())+" of "+std::to_string(planner.quantity)+" queued. "+
+            (planner.deposits>int(preview.size())?"Builder queue full.":"All open deposits assigned.");
     if(planner.automatic()&&mouse.z>=v.h-View::bottom-Planner::bar)v.focus(preview.front().p);
     notice=3;audio(1);
     if(!again)planner={};

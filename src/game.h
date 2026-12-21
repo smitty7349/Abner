@@ -2,14 +2,17 @@
 #include "world.h"
 #include "profiles.h"
 #include "rules.h"
+#include "neighborhood.h"
 #include "campaign.h"
+#include "convoy.h"
 #include "career.h"
 #include "space.h"
 #include "recovery.h"
+#include "directives.h"
 
 namespace riven {
 inline constexpr int maxOrders=24;
-inline constexpr int maxBuilderOrders=128;
+inline constexpr int maxBuilderOrders=256; // Room for all 160 Colossal deposits plus existing jobs.
 inline constexpr int autoSiteRadius=60;
 inline constexpr int engineerRepairRate=9;
 inline constexpr int maxLayout=100;
@@ -447,6 +450,7 @@ struct Game {
     CareerMatch career{};
     int relay=-1; // Optional campaign bonus beacon, visible to all sides.
     Voyage voyage;
+    Convoy convoy;
     OpeningRun opener;
     bool openingLayoutSent=false;
     vector<OpeningChoice> observed;
@@ -466,6 +470,7 @@ struct Game {
     V harbor[maxSides];
     int players=2;
     bool teams=false,allyAuto=true,eight=false;
+    Directives directives{};
     int teamSize()const{return teams?(eight?8:4)/players:1;}
     int lineup()const{return eight?(teams?(players==2?4:5):6):teams?3:players-2;}
     void lineup(int index){
@@ -493,6 +498,7 @@ struct Game {
     void load(MapId map){nav.load(map);reset(mode);}
     // Completing a job may append a unit while its producer is still in use.
     std::deque<Entity> all;
+    Neighborhood nearby;
     vector<Beacon> beacons;
     std::array<Flag,2> flags;
     vector<V> seams;

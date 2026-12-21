@@ -1,5 +1,6 @@
-#include "game.h"
+#include "route.h"
 #include "crew.h"
+#include "terrain_ops.h"
 
 namespace riven {
 string Game::pairUnits(Entity& lead,Entity& escort){
@@ -79,22 +80,53 @@ static bool canFollow(const Navigation& nav,const Entity& escort,V goal){
         dist(goal,nav.middle)>=13*nav.scale;
     return true;
 }
-static float travelSpeed(const Navigation& nav,const Entity& e){
+static float travelSpeed(const Game& game,const Entity& e){
+    const auto& nav=game.nav;
     float speed=e.type().speed;
     if(!e.plane()){
         auto tile=nav.tiles[nav.cell(e.p)];
         bool water=tile==Surface::Water||tile==Surface::Shoal;
         if((e.type().domain==Sea)==water)speed*=rule(tile).speed;
+        if(tile==Surface::Shoal&&game.convoy.enabled)speed*=coast::shoalSpeed(e,game.ticks);
     }
     return speed;
+}
+// Flows describe terrain. Near a building, take the open tangent around
+// its hull, reverting to the flow at a bank or when both sides are shut.
+static V aroundBuildings(Game& g,const Entity& e,V dest,V step){
+    if(e.plane()||sq(step)<.0001f||sq(dest-e.p)<9)return step;
+    V heading=norm(step);
+    float nearest=1e8f;
+    V result=step;
+    for(int index:g.nearby.query(g.all,e.p,8,false)){
+        const auto& b=g.all[index];
+        if(b.mobile()||!b.active())continue;
+        V delta=b.p-e.p;
+        float d2=sq(delta);
+        float radius=b.type().size+min(2.f,e.type().size)+.45f;
+        if(d2>=nearest||d2>(radius+2)*(radius+2)||d2<.001f||
+           dot(delta,heading)<=0||sq(dest-b.p)<(radius+1)*(radius+1))continue;
+        float lateral=dot(delta,perp(heading));
+        if(fabsf(lateral)>=radius)continue;
+        V forward=norm(delta);
+        float sine=min(1.f,radius/sqrtf(d2));
+        V direct=forward*sqrtf(max(0.f,1-sine*sine));
+        V aside=perp(forward)*(lateral>0?-sine:sine);
+        for(auto candidate:{direct+aside,direct-aside}){
+            auto open=[&](float distance){
+                return g.nav.ok(g.nav.cell(e.p+candidate*distance),e.type().domain);
+            };
+            if(!open(.25f)||!open(.5f)||!open(1.f))continue;
+            result=candidate;nearest=d2;break;
+        }
+    }
+    return result;
 }
 void Game::steer(Entity& e,V dest,float stop){
     if(dist(e.p,dest)<=stop)return;
     V d=nav.next(e.p,dest,e.type().domain)-e.p;
     if(sq(d)<.00001f)return;
-    float delta=remainderf(atan2f(d.x,-d.z)-e.face,pi*2);
-    e.face+=clamp(delta,-.31f,.31f);
-    float speed=travelSpeed(nav,e);
+    float speed=travelSpeed(*this,e);
     if(e.slowedUntil>ticks)speed*=.5f;
     if(e.type().domain==Sea&&inSurge(e))speed*=1.4f;
     int sky=career.sky(ticks,nav.seed);
@@ -106,11 +138,15 @@ void Game::steer(Entity& e,V dest,float stop){
     if(e.partner&&!e.escort&&!e.returning){
         auto* mate=get(e.partner);
         if(mate&&mate->up()&&!mate->returning&&canFollow(nav,*mate,e.p)){
-            float pace=travelSpeed(nav,*mate);
+            float pace=travelSpeed(*this,*mate);
             if(dist(e.p,mate->p)>spacing(e,*mate)+1.5f)pace*=.75f;
             speed=min(speed,pace);
         }
     }
+    V detour=aroundBuildings(*this,e,dest,d);
+    if(nav.ok(nav.cell(e.p+norm(detour)*min(speed*dt,len(detour))),e.type().domain))d=detour;
+    float delta=remainderf(atan2f(d.x,-d.z)-e.face,pi*2);
+    e.face+=clamp(delta,-.31f,.31f);
     e.p=nav.bounds(e.p+norm(d)*min(speed*dt,len(d)),1.5f);
     e.moving=true;
 }
@@ -159,6 +195,90 @@ void Game::cancelLift(Entity& ferry){
     ferry.hasDrop=false;ferry.dropBeacon=-1;ferry.moving=false;
     ferry.loading=cargoCount(ferry)>0;
 }
+bool crossing(Game& game,const Entity& unit,V& landing){
+    if(!unit.up()||!passengerKind(unit.k)||unit.boarding()||unit.wave)return false;
+    // An escort follows the leader's destination, even while the leader
+    // rides another shuttle. It never acquires its own movement queue.
+    if(unit.escort){
+        auto* lead=game.get(unit.partner);
+        if(!lead)return false;
+        landing=lead->waits(game.nav)?lead->orders.front().p:lead->p;
+    }else{
+        if(unit.orders.empty())return false;
+        landing=unit.orders.front().p;
+    }
+    return game.nav.ok(game.nav.cell(landing),Land)&&!game.nav.sameLand(unit.p,landing);
+}
+LiftPlan planLift(Game& g){
+    LiftPlan plan;
+    V destination{};
+    for(auto& e:g.all)if(!e.side&&!e.wing&&crossing(g,e,destination))plan.passengers.push_back(&e);
+    if(plan.passengers.empty())return plan;
+    Entity& first=*plan.passengers.front();
+    crossing(g,first,destination);
+    auto predict=[&](V origin,float delay,float speed){
+        float eta=delay+(dist(origin,first.p)+dist(first.p,destination))/speed;
+        if(plan.eta<0||eta<plan.eta)plan.eta=eta;
+    };
+    plan.obstacle="Build an airfield";
+    for(auto& e:g.all)if(!e.side&&e.up()&&e.disabledUntil<=g.ticks){
+        if(transport(e.k)&&!e.partner&&!e.wave&&!e.loading&&e.orders.empty()&&!g.cargoCount(e)){
+            if(e.k==Ferry||e.fetch){
+                plan.seats+=e.seats();
+                predict(e.p,0,e.type().speed);
+            }else if(!e.wing&&!e.returning&&!e.moving)plan.ramps.push_back(&e);
+        }
+        if((e.k!=Field&&e.k!=Leviathan)||e.wing)continue;
+        int index=0;
+        for(auto& job:e.queue){
+            ++index;
+            if(job.kind!=Ferry||job.loaded||job.squad)continue;
+            auto* source=g.get(job.origin);
+            if(!(source?source:&e)->rally.empty())continue;
+            ++plan.queued;
+            if(g.producing(e))predict(e.p,g.queueSeconds(e,index),spec[Ferry].speed);
+            else plan.obstacle=e.job==Job::Power?"Waiting for power":e.job==Job::Tech?"Waiting for tech":"Waiting for metal";
+        }
+        // A repeat line would keep buying ships. A rally would send the
+        // new aircraft away. Leave both kinds of existing order intact.
+        if(e.repeat||!e.rally.empty()||e.queue.size()>=30){
+            if(!plan.queued)plan.obstacle=e.repeat?"Turn off airfield repeat":e.rally.empty()?"Airfield queue full":"Clear the airfield rally";
+        }else plan.lines.push_back(&e);
+    }
+    return plan;
+}
+string requestLift(Game& g){
+    auto plan=planLift(g);
+    if(!plan.shortfall())return plan.passengers.empty()?"Order a crossing first.":"Pickup already covered.";
+    int missing=plan.shortfall(),dispatched=0;
+    for(auto* ramp:plan.ramps){
+        if(missing<=0)break;
+        Entity* closest=nullptr;
+        for(auto* a:plan.passengers){
+            if(closest&&sq(closest->p-ramp->p)<=sq(a->p-ramp->p))continue;
+            if(std::none_of(g.all.begin(),g.all.end(),[&](const Entity& e){return e.fetch==a->id;}))closest=a;
+        }
+        if(!closest)break;
+        ramp->fetch=closest->id;
+        ++dispatched;missing-=ramp->seats();
+    }
+    string result;
+    if(dispatched)result="Landing carriers sent  "+std::to_string(dispatched)+". ";
+    if(missing>0){
+        int queued=0;
+        if(plan.lines.empty())return result+plan.obstacle+".";
+        while(missing>0){
+            auto* line=*std::min_element(plan.lines.begin(),plan.lines.end(),[&](auto* a,auto* b){
+                if((a->queue.size()>=30)!=(b->queue.size()>=30))return a->queue.size()<30;
+                return g.queueSeconds(*a)<g.queueSeconds(*b);
+            });
+            if(auto error=g.enqueue(*line,Ferry);!error.empty())return result+std::to_string(queued)+" queued. "+error;
+            ++queued;missing-=cargoCapacity;
+        }
+        result+="Dropships queued  "+std::to_string(queued)+".";
+    }
+    return result;
+}
 void Game::shuttle(Entity& e){
     if(e.wave)return;
     if(e.loading){
@@ -198,30 +318,15 @@ void Game::shuttle(Entity& e){
     }
     if(e.loading){cancelLift(e);return;}
     if(!e.orders.empty()){e.fetch=0;e.returning=false;return;}
-    if(e.k==LandingShip&&!bots[e.side])return; // Player ramps only load on command.
-    // A land escort can share the leader's crossing or catch a later
-    // shuttle without acquiring an independent movement order.
-    auto crossing=[&](const Entity& unit,V& landing){
-        if(!unit.up()||!passengerKind(unit.k)||unit.boarding())return false;
-        if(unit.escort){
-            auto* lead=get(unit.partner);
-            if(!lead)return false;
-            landing=lead->waits(nav)?lead->orders.front().p:lead->p;
-            if(!nav.ok(nav.cell(landing),Land))return false;
-        }else{
-            if(unit.orders.empty())return false;
-            landing=unit.orders.front().p;
-        }
-        return !nav.sameLand(unit.p,landing);
-    };
+    if(e.k==LandingShip&&!bots[e.side]&&!e.fetch&&!e.returning)return;
     Entity* target=get(e.fetch);
     V landing;
-    if(!target||!crossing(*target,landing)){
+    if(!target||target->side!=e.side||!crossing(*this,*target,landing)){
         target=nullptr;e.fetch=0;
         float best=1e8f;
-        for(auto& a:all)if(a.side==e.side&&crossing(a,landing)){
+        for(auto& a:all)if(a.side==e.side&&crossing(*this,a,landing)){
             bool taken=false;
-            for(auto& b:all)if(b.fetch==a.id&&b.id!=e.id)taken=true;
+            for(auto& b:all)if(b.fetch==a.id&&b.id!=e.id&&b.up())taken=true;
             float d=sq(a.p-e.p);
             if(!taken&&d<best){target=&a;best=d;}
         }
@@ -234,8 +339,9 @@ void Game::shuttle(Entity& e){
     const float reach=e.k==LandingShip?e.type().size+target->type().size+1.f:1.3f;
     steer(e,e.pickup,reach-.3f);
     if(dist(e.p,e.pickup)>reach)return;
-    crossing(*target,e.drop);
-    for(auto& a:all)if(a.side==e.side&&dist(e.p,a.p)<9&&crossing(a,landing)&&
+    crossing(*this,*target,e.drop);
+    target->carrier=e.id;++count;
+    for(auto& a:all)if(a.side==e.side&&dist(e.p,a.p)<9&&crossing(*this,a,landing)&&
                       nav.sameLand(landing,e.drop)){
         a.carrier=e.id;
         if(++count==e.seats())break;
@@ -416,6 +522,20 @@ void Game::walk(Entity& e){
     }
     if(e.orders.empty())return;
     auto& o=e.orders.front();
+    // Disarming needs a deliberate move onto a public mine marker.
+    // The engineer stops outside the trigger radius while tools recharge.
+    if(e.k==Engineer&&!o.focus&&o.pulse<0&&!o.construction&&!o.patrol&&o.beacon<0&&
+       !pulses.empty()&&sq(o.p-e.p)<49){
+        for(auto it=pulses.begin();it!=pulses.end();++it){
+            if(it->side==e.side||sq(it->p-o.p)>1.5f*1.5f||sq(it->p-e.p)>25)continue;
+            if(e.abilityReady>ticks)return;
+            if(!e.side||e.sight==2)fx.push_back({e.p,it->p,2,.2f,.35f,.35f,e.side,false});
+            pulses.erase(it);e.abilityReady=ticks+4*ticksPerSecond;e.repairFlash=.5f;
+            e.orders.pop_front();
+            if(!e.side){recovery.message="Mine cleared. Tools ready in 4s.";recovery.eventTick=ticks;}
+            return;
+        }
+    }
     if(o.pulse>=0){buildPulse(*this,e,o);return;}
     if(o.planned!=MeshCount){
         if(dist(e.p,o.p)>=6){
@@ -555,12 +675,30 @@ void Game::hit(Entity& b,float amount,int source){
         for(auto& a:all)if(a.active()&&!a.plane()&&sq(b.p-a.p)<81)hit(a,395,source);
     if(b.k==Depot)shelter(b,true);
     if(transport(b.k)||b.k==Valkyrie){
+        // Unlike Stop, a hull loss keeps the agreed destination for every
+        // rider still ashore. A replacement need not know about the old hull.
+        int waiting=0,lost=0;
+        const bool routed=b.hasDrop;
+        if(transport(b.k)&&b.loading)for(auto& a:all)
+            if(a.up()&&a.boarding()&&a.orders.front().focus==b.id){
+                ++waiting;
+                a.orders.clear();
+                if(b.hasDrop)command(a,b.drop,false,0,false,b.dropBeacon);
+            }
         cancelLift(b);
         for(auto& a:all)if(a.carrier==b.id&&a.hp>0){
+            ++lost;
             awardKill(source,a,&b);
             ++armies[a.side].lost[a.k];
             if(!a.side)++career.losses;
             a.hp=0;if(a.partner)unpair(a);
+        }
+        if(!b.side&&(lost||waiting||b.fetch)){
+            recovery.eventTick=ticks;
+            recovery.message=string(b.title())+" lost";
+            if(lost)recovery.message+=" with "+std::to_string(lost)+" aboard";
+            if(waiting)recovery.message+=". "+std::to_string(waiting)+(routed?" rerouted.":" ashore. Choose a destination.");
+            else if(!lost&&b.fetch)recovery.message+=". Pickup still requested.";
         }
     }
     if(b.k==Leviathan){
@@ -589,7 +727,8 @@ void Game::fight(Entity& e){
     struct Aim {Entity* target=nullptr;float rank=1e9f;};
     Aim normal,land,water,air;
     float r=e.type().range;
-    for(auto& a:all){
+    for(int index:nearby.query(all,e.p,r)){
+        auto& a=all[index];
         if(locked&&a.id!=focus)continue;
         if(!a.active()||a.side==e.side||seen(a,e.side)!=2||!canHit(e,a))continue;
         float d=sq(a.p-e.p);
@@ -622,6 +761,7 @@ void Game::fight(Entity& e){
             facing=priority;
         }
         cooldown=e.type().delay*(e.formation==SiegeLine?.8f:1.f)*(veteran(e)>=3?.92f:1.f);
+        if(coast::battery(*this,e))cooldown*=.85f;
         if(siege){
             barrages.push_back({a.p,e.id,e.side,ticks+barrageDelay});
             if(!e.side||e.sight==2)
@@ -817,6 +957,7 @@ void Game::step(){
             for(int wing=1;wing<teamSize();++wing)supportWing(s,1+(wing-1+ticks/60)%(teamSize()-1));
     }
     size_t start=all.size();
+    nearby.build(all,nav.W,nav.H);
     for(size_t i=0;i<start;++i){
         Entity& e=all[i];
         if(e.partner&&(e.hp<=0||e.reboot||e.progress<1||!get(e.partner)))unpair(e);
@@ -871,11 +1012,15 @@ void Game::step(){
     if(!pulses.empty())updatePulses();
     updateNukes();
     updateBarrages(*this);
+    nearby.build(all,nav.W,nav.H);
     for(size_t i=0;i<start;++i)if(all[i].up())fight(all[i]);
     // Short separation impulses keep a group readable when it reaches a shared target.
     for(auto& a:all)if(a.up()&&a.mobile()){
         V push{};
-        for(auto& b:all)if(b.id!=a.id&&b.active()&&a.plane()==b.plane()){
+        // Earlier neighbors may already have shifted by .19 this tick.
+        for(int index:nearby.query(all,a.p,(a.type().size+nearby.radius)*.9f+.25f)){
+            auto& b=all[index];
+            if(b.id==a.id||!b.active()||a.plane()!=b.plane())continue;
             V v=a.p-b.p;
             float r=(a.type().size+b.type().size)*.9f;
             if(sq(v)<r*r){
@@ -891,9 +1036,11 @@ void Game::step(){
         if(auto* ship=get(plane.carrier))plane.p=ship->p;
         else plane.carrier=0;
     }
+    nearby.clear();
     recovery.step(*this);
     all.erase(std::remove_if(all.begin(),all.end(),[](auto& a){return a.hp<=0;}),all.end());
     score();
+    if(convoy.enabled)convoy.step(*this);
     if(voyage.active())voyage.step(*this);
     if(winner>=0)veteranFinish();
 }

@@ -6,6 +6,15 @@
     void insignia(V p,float size,int level,Color tint){
         float t=a.prefs.reduced?0:pulse();
         ring(p,size+3*t,tint,1,.48f);
+        if(level>=55){
+            int stars=(level-50)/5;
+            ring(p,size*.94f,stars>=10?gold:tint,1,.88f);
+            int knots=1+(stars-1)%10;
+            for(int i=0;i<knots;++i){
+                auto socket=p+unit(-pi*.5f+2*pi*i/knots)*size;
+                diamond(socket,size*.115f,stars>=20?white:gold,1);
+            }
+        }
         diamond(p,size*.87f,tint,.7f);
         mark(p,size*.43f,tint);
         for(int j=0;j<min(3,1+level/10);++j){
@@ -91,7 +100,7 @@
         if(!c.faction){
             text(q,y+85,"Free command",19,white,2);
             text(q,y+147,"Choose a leader on the left, or stay independent to use only your normal career skills and rank rewards.",17,muted,1,491,0,true,95);
-            text(q,y+252,"Leader progress stays with your profile when you switch factions or prestige.",16,ice,1,486,0,true,80);
+            text(q,y+252,"Leader progress stays with your profile when you switch factions or earn service stars.",16,ice,1,486,0,true,80);
             return;
         }
         text(q,y+69,f.leader,17,white,2);
@@ -145,7 +154,7 @@
         }
         btn({x,y+441,164,45},ResetSkills,"Refund all");
         if(c.level()>=20)btn({x+178,y+441,257,45},NextGift,string("Gift    /    ")+spec[grants[c.gift]].name);
-        if(c.level()==50)btn({x+449,y+441,191,45},Prestige,"Prestige","",true);
+        if(c.level()>=50)btn({x+449,y+441,191,45},CareerTab+6,"Service tours    T","",true);
         float q=x+686;
         text(q,y+15,"Starting bonuses",23,white,3);
         text(q,y+52,"The bonuses you earn stack in Career and Conquest.",15,muted);
@@ -204,11 +213,13 @@
         box({q,y-2,418,502},panel,.98f,4);
         insignia({q+76,y+79},50,c.level(),paintColor[c.paint]);
         text(q+153,y+59,a.profiles.current().name,23,white,3,242);
-        text(q+153,y+90,c.title?medalNames[c.title-1]:c.rank().name,18,gold,3,243);
+        text(q+153,y+90,c.designation(),18,gold,3,243);
         btn({q+25,y+160,366,42},NextPaint,string("Hull paint    /    ")+paintName[c.paint]);
         btn({q+25,y+213,366,42},NextSkin,string("Flagship    /    ")+skinName[c.skin]);
-        btn({q+25,y+266,366,42},NextTitle,string("Title    /    ")+(c.title?medalNames[c.title-1]:"Current rank"));
-        text(q+25,y+352,"Paint unlocks at levels 5 and 10, flagship finishes at 5, 15 and 25. Prestige unlocks Orchid.",15,muted,1,365,0,true,72);
+        btn({q+25,y+266,366,42},NextTitle,string("Title    /    ")+(c.designation()));
+        string unlock=c.colors()<paintCount?"Next paint at level "+std::to_string(paintUnlock[c.colors()])+"    /    "+paintName[c.colors()]:"All hull finishes unlocked";
+        text(q+25,y+335,unlock,16,ice,2,365);
+        text(q+25,y+371,"Flagship finishes unlock at levels 5, 15 and 25. High contrast overrides paint.",15,muted,1,365,0,true,47);
         text(q+25,y+434,"Every 3 merit earns a rank. At 12, Captains boost allies. At 18, Legendary crews can protect their squad and keep their identity in conquest.",15,ice,1,364,0,true,86);
     }
     void careerHistory(float x,float y){
@@ -247,13 +258,46 @@
             text(q,y+96+s*(j.players>4?18.f:29.f),sideName(s,j.teams),15,teamColor(s),2);
             text(q+101,y+96+s*(j.players>4?18.f:29.f),num(float(snap.score[s])),16,white,4,100,2);
         }
-        text(q,y+245,"PERSONAL BESTS",14,gold,2);
-        text(q,y+280,"Army     "+num(float(c.army)),17,white,1);
-        text(q,y+310,"Metal     "+num(float(c.earnings)),17,white,1);
-        text(q,y+340,"Time       "+duration(float(c.endurance)),17,white,1);
+        text(q,y+4,"BESTS    /    Army "+num(float(c.army)),13,muted,2,210);
+        text(q,y+26,num(float(c.earnings))+" metal   /   "+duration(float(c.endurance)),13,muted,1,210);
+        text(q,y+250,"JUMP TO SAMPLE",14,gold,2);
+        int next=0;
+        for(auto& point:turningPoints(j)){
+            float ratio=float(point.frame)/max(1,int(j.frames.size())-1);
+            diamond({u+ratio*576,y+427},6,a.frame==point.frame?white:gold);
+            string label=point.label+"    "+duration(j.frames[point.frame].ticks*dt);
+            btn({q,y+268+next*37.f,200,33},JumpEvent+next,label,
+                "Gap compares your total with the strongest opponent. Siege tracks army size.",a.frame==point.frame);
+            ++next;
+        }
         if(j.measured)btn({q,y+384,200,44},ArmyPanel,"Army report    A","Compare units and trends",true,15);
         else text(q,y+406,"Earlier match. Army totals unavailable.",15,muted,1,202,0,true);
-        text(q,y+467,j.seed?"Seed "+num(float(j.seed)):"Original map",15,ice,4,210);
+        btn({q,y+441,200,46},ChallengeRetry,"Retry seed    "+std::to_string(j.seed),"Review and share this skirmish");
+    }
+    void careerTours(float x,float y){
+        auto& c=a.commander();
+        bool ready=c.level()>=careerCap;
+        text(x,y+16,ready?"Service tours":"Service tours unlock at level 50",26,white,3);
+        text(x,y+56,"Complete matches lasting at least a minute. Each ribbon earns 500 XP and opens the next assignment. Progress never expires.",16,muted,1,1170);
+        const Color colors[]={ice,gold,green};
+        for(int i=0;i<3;++i){
+            float u=x+i*399.f;auto color=colors[i];auto goal=c.tour(i);
+            box({u,y+90,378,250},panel,.98f,3);
+            box({u,y+90,378,3},color);
+            insignia({u+47,y+139},24,c.ribbons[i],color);
+            text(u+90,y+125,tourNames[i],21,white,3);
+            text(u+90,y+153,std::to_string(c.ribbons[i])+" ribbons",15,color,2);
+            text(u+22,y+201,goal.goal,17,white,2,330);
+            progressBar(u+22,y+227,250,float(c.tourProgress[i])/goal.count,color);
+            text(u+277,y+230,std::to_string(c.tourProgress[i])+" / "+std::to_string(goal.count),14,color,4,80,2);
+            if(c.ribbons[i])btn({u+22,y+267,334,44},TourTitle+i,c.serviceTitle==i+1?"Title equipped":"Use this title","",c.serviceTitle==i+1,16);
+            else text(u+22,y+288,"First ribbon unlocks this title",15,muted,2,326);
+        }
+        string paintGoal=c.colors()<paintCount?"     /     "+string(paintName[c.colors()])+" paint at "+std::to_string(paintUnlock[c.colors()]):"     /     All hull finishes unlocked";
+        text(x,y+391,ready?"Next service star at level "+std::to_string(55+5*c.stars())+paintGoal:"Reach level 50 to unlock Orchid paint and three tours",20,gold,3,868);
+        text(x,y+432,"Keep your skills and bonuses at level 50. Every 1,000 XP adds a level. Every five levels beyond 50 adds a star.",16,white,1,932);
+        text(x,y+470,std::to_string(c.xp)+" lifetime XP"+(c.prestige?"    /    Includes "+std::to_string(49000*c.prestige)+" XP restored from previous resets":""),15,muted,1,915);
+        btn({x+941,y+399,236,47},ServiceRank,"Use rank title","",!c.serviceTitle&&!c.title,16);
     }
     void careerPage(){
         auto& c=a.commander();
@@ -261,16 +305,15 @@
         box({0,0,a.v.w,a.v.h},deep,.94f);
         insignia({x+35,y+30},30,c.level(),paintColor[c.paint]);
         text(x+90,y+19,a.profiles.current().name,26,white,3,273);
-        text(x+90,y+47,c.title?medalNames[c.title-1]:c.rank().name,17,gold,2,278);
-        text(x+382,y+19,"LEVEL    "+num(float(c.level())),16,ice,3);
-        bool maxed=c.level()==50;
-        text(x+564,y+19,maxed?"Prestige available":num(float(c.xp%1000))+" / 1000 XP",16,white,4,190,2);
-        progressBar(x+382,y+42,372,maxed?1.f:(c.xp%1000)/1000.f,ice);
+        text(x+90,y+47,c.designation(),17,gold,2,278);
+        text(x+382,y+19,"LEVEL    "+std::to_string(c.level()),16,ice,3);
+        text(x+564,y+19,num(float(c.xp%1000))+" / 1000 XP",16,white,4,190,2);
+        progressBar(x+382,y+42,372,float(c.xp%1000)/1000.f,ice);
         text(x+793,y+20,"Skill points    "+num(float(c.points())),16,white,2);
-        text(x+793,y+47,"Prestige          "+num(float(c.prestige)),15,muted,1);
+        text(x+793,y+47,"Service stars    "+std::to_string(c.stars()),15,muted,1);
         btn({x+1034,y+7,148,43},TitleScreen,"Home    Esc");
-        const char* names[]={"Deploy","Skills","Challenges","Armory","History","Factions    F"};
-        for(int i=0;i<6;++i)btn({x+i*198.f,y+82,190,44},CareerTab+i,names[i],"",a.careerTab==i,16);
+        const char* names[]={"Deploy","Skills","Challenges","Armory","History","Factions    F","Tours    T"};
+        for(int i=0;i<7;++i)btn({x+i*170.f,y+82,161,44},CareerTab+i,names[i],"",a.careerTab==i,16);
         float top=y+157;
         switch(a.careerTab){
         case 0:careerDeploy(x,top);break;
@@ -279,6 +322,7 @@
         case 3:careerArmory(x,top);break;
         case 4:careerHistory(x,top);break;
         case 5:careerFactions(x,top);break;
+        case 6:careerTours(x,top);break;
         }
         if(a.careerError[a.profiles.active]||!a.careerNote.empty())
             center({a.v.w/2,y+679},a.careerError[a.profiles.active]?"Career changes are session only. Check your local save.":a.careerNote,14,gold,2,840);

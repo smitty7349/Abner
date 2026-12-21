@@ -29,6 +29,7 @@
 - M4 | [T-027 Choose transport passengers](tasks/T-027-transport-cargo.md) | medium | local candidate
 - M4 | [T-028 Combat rewards, salvage and battle economy](tasks/T-028-combat-rewards.md) | high | local candidate
 - M4 | [T-029 Colossal battlefields and large armies](tasks/T-029-colossal.md) | high | local candidate
+- M5 | [T-030 Field Command, service tours and Windows release candidate](tasks/T-030-command.md) | high | local candidate
 - M4 | Run private LAN playtests on separate PCs and review onboarding, late-game variety, officer spending and saved games with human players before public distribution.
 - M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.

@@ -45,9 +45,9 @@ static void combatCareerTests(){
     assert(second.medals==(64|128|256)&&second.total()==second.base+1000+1500);
     assert(c.xp==first.total()+second.total()&&c.veterans==25&&c.salvage==5000);
     assert(!c.finish(g,{},20000).medals&&c.flagships==2&&c.veterans==26);
-    c.title=medalCount;c.xp=49000;c.ascend();
+    c.title=medalCount;c.xp=54000;c.prestige=1;
     string prestige=save(c);
-    assert(load(c,prestige)&&save(c)==prestige&&c.prestige==1&&c.xp==0);
+    assert(load(c,prestige)&&save(c)==prestige&&c.prestige==1&&c.level()==55&&c.stars()==1);
     assert(c.medals==second.medals&&c.title==9&&c.salvage==5001);
     assert(!c.finish(g,{},20000).medals);
 

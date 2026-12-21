@@ -10,7 +10,8 @@ cbuffer Frame : register(b0) {
     float4 weather; // front type, strength, precipitation enabled, pixel scale
     float4 sunlight; // night, low sun, planet, morning
     float4 livery; // faction trim RGB, active
-    float4 lightRay; // shadow offset per unit of height, weather time, geographic offset
+    float4 lightRay;
+    float4 fieldOptions; // quality, team palette, service finish, reserved
 }
 Texture2D<float> depths : register(t0);
 SamplerComparisonState cmp : register(s0);
@@ -333,6 +334,12 @@ float3 terrain(float2 p,float d,float facet,float reef,float3 material,float ele
         // the brightest foam close to the edge so reefs are still distinct.
         float crest=sin(d*3.9-t*1.76+.86*waves);
         float foam=smoothstep(.71,.99,crest)*smoothstep(-4.7,-.3,d);
+        [branch] if(fieldOptions.x>1.5 && detail>0){
+            float spray=noise(wind*float2(4.2,12.1)+float2(.3*t,1.03*t)+small);
+            float glitter=smoothstep(.84,.98,spray*.62+small*.38)*band;
+            col+=detail*glitter*float3(.58,.58,.49);
+            foam+=detail*spray*smoothstep(-3.2,-.5,d)*smoothstep(.32,.95,crest)*.78;
+        }
         float wash=smoothstep(-.91,-.24,d+.22*(small-.5));
         col+=float3(.43,.33,.23)*wash;
         col=lerp(col,float3(.87,.99,.96),saturate(.27*foam*(.45+small)+
@@ -424,6 +431,15 @@ float3 deploymentPad(float3 c,float2 p){
 }
 float3 faction(float side){
     if(side<-.5)return float3(.96,.75,.32);
+    if(fieldOptions.y>.5){
+        if(side<.5)return float3(104,232,255)/255;
+        if(side<1.5)return float3(255,165,24)/255;
+        if(side<2.5)return float3(241,152,212)/255;
+        if(side<3.5)return float3(0,201,133)/255;
+        if(side<4.5)return float3(253,233,68)/255;
+        if(side<5.5)return float3(255,102,76)/255;
+        return side<6.5?float3(130,156,255)/255:float3(1,1,1);
+    }
     if(side<.5)return float3(.015,.71,.94);
     if(side<1.5)return float3(.99,.245,.13);
     if(side<2.5)return float3(206,146,255)/255;
@@ -505,8 +521,8 @@ float4 mainPS(Out i):SV_TARGET {
     float2 uv=float2(l.x*.5+.5,.5-l.y*.5);
     float detail=1-smoothstep(82,164,camera.z);
     float test=l.z-lerp(.005,.0017,detail);
-    float lighting=depths.SampleCmpLevelZero(cmp,uv,test);
-    [branch] if(camera.z<44){
+    float lighting=fieldOptions.x<.5?1:depths.SampleCmpLevelZero(cmp,uv,test);
+    [branch] if(fieldOptions.x>.5&&camera.z<44){
         // Rotated offsets spread hardware bilinear PCF over the penumbra.
         float2 offset=float2(1.16,.55)/2048;
         float2 across=float2(-offset.y,offset.x);
@@ -535,7 +551,14 @@ float4 mainPS(Out i):SV_TARGET {
         float3 sun=normalize(float3(-lightRay.x,1,-lightRay.y));
         float diffuse=saturate(dot(n,sun));
         float3 base=pow(max(i.color.rgb,.00001),.455);
-        if(tag==1||tag==6)base=team;
+        if(tag==1||tag==6){
+            base=team;
+            if(fieldOptions.z>0&&i.aux.x==0){
+                float gloss=saturate(.5+.5*dot(n,float3(-.4,.3,.9)));
+                float3 rim=fieldOptions.z>3.5?float3(.24,1,.91):lerp(team,1,.58);
+                base=lerp(team,rim,.79*pow(gloss,4));
+            }
+        }
         // Sub, Kraken and Ghost share the same partially submerged finish.
         if(i.aux.z==6||i.aux.z==46||i.aux.z==47)base=lerp(base,float3(.04,.36,.46),.34);
         c=base*(float3(.46,.529,.637)+n.y*.119+diffuse*float3(.695,.60,.457))*shadow;

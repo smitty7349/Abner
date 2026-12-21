@@ -4,8 +4,7 @@
 using namespace riven;
 
 constexpr int endTick=20*60*20;
-constexpr int drawCode=4;
-using Scores=std::array<int,4>;
+using Scores=std::array<int,maxSides>;
 
 static bool failed(Game& g,const char* reason,int side=-1){
     std::printf("%s | %d players | %d outposts | tick %d | FAILED: %s",
@@ -16,14 +15,21 @@ static bool failed(Game& g,const char* reason,int side=-1){
 }
 
 struct Accounting {
-    int hqs=0,units=0,cap=0,load=0,reserved=0,income=0,held=0;
+    int hqs=0,units=0,cap=0,load=0,reserved=0,held=0;
+    float income=0;
     bool core=false;
 };
 
 // Rebuild each team's budget and score from the live entities. No opposing
 // teams share a power reservation, a capture weight or an outpost tick.
 static bool checkTick(Game& g,Scores& scores,Scores& bonus,Scores& peak){
-    Accounting totals[4]{};
+    Accounting totals[maxSides]{};
+    for(int side=0;side<g.players;++side){
+        const auto& t=g.team[side];
+        for(size_t i=0;i<t.satellites.size();++i)
+            if(t.satellites[i].until>g.ticks)totals[side].load+=satelliteSpecs[i].power;
+        if(t.nuke.stage==NukeStage::Building&&!t.nuke.paused)totals[side].reserved+=nukePower;
+    }
     std::array<Scores,maxOutposts> weights{};
     for(auto& e:g.all){
         if(e.side<0||e.side>=g.players)return failed(g,"inactive side has an entity",e.side);
@@ -32,15 +38,19 @@ static bool checkTick(Game& g,Scores& scores,Scores& bonus,Scores& peak){
         auto& a=totals[e.side];
         if(trainedUnit(e.k))++a.units;
         if(e.progress<1)continue;
-        a.cap+=e.output();a.load+=drain(e.k);
-        if(e.k==HQ){++a.hqs;a.income+=2;}
-        if(e.k==Mine)a.income+=e.extraction();
-        if(e.k==Core)a.core=true;
+        if(e.k==HQ)++a.hqs;
+        a.load+=e.upkeep();
+        if(e.disabledUntil<=g.ticks){
+            a.cap+=e.output();
+            if(e.k==HQ)a.income+=2;
+            if(e.k==Mine)a.income+=e.extraction()*g.mineBonus(e.side,e.wet);
+            if(e.k==Core)a.core=true;
+        }
         if(g.producing(e)){
             if(e.queue.empty()||e.built<0)return failed(g,"invalid running job",e.side);
-            a.reserved+=drain(e.queue.front());
+            a.reserved+=e.queue.front().power();
         }
-        if(!e.up()||!e.mobile()||e.plane()||e.reboot)continue;
+        if(!e.up()||e.reboot)continue;
         for(size_t i=0;i<g.beacons.size();++i)
             if(sq(e.p-g.beacons[i].p)<=Beacon::radius*Beacon::radius)
                 weights[i][e.side]+=captureWeight(e.k,e.fixed);
@@ -64,8 +74,10 @@ static bool checkTick(Game& g,Scores& scores,Scores& bonus,Scores& peak){
         if(a.hqs!=int(s<g.players)||a.units!=t.units||a.core!=t.core)return failed(g,"roster or tech",s);
         if(t.cap!=a.cap||t.load!=a.load||t.reserved!=a.reserved||a.reserved>max(0,a.cap-a.load))
             return failed(g,"power or reservations",s);
-        if(!std::isfinite(t.metal)||t.metal<0||t.income!=(a.income+a.held)*g.rate())
+        if(!std::isfinite(t.metal)||t.metal<0||t.income!=(a.income+a.held)*g.rate()){
+            std::printf("Metal %.3f income %.3f expected %.3f\n",t.metal,t.income,(a.income+a.held)*g.rate());
             return failed(g,"metal or income",s);
+        }
         int extra=a.held==int(g.beacons.size())?a.held:0;
         bonus[s]+=extra;
         scores[s]+=extra;
@@ -120,7 +132,7 @@ static bool match(MapId map,int players,bool fixed,Difficulty level,int outposts
         if(!checkTick(g,scores,bonus,peak))return false;
     }
     int best=*std::max_element(scores.begin(),scores.begin()+players);
-    int expected=drawCode,leaders=0,scorers=0;
+    int expected=g.drawCode(),leaders=0,scorers=0;
     std::printf("%s | %d players | %d outposts | %s | %s | %.2fs | score (peak units)",g.nav.name(),
         players,outposts,levelName(level),fixed?"Fixed":"Mech",g.time);
     bool extraScored=false;
@@ -130,7 +142,7 @@ static bool match(MapId map,int players,bool fixed,Difficulty level,int outposts
         for(int i=5;i<outposts;++i)if(g.team[s].byOutpost[i])extraScored=true;
         std::printf(" %d (%d)",scores[s],peak[s]);
     }
-    if(leaders>1)expected=drawCode;
+    if(leaders>1)expected=g.drawCode();
     std::printf(" | winner %d\n",g.winner);
     std::fflush(stdout);
     for(int s=0;s<players;++s)if(peak[s]<2)return failed(g,"AI failed to deploy",s);
@@ -138,7 +150,7 @@ static bool match(MapId map,int players,bool fixed,Difficulty level,int outposts
     if(outposts>5&&!extraScored)return failed(g,"AI never captured an additional outpost");
     if(g.time!=1200||g.winner!=expected)return failed(g,"wrong winner or deadline");
     if(g.frontierHistory.size()!=240||g.frontierHistory.back()!=scores||g.frontierLeader!=expected||
-       g.leadTick<1||(expected!=drawCode&&g.clinchedTick<g.leadTick))
+       g.leadTick<1||(expected!=g.drawCode()&&g.clinchedTick<g.leadTick))
         return failed(g,"score history or lead timing");
     g.step();
     if(g.ticks!=endTick||g.winner!=expected)return failed(g,"simulation continued after finish");
@@ -160,7 +172,7 @@ static bool rules(){
         for(int s=0;s<players;++s)g.bots[s]=false;
         g.team[0].outpostTicks=g.team[players-1].outpostTicks=10;
         g.ticks=endTick-1;g.step();g.step();
-        if(g.ticks!=endTick||g.winner!=drawCode)return failed(g,"draw failed");
+        if(g.ticks!=endTick||g.winner!=g.drawCode())return failed(g,"draw failed");
     }
     g.reset(MatchMode::Frontier);
     for(int s=0;s<4;++s)g.bots[s]=false;

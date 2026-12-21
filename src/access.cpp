@@ -1,4 +1,4 @@
-#include "game.h"
+#include "route.h"
 #include <functional>
 #include <queue>
 
@@ -231,5 +231,48 @@ Access Game::access(Kind k,V from,V target,float radius,V* destination)const{
     }
     if(destination&&bestRoute!=Access::Blocked)*destination=best;
     return bestRoute;
+}
+
+vector<V> RouteChart::trace(const Navigation& nav,Domain domain,V from,V goal){
+    if(domain==Air||domain==Hover)return {from,goal};
+    const auto& labels=nav.regions[domain];
+    if(!labels[nav.cell(from)]||labels[nav.cell(from)]!=labels[nav.cell(goal)])return {};
+    if(map!=nav.id||seed!=nav.seed||colossal!=nav.colossal){
+        routes={};map=nav.id;seed=nav.seed;colossal=nav.colossal;
+    }
+    auto& graph=routes[domain];
+    if(graph.owner.empty())graph.build(nav,domain);
+    vector<V> path{from};
+    // advance() always passes a gate or first aligns at a corner. Limit
+    // tracing so a bad preview can never stop the game.
+    while(sq(path.back()-goal)>.0001f&&path.size()<2*graph.boxes.size()+2){
+        V next=graph.advance(nav,path.back(),goal);
+        if(sq(next-path.back())<.000001f)return {};
+        path.push_back(next);
+    }
+    return sq(path.back()-goal)<=.0001f?path:vector<V>{};
+}
+
+V fitSlot(const Game& game,const Entity& unit,V center,V slot,V direction,int rank,float radius){
+    auto domain=unit.type().domain;
+    if(domain==Air||domain==Hover)return slot;
+    V goal=center;
+    Access route=game.access(unit.k,unit.p,center,radius,&goal);
+    if(route==Access::Blocked)return slot;
+    auto legal=[&](V point){
+        return (!radius||sq(point-center)<(radius-.2f)*(radius-.2f))&&
+            game.access(unit.k,goal,point)==Access::Direct;
+    };
+    if(legal(slot))return slot;
+    // An offset across a bay must not turn a direct trip into a lift (or
+    // vice versa). Fold the outer ranks into a file along the bank.
+    float interval=2*unit.type().size+.35f;
+    float back=min(radius?radius-.4f:18.f,interval*(1+rank/2));
+    for(;back>.2f;back-=.5f){
+        V shift=direction*((rank%2?1.f:-1.f)*back);
+        if(legal(goal+shift))return goal+shift;
+        if(legal(goal-shift))return goal-shift;
+    }
+    return goal;
 }
 }

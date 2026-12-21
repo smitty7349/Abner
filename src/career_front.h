@@ -5,12 +5,19 @@ void App::storeCareer(){
 void App::recordMatch(){
     if(game.ticks<=0)return;
     auto& c=commander();
+    if(!game.career.enabled&&!game.voyage.active()&&!game.practice)
+        timeline.challengeCode=Challenge::from(game).encode();
     reward=c.finish(game,std::move(timeline),calendarDay());
-    if(checkpointId)c.lastCheckpoint=checkpointId;
+    if(checkpointId)c.retire(checkpointId);
     storeCareer();
     if(checkpointId&&!careerError[profiles.active]){
-        if(!testing||isolatedSaves)clearCheckpoint(profiles.active);
-        available[profiles.active]=false;
+        auto slot=profiles.active;
+        if(!testing||isolatedSaves){
+            for(int i=0;i<saveBanks;++i)if(shelves[slot][i].key==checkpointId){
+                clearCheckpoint(slot,i);shelves[slot][i]={};
+            }
+            scanSaves(slot);
+        }
     }
 }
 void App::deployCareer(bool world){
@@ -66,7 +73,7 @@ void App::careerAction(int id){
     careerNote.clear();
     if(editingSeed&&id!=SeedInput)r.bakeMap(Landscape(game.nav.id,seed,game.nav.colossal));
     if(id!=SeedInput)editingSeed=false;
-    if(id!=ConfirmPrestige&&id!=ConfirmWorld)confirm=0;
+    if(id!=ConfirmWorld)confirm=0;
     if((id>=ArmyPanel&&id<ArmyMetric+5)||(id>=ArmySide&&id<ArmySide+maxSides)){
         if(id==ArmyPanel){
             if(!menu)recordIndex=0;
@@ -96,7 +103,7 @@ void App::careerAction(int id){
         else if(id-CrewSite<int(game.beacons.size()))crewSites^=1<<(id-CrewSite);
         return;
     }
-    if(id>=CrewMenu&&id<=CrewClose){
+    if(id>=CrewMenu&&id<=CrewExtractAll){
         if(id==CrewClose){crewPanel=false;return;}
         if(menu||game.winner>=0||paused)return;
         if(id==CrewMenu){
@@ -109,7 +116,8 @@ void App::careerAction(int id){
         if(id==CrewFewer||id==CrewMore)crewSize=clamp(crewSize+(id==CrewMore?1:-1)*(held(VK_SHIFT)?5:1),1,50);
         else if(id==CrewAppend)crewAppend=!crewAppend;
         else{
-            message=assignCrew(game,selected,id==CrewCapture?Engineer:id==CrewPower?Power:Mine,crewSize,crewAppend||held(VK_SHIFT),crewSites);
+            int quantity=id==CrewExtractAll?allExtractors:crewSize;
+            message=assignCrew(game,selected,id==CrewCapture?Engineer:id==CrewPower?Power:Mine,quantity,crewAppend||held(VK_SHIFT),crewSites);
             notice=6;crewPanel=false;
         }
         return;
@@ -127,7 +135,11 @@ void App::careerAction(int id){
         else careerNote="Finish a battle of at least one minute with this leader to unlock a second specialty.";
         return;
     }
-    if(id>=CareerTab&&id<CareerTab+6){
+    if(id>=TourTitle&&id<TourTitle+3){
+        if(c.ribbons[id-TourTitle]){c.serviceTitle=id-TourTitle+1;c.title=0;storeCareer();}
+        return;
+    }
+    if(id>=CareerTab&&id<CareerTab+7){
         if(careerTab==4)r.bakeMap(Landscape(game.nav.id,seed,game.nav.colossal));
         careerTab=id-CareerTab;playing=false;c.refresh(calendarDay());
         if(careerTab==4)openRecord(0);
@@ -176,15 +188,13 @@ void App::careerAction(int id){
     case CyclePlayers:if(game.nav.frontier()){
         game.lineup((game.lineup()+1)%(game.nav.colossal?7:4));
         reset(game.mode);r.bakeScenery(game);}break;
-    case Prestige:if(c.level()==50)confirm=ConfirmPrestige;break;
-    case ConfirmPrestige:
-        if(confirm==id){c.ascend();storeCareer();}
-        confirm=0;break;
+    case ServiceRank:c.serviceTitle=c.title=0;storeCareer();break;
     case ResetSkills:c.skills={};storeCareer();break;
-    case NextPaint:c.paint=(c.paint+1)%(c.prestige?6:c.level()>=10?5:c.level()>=5?4:2);storeCareer();break;
+    case NextPaint:c.paint=(c.paint+1)%c.colors();storeCareer();break;
     case NextSkin:c.skin=(c.skin+1)%(c.unlocked(25)?4:c.unlocked(15)?3:c.unlocked(5)?2:1);storeCareer();break;
     case NextGift:c.gift=(c.gift+1)%5;storeCareer();break;
     case NextTitle:
+        c.serviceTitle=0;
         do{c.title=(c.title+1)%(medalCount+1);}while(c.title&&!(c.medals&(1<<(c.title-1))));
         storeCareer();break;
     case BackFrame:case NextFrame:case PlayRecord:
@@ -218,8 +228,9 @@ void App::careerKey(int code){
         return;
     }
     if(code==VK_ESCAPE)action(TitleScreen);
-    else if(code==VK_TAB)action(CareerTab+(careerTab+(held(VK_SHIFT)?5:1))%6);
+    else if(code==VK_TAB)action(CareerTab+(careerTab+(held(VK_SHIFT)?6:1))%7);
     else if(code=='F')action(CareerTab+5);
+    else if(code=='T')action(CareerTab+6);
     else if(code=='C')action(ConquestScreen);
     else if(careerTab==5){
         if(code>='0'&&code<='5')action(FactionPick+code-'0');
@@ -234,35 +245,97 @@ void App::careerKey(int code){
         if(code==VK_LEFT||code==VK_RIGHT)action(code==VK_LEFT?BackFrame:NextFrame);
     }
 }
-void App::suspendBattle(){
-    if(game.winner>=0||menu||!paused||game.practice||game.bots[0]||(testing&&!isolatedSaves))return;
+// A match keeps its identity across manual and rotating saves. Finishing one
+// match retires only its records, including older autosaves of the same run.
+void App::scanSaves(int slot){
+    if(testing&&!isolatedSaves)return;
+    available[slot]=false;
+    for(int i=0;i<saveBanks;++i){
+        auto& card=shelves[slot][i];card={};
+        auto g=std::make_unique<Game>();string data;
+        if(!loadCheckpoint(*g,slot,data,i))continue;
+        std::istringstream in(data);
+        string magic;bool big=false,paired=false,eight=false;long long stamp=0,key;
+        if(!(in>>magic)||(magic=="SESSION3"&&!(in>>stamp))||
+           ((magic=="SESSION2"||magic=="SESSION3")&&!(in>>big>>paired>>eight))||
+           (magic!="SESSION1"&&magic!="SESSION2"&&magic!="SESSION3")||
+           !(in>>key)||careers[slot].finishedSave(key))continue;
+        card={key,stamp?stamp:key,g->ticks/ticksPerSecond,g->nav.name()};
+        available[slot]=true;
+    }
+}
+void App::saveAction(int id){
+    if(id==CloseSaves){browsing=false;buttons.clear();return;}
+    if(id==BrowseSaves){
+        if((!menu&&(!paused||game.practice||game.bots[0]||school.active()))||(menu&&page!=FrontPage::Title))return;
+        scanSaves(profiles.active);browsing=true;overwrite=-1;careerNote.clear();buttons.clear();return;
+    }
+    int bank=id-ChooseSave;
+    if(!browsing||bank<0||bank>=saveBanks)return;
+    auto& card=shelves[profiles.active][bank];
+    if(menu){
+        if(card.key)resumeBattle(bank);
+        return;
+    }
+    if(bank>=manualBanks)return;
+    if(card.key&&card.key!=checkpointId&&overwrite!=bank){
+        overwrite=bank;careerNote="Choose slot "+std::to_string(bank+1)+" again to replace this battle.";return;
+    }
+    suspendBattle(bank);
+}
+void App::suspendBattle(int bank,bool automatic){
+    if(game.winner>=0||menu||(!automatic&&!paused)||game.practice||game.bots[0]||school.active()||(testing&&!isolatedSaves))return;
+    auto& cards=shelves[profiles.active];
+    if(automatic){
+        bank=manualBanks;
+        for(int i=bank+1;i<saveBanks;++i)if(cards[i].written<cards[bank].written)bank=i;
+    }else if(bank<0){
+        for(int i=0;i<manualBanks;++i)if(checkpointId&&cards[i].key==checkpointId&&
+            (bank<0||cards[i].written>cards[bank].written))bank=i;
+        for(int i=0;bank<0&&i<manualBanks;++i)if(!cards[i].key)bank=i;
+        if(bank<0){saveAction(BrowseSaves);return;}
+    }
     Setup restore=(game.career.enabled||game.voyage.active())?skirmish:
         Setup{game.nav.id,game.mode,game.difficulty,game.players,game.stationary,game.nav.colossal,game.teams,game.eight};
-    long long key=std::chrono::system_clock::now().time_since_epoch().count();
+    long long written=std::chrono::system_clock::now().time_since_epoch().count();
+    long long key=checkpointId?checkpointId:written;
     std::ostringstream out;
-    out<<"SESSION2 "<<restore.colossal<<' '<<restore.teams<<' '<<restore.eight<<' '<<key<<' '<<commander().world.turns<<' '<<int(restore.map)<<' '<<int(restore.mode)
+    out<<"SESSION3 "<<written<<' '<<restore.colossal<<' '<<restore.teams<<' '<<restore.eight<<' '<<key<<' '<<commander().world.turns<<' '<<int(restore.map)<<' '<<int(restore.mode)
        <<' '<<int(restore.difficulty)<<' '<<restore.players<<' '<<restore.stationary<<' '
        <<v.center.x<<' '<<v.center.z<<' '<<v.span<<' '<<v.yaw<<' '<<v.tilt<<' '<<speed<<'\n';
     auto group=[&](const vector<int>& ids){out<<ids.size();for(int n:ids)out<<' '<<n;out<<'\n';};
     group(selected);for(auto& ids:groups)group(ids);
     timeline.sample(game,true);timeline.write(out);
-    if(out&&saveCheckpoint(game,profiles.active,out.str())){
+    if(sharing.active)out<<"CHALLENGE\n";
+    if(out&&saveCheckpoint(game,profiles.active,out.str(),bank)){
         available[profiles.active]=true;checkpointId=key;
-        careerNote="Battle saved. Resume from Home.";
-    }else careerNote="Save failed. Check local storage.";
+        cards[bank]={key,written,game.ticks/ticksPerSecond,game.nav.name()};
+        if(!automatic){
+            careerNote="Saved in slot "+std::to_string(bank+1);browsing=false;buttons.clear();
+        }
+    }else if(automatic)notify("Autosave failed. Check local storage.");
+    else careerNote="Save failed. Check local storage.";
 }
-void App::resumeBattle(){
+void App::resumeBattle(int bank){
+    if(bank<0){
+        scanSaves(profiles.active);
+        auto& cards=shelves[profiles.active];
+        for(int i=0;i<saveBanks;++i)if(cards[i].key&&(bank<0||cards[i].written>cards[bank].written))bank=i;
+    }
+    if(bank<0){careerNote="No readable save. Open Saves to check the other slots.";return;}
     if((testing&&!isolatedSaves)||!menu||!hasSave())return;
     Game saved;string data;
     careerNote="Save unavailable or out of date.";
-    if(!loadCheckpoint(saved,profiles.active,data))return;
+    if(!loadCheckpoint(saved,profiles.active,data,bank))return;
     std::istringstream in(data);
     string magic;long long key;int turn,map,mode,difficulty,players;bool fixed;
     V p;float span,yaw,tilt,pace;
     bool big=false,paired=false,eight=false;
-    if(!(in>>magic)||(magic=="SESSION2"&&!(in>>big>>paired>>eight)))return;
+    long long stamp=0;
+    if(!(in>>magic)||(magic=="SESSION3"&&!(in>>stamp))||
+        ((magic=="SESSION2"||magic=="SESSION3")&&!(in>>big>>paired>>eight)))return;
     if(!(in>>key>>turn>>map>>mode>>difficulty>>players>>fixed>>p.x>>p.z>>span>>yaw>>tilt>>pace)
-       ||(magic!="SESSION1"&&magic!="SESSION2")||key<=commander().lastCheckpoint||map<0||map>=mapCount||mode<0||mode>5||
+       ||(magic!="SESSION1"&&magic!="SESSION2"&&magic!="SESSION3")||commander().finishedSave(key)||map<0||map>=mapCount||mode<0||mode>5||
        difficulty<0||difficulty>2||players<2||players>(eight?8:4)||(eight&&(!big||(paired?(players!=2&&players!=4):players!=8)))||!(span>0&&span<20000&&fabsf(yaw)<100000&&fabsf(tilt)<10&&
        fabsf(p.x)<10000&&fabsf(p.z)<10000&&pace>=.25f&&pace<=10))return;
     auto& c=saved.career;
@@ -282,7 +355,11 @@ void App::resumeBattle(){
     Journal log;
     if(!log.read(in)||log.map!=int(saved.nav.id)||log.seed!=saved.nav.seed||log.mode!=int(saved.mode)||
         log.players!=saved.players||log.frames.back().ticks!=saved.ticks)return;
+    string marker;
+    bool shared=magic=="SESSION3"&&(in>>std::setw(12)>>marker)&&marker=="CHALLENGE"&&
+        !saved.voyage.active()&&!saved.career.enabled;
     reset(game.mode);
+    if(shared){sharing.active=true;profile.checked=true;}
     skirmish={MapId(map),MatchMode(mode),Difficulty(difficulty),players,fixed,big&&battlefields[map].frontier,paired&&battlefields[map].frontier&&(players==2||eight),eight};
     log.colossal=saved.nav.colossal;log.teams=saved.teams;log.eight=saved.eight;
     checkpointId=key;game=std::move(saved);timeline=std::move(log);
@@ -290,6 +367,7 @@ void App::resumeBattle(){
     selected=std::move(ids[0]);for(int i=0;i<10;++i)groups[i]=std::move(ids[i+1]);
     challenge=game.difficulty;eliteNext=game.career.elite>=0;
     if(game.voyage.active())mission=game.voyage.index;
+    else if(game.nav.colossal&&!game.career.enabled)convoyNext=game.convoy.enabled;
     skies=game.career.weatherMode();daylight=game.career.lightMode;
     if(game.career.enabled&&game.career.province<0){seed=game.nav.seed;rival=game.career.rival;}
     v.area=game.nav;v.center=p;v.span=span;v.yaw=yaw;v.tilt=tilt;

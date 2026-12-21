@@ -2,7 +2,17 @@
 
 Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
 
-[Proposed 3.0 and 4.0 release plan](docs/ROADMAP.md)
+[Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
+
+## Version 3.0.0 | Field Command
+
+This is an unsigned local Windows candidate. Full 3D battles run offline. The separate Fronts LAN board still requires a trusted private network.
+
+- **R then T** at Home opens [Service tours](docs/features/career.md#continuing-past-level-50). Keep leveling without resetting. Complete three repeating tracks for ribbons, titles and XP. Unlock hull finishes through level 100.
+- **S then X** opens Colossal setup. Choose 4 vs 4, turn on repair convoys with **V**, then give [allies orders](docs/features/directives.md) with **Ctrl+F**. Send your army to an island, check the [routes](docs/features/routes.md) and request lift with **Ctrl+L**.
+- [Three linked operations](docs/features/operations.md) teach contested crossings, terrain, storms and escorts. Two [Academy drills](docs/features/academy.md) cover Skyfall and Bastion.
+- Choose [Challenge code](docs/features/challenges.md) in Skirmish to share a setup. In History, jump to a lead change and try the seed again.
+- Press **F9** at Home or while paused for three manual and three recovery slots. **F10** opens graphics, high contrast, shortcut swaps and a local diagnostic export. **F1** opens the 3.0 field guide. See [PLAY.txt](docs/PLAY.txt) and the [native performance test](docs/features/benchmark.md).
 
 ## Version 2.3.0
 
@@ -29,7 +39,7 @@ Select a naval yard or airfield and press **U** to [choose passengers](docs/feat
 
 - Drag-select a mixed group and open **Commands**. Under **Filter selection**, click a type name to keep just those units, or **All** to get every deployed unit of that type. **Back to group** restores the selection. Press **Ctrl+U** to upgrade a single type within the selection. [Upgrade costs and effects](docs/features/command.md#upgrade-a-squad)
 
-- Press **A** at Home for the [Commander Academy](docs/features/academy.md). Learn all 29 trainable units in 42 exercises, then fight a live Easy rival in the last one.
+- Press **A** at Home for the [Commander Academy](docs/features/academy.md). Learn all 29 trainable units in 44 exercises, then fight a live Easy rival in the last one.
 - Press **O** at Skirmish deployment. Choose **Edit steps** to build a repeatable opening or use a learned order. **Deploy with setup** runs it once.
 - Press **W** at deployment to set lighting and weather separately. Click the forecast above the minimap during play to check current effects and the next change.
 - Continue into [operations 07–10](docs/features/operations.md). The last mission puts four commanders on Crown Marsh with 20 outposts and a 30-minute clock.
@@ -129,6 +139,7 @@ After impact, an [orange ring](docs/frames/fallout.png) marks **45 seconds of fa
 - Press **O** at deployment for [Player profiles](docs/frames/profiles.png). By default **Deploy with Auto** trains three engineers, builds four extractors and four reactors, then places your saved layout. Adjust the counts or choose another layout.
 - For an opening that adapts to your play, choose [Quick setup](docs/frames/quick-setup.png) before deploying. Auto starts each match and learns your own choices in the first five minutes. It can train two hover-raiders and a tank until you [teach it a unit mix](docs/features/skirmish.md#teach-your-own-opening). Press **O** to see progress or stop.
 - Press **E**, choose [Auto build](docs/frames/auto-build.png), select a building and type **1–100**. Click **Near HQ** or a map location. Idle engineers with **Help on** share the work as metal arrives. For a saved layout, switch **Solo builder** to **Auto crew**.
+- **B**, **1**, **Shift+Enter** queues every open extractor on land and at sea. **Ctrl+B** then **Extractor** shows the map-wide count and **Build all**. For a crew use **J**, then **Ctrl+E**. A sweep may enter hostile territory.
 - Select a paused building and click [Resume build](docs/frames/resume.png) to send the nearest idle engineer. You can also select an engineer and right-click the site. You keep your progress and pay nothing more.
 - **Share on** lets newly finished or idle factories, naval yards and airfields take waiting orders from matching buildings when resources allow. [Ten orders split across two factories](docs/frames/sharing.png). **Repeat** keeps a queue local.
 - Press **E** for an engineer, then **T** for templates. **Four reactors** queues [four spaced sites](docs/frames/stamps.png) with one map click. For a larger standard, choose **New layout**, pick **Power reactor**, type **50**, click **Add 50**, then **Save layout**. Choose the [saved grid](docs/frames/rollout.png) and click a green preview. Each reactor costs 140 metal when the builder arrives.

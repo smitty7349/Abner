@@ -1,4 +1,6 @@
-# Abner 3.0 and 4.0 | Proposed release plan
+# Abner 3.0 and 4.0 | Release plan
+
+The original proposal below describes the v2.3.0 baseline. See the [Field Command candidate report](validation/field-command.md) for 3.0 implementation, test results and remaining gates.
 
 **Baseline** | Windows x64 v2.3.0 + 75496ebb, December 20, 2026. This is a proposal. Only the items under the current build and its test record are available today.
 

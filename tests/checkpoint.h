@@ -49,6 +49,26 @@ static void checkCheckpoints(){
     assert(!hasCheckpoint(0)&&!loadCheckpoint(resumed,0,out)&&out=="unchanged");
     assert(!saveCheckpoint(g,-1,"")&&!saveCheckpoint(g,3,""));
     {
+        // A Colossal sweep exceeds the old 128-order limit. Reservations and
+        // order ownership must still be present after a save and reload.
+        Game large;
+        large.nav.load(MapId::Starfall,4123,true);large.stationary=true;large.lineup(6);
+        large.reset(MatchMode::Frontier,colossalDefaults);
+        auto& eng=large.add(0,Engineer,large.nav.home(0)+V{7,0});
+        large.team[0].metal=0;
+        auto deposits=freeDeposits(large,eng,eng.p,int(large.seams.size()));
+        assert(deposits.size()==160&&large.stamp(eng,deposits,true,true).empty());
+        assert(saveCheckpoint(large,2,session,2)&&loadCheckpoint(resumed,2,out,2)&&out==session);
+        auto* restored=resumed.get(eng.id);
+        assert(restored&&restored->orders.size()==deposits.size());
+        for(size_t j=0;j<deposits.size();++j){
+            auto& order=restored->orders[j];
+            assert(order.autoBuild&&order.planned==Mine&&sq(order.p-deposits[j].p)==0);
+        }
+        assert(freeDeposits(resumed,*restored,restored->p,160).empty());
+        clearCheckpoint(2,2);out="unchanged";
+    }
+    {
         // Format 3 ended immediately after the session and navigation cache.
         // Create that layout with a queued ferry and a pending capture.
         Game legacy;
@@ -396,9 +416,9 @@ static void checkCheckpoints(){
     assert(saveCheckpoint(g,0,session));
 
     // A second profile can suspend a completely different campaign match.
-    const auto& op=operations.back();
+    const auto& op=operations[9]; // Crown of Tides, the four-way campaign finale.
     g.players=op.sides;g.nav.load(op.map);g.reset(op.mode,op.rules);
-    g.voyage.start(g,int(operations.size())-1);
+    g.voyage.start(g,9);
     for(int i=0;i<102;++i)g.step();
     g.armies[3].combat.salvage=174;
     g.fallout.push_back({g.nav.middle,g.ticks+250,3});
@@ -409,6 +429,38 @@ static void checkCheckpoints(){
     assert(loadCheckpoint(resumed,0,out)&&out==session&&resumed.players==2);
     clearCheckpoint(0);assert(!hasCheckpoint(0)&&hasCheckpoint(2));
     clearCheckpoint(2);assert(!hasCheckpoint(2));
+    {
+        Game linked;
+        const auto& crossing=operations[teamCampaign];
+        linked.nav.load(crossing.map);linked.teams=true;
+        linked.reset(crossing.mode,crossing.rules);linked.voyage.start(linked,teamCampaign);
+        linked.ticks=Convoy::first;linked.convoy.step(linked);
+        linked.ticks+=16*ticksPerSecond;linked.convoy.cover=7;linked.convoy.damage=3;
+        auto& crewman=linked.add(0,Engineer,linked.nav.home(0));
+        crewman.tideReady=Convoy::first+120*ticksPerSecond;
+        assert(saveCheckpoint(linked,2,"convoy")&&loadCheckpoint(resumed,2,out));
+        assert(resumed.get(crewman.id)->tideReady==crewman.tideReady);
+        ++crewman.tideReady;
+        assert(!saveCheckpoint(linked,2,"bad tide"));
+        --crewman.tideReady;
+        assert(resumed.voyage.index==teamCampaign&&resumed.teams&&out=="convoy");
+        assert(resumed.convoy.active()&&resumed.convoy.cover==7&&resumed.convoy.damage==3);
+        assert(dist(resumed.convoy.position(resumed),linked.convoy.position(linked))<.001f);
+        linked.convoy.beach=-1;
+        assert(!saveCheckpoint(linked,2,"invalid")&&loadCheckpoint(resumed,2,out)&&out=="convoy");
+        clearCheckpoint(2);
+    }
+    // Independent files for three manual saves and three autosaves per profile.
+    for(int b=0;b<saveBanks;++b)assert(saveCheckpoint(g,1,"seat"+std::to_string(b),b));
+    assert(!saveCheckpoint(g,1,"invalid",saveBanks)&&!hasCheckpoint(1,-1));
+    std::ofstream(temp/L"Abner"/L"checkpoint-2-5.bin",std::ios::binary|std::ios::trunc)<<"incomplete";
+    assert(!hasCheckpoint(1,5)&&!loadCheckpoint(resumed,1,out,5));
+    assert(saveCheckpoint(g,1,"seat5",5));
+    for(int b=saveBanks-1;b>=0;--b){
+        assert(!hasCheckpoint(0,b)&&hasCheckpoint(1,b));
+        assert(loadCheckpoint(resumed,1,out,b)&&out=="seat"+std::to_string(b));
+        clearCheckpoint(1,b);assert(!hasCheckpoint(1,b));
+    }
     assert(SetEnvironmentVariableW(L"LOCALAPPDATA",old.empty()?nullptr:old.c_str()));
     assert(fs::remove(path.parent_path())&&fs::remove(temp));
 }

@@ -13,13 +13,14 @@ static void checkCampaign(){
     for(int i=0;i<int(operations.size());++i){
         const auto& op=operations[i];
         assert(validRules(op.mode,op.rules));
-        g.nav.load(op.map);g.players=op.sides;g.reset(op.mode,op.rules);
+        g.nav.load(op.map);g.players=op.sides;g.teams=op.teams;g.reset(op.mode,op.rules);
         assert(g.relay==-1&&!g.voyage.active()&&g.mode==op.mode);
         assert(g.players==op.sides&&g.beacons.size()==size_t(op.rules.outposts));
         auto& trip=g.voyage;
         trip.start(g,i);
         g.difficulty=Difficulty::Medium;
-        assert(book.open(i)&&!book.open(i+1));
+        assert(book.open(i)&&book.open(i+1)==(i+1==teamCampaign));
+        assert(g.teams==op.teams&&g.convoy.enabled==op.teams);
         std::array<int,maxOutposts> visits{};
         int waves=g.rules.minutes*60*ticksPerSecond/Voyage::interval;
         for(int n=1;n<=waves;++n){
@@ -87,6 +88,19 @@ static void checkCampaign(){
             secure(7);g.add(0,Tank,home);g.add(0,Cruiser,g.harbor[0]);incomplete();
             g.add(0,Jet,home);
             break;
+        case Feat::Escort:
+            assert(g.find(0,LandingShip)&&g.find(0,LandingShip)->wing==1);
+            g.convoy.raided=1;incomplete();g.convoy.escorted=1;
+            break;
+        case Feat::Raid:
+            assert(!g.find(0,LandingShip));
+            g.convoy.escorted=1;incomplete();g.convoy.raided=1;
+            break;
+        case Feat::Beachhead:
+            assert(g.find(0,Tank)->experimental&&g.find(1,Arty)->experimental);
+            secure(6);g.armies[0].landings=3;incomplete();
+            g.armies[0].landings=4;g.beacons[5].weight[1]=1;incomplete();g.beacons[5].weight[1]=0;
+            break;
         }
         ++g.ticks;trip.step(g);
         assert(trip.achieved&&trip.awards()==3);
@@ -114,6 +128,21 @@ static void checkCampaign(){
     std::ostringstream upgraded;restored.write(upgraded);
     std::istringstream converted(upgraded.str());
     assert(restored.read(converted)&&restored.books[0].next()==6&&restored.books[1].stars()==2);
+    std::istringstream previous("ABNER_LOG 2 40 80 100 0 0 0 0 1\n"
+        "10 10 7 2 1 1 3 2 5 3 7 1 7 2 7 3 1 2 1 1 5 3\n"
+        "1 1 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+    assert(restored.read(previous)&&restored.books[0].next()==teamCampaign&&restored.books[0].bestLevel[9]==3);
+    assert(restored.books[1].stars()==2&&restored.books[2].open(teamCampaign)&&!restored.books[2].open(teamCampaign+1));
+    auto& team=restored.books[2];team.awards[teamCampaign]=3;team.bestLevel[teamCampaign]=1;
+    std::ostringstream invalidArc;restored.write(invalidArc);std::istringstream invalidArcData(invalidArc.str());
+    assert(!restored.read(invalidArcData));
+    team.played=team.wins=1;
+    std::ostringstream validArc;restored.write(validArc);std::istringstream validArcData(validArc.str());
+    assert(restored.read(validArcData)&&team.reinforcement(teamCampaign+1)&&team.open(teamCampaign+1));
+    assert(team.next()==teamCampaign+1);
+    team.awards[teamCampaign+1]=1;assert(team.next()==teamCampaign+2);
+    team.awards[teamCampaign+2]=1;assert(team.next()==0);
     auto& first=operations.front();g.nav.load(first.map);g.reset(first.mode,first.rules);
     for(auto& bot:g.bots)bot=false;
     g.voyage.start(g,0);

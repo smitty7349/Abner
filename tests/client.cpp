@@ -1527,6 +1527,23 @@ void App::testClient(){
     }
     #include "route_client.h"
     #include "challenge_client.h"
+    {
+        auto before=profiles;
+        auto savedCommander=commander();
+        commander()=Commander{};
+        Journal j;j.measured=true;j.armies[0].trained[Gunship]=5;
+        commander().history.push_front(j);
+        auto& p=profiles.plan(game.mode);
+        p=OpeningProfile{};p.useSteps=true;p.steps={Engineer,Mine,Field};
+        action(Start);
+        ensure(game.botStyle.samples==1&&game.botStyle.preference[Gunship]==100&&game.botStyle.opening==p.steps);
+        p.steps={Engineer,Mine,Yard};
+        ensure(game.botStyle.opening.back()==Field);
+        action(Practice);
+        ensure(game.practice&&!game.botStyle.personalized());
+        commander()=std::move(savedCommander);profiles=std::move(before);
+        log<<"Passed deployment profile snapshot, local army mix and practice isolation.\n";
+    }
     game.bots[1]=true;action(Start);
     r.resize(1920,1080,v);v.span=v.maxSpan();v.center=game.nav.middle;v.adjust();
     for(int i=0;i<320;++i)game.add(i%2,Kind((i/2)%12),{9.f+float(i%40)*4,15.f+float(i/40)*11}).sight=2;

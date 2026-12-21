@@ -415,6 +415,59 @@ static void checkCheckpoints(){
     reject(withChecksum(original.substr(0,ledger))); // missing v10 ledger
     assert(saveCheckpoint(g,0,session));
 
+    {
+        // Resume must use the deployment snapshot even if the player's
+        // learned preferences have changed since the save.
+        Game adaptive;
+        adaptive.career.paint=6;
+        adaptive.ticks=100;
+        assert(saveCheckpoint(adaptive,0,session));
+        auto prior=read();
+        assert(prior[8]==12);
+        auto& style=adaptive.botStyle;
+        style.opening={Engineer,Mine,Power,Yard};
+        style.samples=10;style.stance=2;style.rally=1;
+        style.preference[Cruiser]=100;style.upgrades={{Power,2}};
+        adaptive.recon[1].count[Leviathan]=adaptive.recon[1].water[Leviathan]=1;
+        adaptive.recon[1].count[Bomber]=4;
+        adaptive.recon[1].seenAt[Bomber]=95;
+        assert(saveCheckpoint(adaptive,0,session));
+        auto snapshot=read();
+        assert(snapshot[8]==13&&loadCheckpoint(resumed,0,out)&&out==session);
+        assert(resumed.botStyle.opening==style.opening&&resumed.botStyle.preference==style.preference);
+        assert(resumed.botStyle.samples==10&&resumed.botStyle.stance==2&&resumed.botStyle.rally==1);
+        assert(resumed.recon[1].count[Bomber]==4&&resumed.recon[1].seenAt[Bomber]==95);
+        assert(!resumed.recon[0].count[Bomber]&&resumed.recon[1].water[Leviathan]==1);
+        assert(resumed.botStyle.upgrades.size()==1&&resumed.botStyle.upgrades[0].kind==Power);
+        assert(saveCheckpoint(resumed,0,out)&&read()==snapshot);
+
+        // Version 13 appends to version 12. A valid checksum must not
+        // allow an invalid opening or a sighting from a future tick.
+        const size_t start=prior.size()-sizeof(uint64_t);
+        auto rejectField=[&](size_t offset,unsigned char value){
+            auto data=snapshot.substr(0,snapshot.size()-sizeof(uint64_t));
+            data.at(offset)=char(value);
+            reject(withChecksum(data));
+        };
+        rejectField(start,25);
+        rejectField(start+sizeof(uint32_t),Tank);
+        const size_t samples=start+sizeof(uint32_t)+style.opening.size()*sizeof(int);
+        rejectField(samples,11);
+        rejectField(samples+(3+Cruiser)*sizeof(int),101);
+        rejectField(samples+(3+MeshCount+Tank)*sizeof(int),1); // no allied wing
+        rejectField(samples+(3+6*MeshCount+Bomber)*sizeof(int),101);
+        write(prior);
+        assert(loadCheckpoint(resumed,0,out)&&!resumed.botStyle.personalized()&&!resumed.botStyle.samples);
+        assert(!resumed.recon[1].count[Bomber]&&!resumed.recon[1].seenAt[Bomber]);
+        style={};
+        assert(saveCheckpoint(adaptive,0,session)&&read()[8]==13); // Recon only
+        adaptive.recon[1].count[Bomber]=-1;
+        assert(!saveCheckpoint(adaptive,0,session));
+        adaptive.recon={};
+        style.preference[Tank]=-1;
+        assert(!saveCheckpoint(adaptive,0,session));
+        assert(saveCheckpoint(g,0,session));
+    }
     // A second profile can suspend a completely different campaign match.
     const auto& op=operations[9]; // Crown of Tides, the four-way campaign finale.
     g.players=op.sides;g.nav.load(op.map);g.reset(op.mode,op.rules);

@@ -159,6 +159,7 @@ void App::reset(MatchMode mode,bool training,const MatchRules* fixedRules){
     if(fixedRules)game.reset(mode,*fixedRules);
     else if(training)game.reset(mode);
     else game.reset(mode,game.nav.colossal?profiles.current().colossal:profiles.current().matches[int(mode)]);
+    if(!training)game.botStyle=learnStyle(profiles.plan(game.mode),commander(),game.mode);
     game.space.drops.enabled=!training;
     game.combatRewards=!training;
     if(game.nav.id==v.area.id&&game.nav.colossal==v.area.colossal&&oldCount!=game.beacons.size())r.bakeScenery(game);

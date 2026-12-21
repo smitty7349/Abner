@@ -1,5 +1,6 @@
 #include "commander.h"
 #include "challenge.h"
+#include "learned_style.h"
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -186,6 +187,7 @@ Reward Commander::finish(Game& game,Journal journal,int day){
     journal.economy=journal.measured=game.completeRecords;
     journal.firstRival=c.enabled?c.rival:0;
     journal.armies=game.armies;journal.uplinks=game.orbit.won;
+    if(journal.measured&&journal.teams)journal.playerTraining=game.playerTraining;
     history.push_front(std::move(journal));if(history.size()>10)history.pop_back();
     return r;
 }
@@ -264,8 +266,11 @@ bool Journal::readArmy(std::istream& in,bool allowEconomy){
     return true;
 }
 void Commander::write(std::ostream& out)const{
+    bool personal=std::any_of(history.begin(),history.end(),[](const Journal& j){
+        return j.teams&&j.measured&&j.playerTraining!=std::array<int,MeshCount>{};
+    });
     bool coded=std::any_of(history.begin(),history.end(),[](const Journal& j){return !j.challengeCode.empty();});
-    bool command=coded||paint>=6||prestige||xp>100000000||serviceTitle||ribbons!=std::array<int,3>{}||
+    bool command=personal||coded||paint>=6||prestige||xp>100000000||serviceTitle||ribbons!=std::array<int,3>{}||
         tourProgress!=std::array<int,3>{}||retired[0]!=0||academy>=(1ull<<42)||elite>=(1<<10);
     bool giant=command||std::any_of(history.begin(),history.end(),[](const Journal& j){return j.colossal||j.teams;});
     bool combat=giant||flagships||veterans||salvage||medals>63||
@@ -282,7 +287,7 @@ void Commander::write(std::ostream& out)const{
     bool extended=combat||specialists||expanded||academy||faction||world.planet||world.turns;
     for(int n:service)extended|=n>0;
     for(auto& d:other)extended|=d.turns>0;
-    const int version=coded?10:command?9:giant?8:combat?7:specialists?6:expanded?5:academy?4:extended?3:2;
+    const int version=personal?11:coded?10:command?9:giant?8:combat?7:specialists?6:expanded?5:academy?4:extended?3:2;
     out<<"ABNER_CAREER "<<version<<' '<<lastCheckpoint<<'\n';
     if(version>=9){for(auto id:retired)out<<id<<' ';out<<'\n';}
     if(version>=4)out<<academy<<'\n';
@@ -309,13 +314,21 @@ void Commander::write(std::ostream& out)const{
         j.write(out);
         if(giant)out<<j.colossal<<' '<<j.teams<<' '<<j.eight<<'\n';
         j.writeArmy(out);
-        if(coded)out<<(j.challengeCode.empty()?"-":j.challengeCode)<<'\n';
+        if(version>=10)out<<(j.challengeCode.empty()?"-":j.challengeCode)<<'\n';
+        // Keep the shared Fronts ledger unchanged. Older team entries in
+        // this career have zero personal counts and do not teach the AI.
+        if(version>=11&&j.teams&&j.measured){
+            const auto& trained=j.playerTraining;
+            out<<std::count_if(trained.begin(),trained.end(),[](int n){return n!=0;});
+            for(int i=0;i<MeshCount;++i)if(trained[i])out<<' '<<i<<' '<<trained[i];
+            out<<'\n';
+        }
     }
 }
 bool Commander::read(std::istream& in){
     Commander c;
     string magic;int ver,count;
-    if(!(in>>std::setw(20)>>magic>>ver>>c.lastCheckpoint)||magic!="ABNER_CAREER"||ver<1||ver>10||c.lastCheckpoint<0)return false;
+    if(!(in>>std::setw(20)>>magic>>ver>>c.lastCheckpoint)||magic!="ABNER_CAREER"||ver<1||ver>11||c.lastCheckpoint<0)return false;
     if(ver>=9)for(auto& id:c.retired)if(!(in>>id)||id<0)return false;
     auto take=[&](int& n,int limit=100000000){return bool(in>>n)&&n>=0&&n<=limit;};
     if(ver>=4&&(!(in>>c.academy)||c.academy>=(1ull<<(ver>=9?exerciseCount:ver>=6?42:30))||(ver==4&&!c.academy)))return false;
@@ -365,6 +378,16 @@ bool Commander::read(std::istream& in){
                 Challenge setup;
                 if(!Challenge::decode(code,setup)||!setup.matches(j))return false;
                 j.challengeCode=code;
+            }
+        }
+        if(ver>=11&&j.teams&&j.measured){
+            int entries,previous=-1;
+            if(!take(entries,MeshCount))return false;
+            for(int i=0;i<entries;++i){
+                int k;
+                if(!take(k,MeshCount-1)||k<=previous||!trainedUnit(Kind(k))||
+                   !take(j.playerTraining[k],j.armies[0].trained[k])||!j.playerTraining[k])return false;
+                previous=k;
             }
         }
     }

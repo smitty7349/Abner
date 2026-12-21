@@ -1,7 +1,17 @@
-ABNER  /  BREAKWATER                                       VERSION 3.0.0
+ABNER  /  BREAKWATER                                       VERSION 3.0.1
 Windows x64  |  Offline single-player and private LAN Fronts
 
 FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+
+NEW IN 3.0.1
+Computer commanders blend your local opening, upgrade preferences and
+recent unit choices with their own plans. They change production after
+identifying opponents, share coverage across allied HQs and send nearby
+defenders to intercept raids. Training stays separate.
+
+Checkpoints can now include the match's AI plan and remembered sightings.
+New team results keep your own HQ's production separate for learning.
+Keep a backup before switching to an earlier executable.
 
 NEW IN 3.0.0
 

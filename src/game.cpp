@@ -125,6 +125,7 @@ void Game::reset(MatchMode choice,const MatchRules& settings){
     relay=-1;
     voyage={};
     convoy={};
+    playerTraining={};botStyle={};recon={};
     opener={};openingLayoutSent=false;observed.clear();lesson={};
     mode=mapMode(choice);
     rules=mode==choice&&validRules(mode,settings)?settings:defaultMatches()[int(mode)];
@@ -1059,6 +1060,7 @@ void Game::industry(Entity& e){
     auto trained=[&](Kind type){
         ++t.units;
         ++armies[e.side].trained[type];
+        if(teams&&!e.side&&!e.wing&&!bots[0]&&!practice)++playerTraining[type];
         if(!e.side){
             ++career.trained;++career.made[type];
             if(spec[type].domain==Sea)++career.naval;

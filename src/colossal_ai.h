@@ -10,7 +10,7 @@ struct CommandWing {
     bool owns(const Entity& e)const{return e.side==side&&e.wing==wing&&e.hp>0;}
 };
 template<class Build>
-static bool developColossal(Game& g,const CommandWing& post,Build& build,float& save){
+static bool developColossal(Game& g,const CommandWing& post,const Roster& army,Build& build,float& save){
     int s=post.side;
     const auto& grid=g.team[s];
     const bool easy=g.difficulty==Difficulty::Easy,hard=g.difficulty==Difficulty::Hard;
@@ -67,7 +67,13 @@ static bool developColossal(Game& g,const CommandWing& post,Build& build,float& 
         };
         if(capacity<reserve&&request(Power,sites[Power]+1))continue;
         if(!idle)break;
-        if(request(Mine,1)||request(Factory,1)||request(Mine,3))continue;
+        if(request(Mine,1))continue;
+        if(!post.project){
+            Kind priority=army.missingLine(g,sites);
+            if(priority==MeshCount)priority=nextOpening(g,sites);
+            if(priority!=MeshCount&&request(priority,sites[priority]+1))continue;
+        }
+        if(request(Factory,1)||request(Mine,3))continue;
         if(post.project){
             if(request(Core,1)||request(Power,1)||request(Mine,5))continue;
             break;
@@ -162,6 +168,8 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
     static constexpr Kind air[]={Gunship,Jet,Gunship,Bomber,Phantom,Jet,Gunship,Swarm,Valkyrie};
     int airTarget=limit/((style==Vale||army.siege)?3:4);
     int fleetTarget=g.beacons.size()>5?limit/(style==Ibis?4:6):min(6,limit/5);
+    if(army.armor>=4||army.subs>=4)airTarget=max(airTarget,limit/3);
+    if(army.fleet+army.offshore>=4)fleetTarget=max(fleetTarget,limit/4);
     int groundTarget=limit-fleetTarget-airTarget;
     // Busy cheap lines can consume every metal tick. Bank the first landing
     // and a flagship between waves. The allied wing leaves unique units to
@@ -209,7 +217,7 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
                 continue;
             }
         }
-        k=army.adapt(g.difficulty,e.k,k);
+        k=army.choose(g,e,k,save,post.power);
         if(t.metal>=save+spec[k].cost&&t.freePower()>=post.power+drain(k)&&g.enqueue(e,k).empty())army.include(k);
     }
 }
@@ -223,22 +231,47 @@ static void respondToThreats(Game& g,int side,int wing){
         if(e.side==side||!e.up()||g.seen(e,side)!=2||!e.experimental||(e.k!=Arty&&e.k!=Tank))continue;
         if(!siege||(e.k!=siege->k?e.k==Arty:sq(e.p-base)<sq(siege->p-base)))siege=&e;
     }
-    if(!siege&&!g.convoy.active())return;
+    // Peel a small local screen off the march when a raid is identified.
+    // Do not divert a flag carrier, an assigned ally or a convoy escort.
+    Entity* raid=nullptr;
+    if(!siege&&!g.convoy.active()&&g.difficulty!=Difficulty::Easy&&g.mode!=MatchMode::Flags){
+        float closest=32*32;
+        for(auto& e:g.all){
+            if(e.side==side||!e.up()||g.seen(e,side)!=2||!trainedUnit(e.k)||!e.type().damage)continue;
+            float d=sq(e.p-base);
+            if(d<closest){closest=d;raid=&e;}
+        }
+    }
+    if(!siege&&!raid&&!g.convoy.active())return;
     auto& order=g.directives.orders[wing];
     vector<Entity*> available;
     for(auto& e:g.all){
         if(e.side!=side||e.wing!=wing||!responsive(g,e)||e.orders.size()>1||
            (!side&&order.contains(e.id)))continue;
-        if(e.plane()||e.k==Leviathan||e.k==Raider||e.type().domain==Sea||e.k==Arty)
-            available.push_back(&e);
+        if(raid){
+            if(sq(e.p-base)>45*45||!g.canHit(e,*raid))continue;
+            if(!e.orders.empty()&&e.orders.front().focus&&e.orders.front().focus!=raid->id)continue;
+        }else if(!e.plane()&&e.k!=Leviathan&&e.k!=Raider&&e.type().domain!=Sea&&e.k!=Arty)continue;
+        available.push_back(&e);
     }
     auto send=[&](V point,int count,Entity* target){
+        auto priority=[&](const Entity& u){
+            int eta=travelTicks(u,point);
+            if(!raid)return eta;
+            if(!u.orders.empty()&&u.orders.front().focus==raid->id)return -1;
+            bool specialist=raid->plane()?u.k==Truck||u.k==Jet:
+                submarine(raid->k)?u.k==Boat||u.k==Gunship:
+                raid->k==Arty?u.k==Raider||u.k==Gunship:
+                g.targetClass(*raid)==OnWater?submarine(u.k):u.k==Gunship||u.k==Tank;
+            return eta+(specialist?0:4*ticksPerSecond);
+        };
         std::stable_sort(available.begin(),available.end(),[&](auto* a,auto* b){
-            return travelTicks(*a,point)<travelTicks(*b,point);
+            return priority(*a)<priority(*b);
         });
         for(auto it=available.begin();count&&it!=available.end();){
             auto& u=**it;
             V slot{};
+            if(raid&&!u.orders.empty()&&u.orders.front().focus==raid->id){--count;++it;continue;}
             if(target){
                 if(!g.canHit(u,*target)||(!u.plane()&&dist(u.p,point)>u.type().range&&
                    !canRespond(g,u,point,2))){++it;continue;}
@@ -250,6 +283,7 @@ static void respondToThreats(Game& g,int side,int wing){
             }else ++it;
         }
     };
+    if(raid)send(raid->p,g.difficulty==Difficulty::Hard?2:1,raid);
     if(siege)send(siege->p,g.difficulty==Difficulty::Hard?4:2,siege);
     if(g.convoy.active())send(g.convoy.position(g),g.convoy.side==side?4:3,nullptr);
 }
@@ -336,7 +370,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
                (d==Sea&&(!origin||origin!=a.water))||(e.loading&&!a.land))continue;
             float distance=dist(e.p,b.p);
             bool own=b.owner==s;
-            float score=-distance/(e.plane()?10.f:6.f);
+            float score=-distance/(e.plane()?10.f:6.f)+rallyBias(g,e,b.p,base);
             if(e.loading&&a.landing)score+=120;
             if(e.plane()&&!e.loading){
                 score+=(a.rivals?100:0)+6*min(8,a.strength)-32*a.air;
@@ -369,7 +403,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
         if(e.plane())++a.air;
         else a.strength+=captureWeight(e.k);
         bool hold=sq(e.p-b.p)<Beacon::radius*Beacon::radius;
-        e.setStance(hold&&b.owner==s?Stance::Defense:e.type().damage?Stance::Attack:Stance::Balanced);
+        e.setStance(hold&&b.owner==s?Stance::Defense:marchingStance(g,e));
         if(hold)continue;
         if(d==Sea&&a.offshore){
             if(sq(e.p-a.sea)>9)g.command(e,a.sea);
@@ -425,7 +459,7 @@ static void runFront(Game& g,int s,int wing,int style){
         return;
     }
     Roster army(g,s,wing);
-    int crew=g.nav.colossal&&industry?(easy?4:hard?8:6):2;
+    int crew=g.nav.colossal&&industry?(easy?4:hard?8:6):max(2,openingCrew(g));
     if(workers<crew&&army.total<post.limit&&hq->queue.empty()&&hq->disabledUntil<=g.ticks&&
        (!workers||(grid.freePower()>post.power+1&&grid.metal>=bank+spec[Engineer].cost+spec[Mine].cost))&&
        (!allied||(grid.freePower()>post.power&&grid.metal>=bank+spec[Engineer].cost))&&
@@ -457,9 +491,10 @@ static void runFront(Game& g,int s,int wing,int style){
     };
     float save=0;
     if(project)researchColossal(g,post,army);
-    bool placed=developColossal(g,post,build,save);
+    bool placed=developColossal(g,post,army,build,save);
     bool investing=research&&!placed&&!save&&researchColossal(g,post,army);
-    if(!investing&&!allied&&!easy&&!placed&&!save&&grid.metal>bank+700&&g.time>150){
+    if(!investing&&!allied&&!easy&&!placed&&!save&&grid.metal>bank+700&&g.time>150&&
+       !learnedUpgrade(g,s,wing,bank+500)){
         for(auto& e:g.all)if(post.owns(e)&&e.up()&&e.tier<(hard?3:2)&&
            (e.k==HQ||e.k==Core||e.canShare())&&grid.metal>=bank+500+e.upgradeCost()&&
            (!g.career.enabled||grid.crystals>=crystalCost(e))&&g.upgrade(e,wing!=0).empty())break;

@@ -15,7 +15,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=12;
+constexpr uint32_t legacyFormat=3,format=13;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -490,6 +490,41 @@ void recordCombat(IO& io,G& g){
     }
 }
 
+bool adaptiveMatch(const Game& game){
+    const auto& style=game.botStyle;
+    constexpr std::array<int,MeshCount> empty{};
+    if(game.playerTraining!=empty||style.personalized()||style.samples||style.preference!=empty||style.stance!=-1)return true;
+    for(const auto& m:game.recon)if(m.count!=empty||m.seenAt!=empty||m.water!=empty)return true;
+    return false;
+}
+
+// Freeze the opening and production mix at deployment. Each side remembers
+// only aggregate sightings. An older checkpoint starts with neither.
+template<class IO,class G>
+void recordAdaptation(IO& io,G& g){
+    auto& style=g.botStyle;
+    io.list(style.opening,24,[&](auto& k){io(k);require(k==Engineer||building(k));});
+    io(style.samples,style.stance,style.rally,style.preference,g.playerTraining);
+    for(int i=0;i<MeshCount;++i)if(g.playerTraining[i]){
+        require(g.teams&&trainedUnit(Kind(i))&&between(g.playerTraining[i],1,g.armies[0].trained[i]));
+    }
+    require(between(style.samples,0,10)&&between(style.stance,-1,2)&&between(style.rally,0,2));
+    for(int n:style.preference)require(between(n,0,100));
+    for(int side=0;side<maxSides;++side){
+        auto& m=g.recon[side];
+        io(m.count,m.seenAt,m.water);
+        for(int k=0;k<MeshCount;++k){
+            require(between(m.count[k],0,maxEntities)&&between(m.seenAt[k],0,g.ticks));
+            require(between(m.water[k],0,m.count[k]));
+            require(side<g.players||(!m.count[k]&&!m.seenAt[k]));
+        }
+    }
+    io.list(style.upgrades,2*(ShieldHub-HQ+1),[&](auto& goal){
+        io(goal.kind,goal.tier);
+        require(goal.kind>=HQ&&goal.kind<=ShieldHub&&between(goal.tier,2,3));
+    });
+}
+
 // The checksum detects accidental corruption. Validate the payload on its
 // own merits before handing anything to the live simulation.
 uint64_t checksum(const string& bytes){
@@ -596,7 +631,7 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         const bool large=game.nav.colossal||game.teams||!game.barrages.empty()||
             std::any_of(game.all.begin(),game.all.end(),[](auto& e){return e.experimental;});
         const bool command=game.career.paint>=6||game.voyage.index>=10||game.career.elite>=10||game.convoy.enabled||game.directives.changed();
-        const uint32_t version=command?format:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
+        const uint32_t version=adaptiveMatch(game)?format:command?12:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
         record(out,game,extra);
@@ -607,6 +642,7 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         if(version>=8)require(game.recovery.archive(out,game));
         if(version>=10)recordCombat(out,game);
         if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
+        if(version>=13)recordAdaptation(out,game);
         uint64_t sum=checksum(bytes);
         bytes.append(reinterpret_cast<const char*>(&sum),sizeof(sum));
         if(!replaceFile(path,bytes))return false;
@@ -635,6 +671,7 @@ bool loadCheckpoint(Game& game,int slot,string& extra,int bank){
             for(auto& army:restored.armies)army.combat.partial=true;
         }
         if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
+        if(snap.version>=13)recordAdaptation(in,restored);
         require(in.at==snap.bytes.size());
         game=std::move(restored);
         extra=std::move(session);

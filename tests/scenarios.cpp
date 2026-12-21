@@ -1292,7 +1292,11 @@ static void checkFlagships(){
 }
 #include "recovery.h"
 #include "specialists.h"
+#include "learned_style.h"
+#include "adaptive_ai.h"
 int main(){
+    checkLearnedStyle();
+    checkAdaptiveAI();
     checkRoutes();
     checkChallenges();
     checkSpecialists();

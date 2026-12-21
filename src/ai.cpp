@@ -1,34 +1,42 @@
 #include "game.h"
 #include "dominion.h"
+#include "templates.h"
 namespace riven {
+#include "counterplay.h"
 // One snapshot per decision, updated as each production line makes a choice.
 // A radar blip does not tell the AI which type of unit is approaching.
-struct Roster {
+struct Roster : Opposition {
     int total=0,ground=0,air=0,sea=0;
-    int aircraft=0,subs=0,armor=0,siege=0;
-    std::array<int,MeshCount> count{};
+    std::array<int,MeshCount> count{},coverage{};
     void include(Kind k){
-        ++total;++count[k];
+        ++total;++count[k];++coverage[k];
         if(spec[k].domain==Air)++air;
         else if(spec[k].domain==Sea)++sea;
         else if(k!=Engineer)++ground;
     }
-    Roster(const Game& g,int side,int wing=0){
+    Roster(Game& g,int side,int wing=0){
         for(const auto& e:g.all)if(e.hp>0){
             if(e.side==side){
-                if(e.wing!=wing)continue;
+                // Share coverage and committed orders across HQs. Each wing
+                // still has its own force limit, transport plan and style.
+                if(e.wing!=wing){
+                    if(trainedUnit(e.k))++coverage[e.k];
+                    for(const auto& job:e.queue){
+                        ++coverage[job.kind];
+                        for(Kind k:job.cargo)++coverage[k];
+                    }
+                    continue;
+                }
                 if(trainedUnit(e.k))include(e.k);
                 for(auto& job:e.queue){
                     include(job.kind);
                     if(g.nav.colossal||g.teams)for(Kind passenger:job.cargo)include(passenger);
                 }
             }else if(e.up()&&g.seen(e,side)==2){
-                if(e.plane()&&e.type().damage)++aircraft;
-                if(submarine(e.k))++subs;
-                if(e.k==Tank||e.k==Behemoth||e.k==Arty)++armor;
-                if(e.experimental&&(e.k==Arty||e.k==Tank))++siege;
+                observe(g,e);
             }
         }
+        remember(g,side);
     }
     // Give an established career fleet a single support sub. Queued ships
     // are already in this snapshot, so a second yard won't duplicate it.
@@ -66,23 +74,82 @@ struct Roster {
         }
         return planned;
     }
-    Kind adapt(Difficulty level,Kind line,Kind planned)const{
-        if(level==Difficulty::Easy||flagship(planned)||planned==Ferry||planned==ShieldPack)return planned;
-        // Preserve the first two capture units. A hard rival reacts to the
-        // first contact, a medium rival waits to see a group.
-        int threshold=level==Difficulty::Hard?1:2;
-        if(siege&&line==Field&&count[Gunship]<min(8,2+2*siege))return Gunship;
-        if(line==Factory&&count[Raider]+count[Tank]<2)return planned;
-        if(aircraft>=threshold&&count[Truck]+count[Jet]<min(4,(aircraft+1)/2)){
-            if(line==Field)return Jet;
-            if(line==Factory)return Truck;
+    // Counter a gap first. The count already includes committed jobs, so
+    // three idle factories will not all answer the same bomber.
+    Kind choose(Game& g,const Entity& line,Kind planned,float reserve,int power=0)const{
+        if(flagship(planned)||planned==Ferry||planned==LandingShip)return planned;
+        int s=line.side;
+        const auto& t=g.team[s];
+        auto canPay=[&](Kind k){
+            return t.freePower()>=power+drain(k)&&t.metal>=reserve+spec[k].cost&&g.canEnqueue(line,k).empty();
+        };
+        bool capture=line.k==Factory&&count[Raider]+count[Tank]<2;
+        if(capture&&(planned==Raider||planned==Tank))return planned;
+        int minimum=threshold(g.difficulty);
+        int best=0;
+        Kind answer=MeshCount;
+        auto consider=[&](Kind k,int strength,int have,int urgency){
+            if(strength<minimum)return;
+            int required=min(12,(strength+1)/2);
+            if(have>=required)return;
+            int score=urgency+min(10,required-have)*6+(!have?16:0);
+            if(score>best&&canPay(k)){answer=k;best=score;}
+        };
+        int flak=coverage[Truck]+coverage[Jet]+coverage[Cruiser]+coverage[Phantom];
+        int patrol=coverage[Boat]+coverage[Gunship];
+        if(line.k==Factory&&!capture){
+            consider(Truck,aircraft,flak,85);
+            consider(Raider,known[Arty]+siege*2,coverage[Raider],70);
+            consider(Arty,bunkers+offshore,coverage[Arty]+coverage[Bomber],64);
+            consider(Tank,light,coverage[Tank]+coverage[Vanguard],62);
+        }else if(line.k==Field||line.k==Leviathan){
+            consider(Jet,known[Phantom],coverage[Jet],95);
+            consider(Jet,aircraft,flak,85);
+            consider(Gunship,subs,patrol,74);
+            consider(Gunship,armor+water[LandingShip],coverage[Gunship],siege?120:72);
+            // Eclipse can attack outside mobile and fixed flak range.
+            if(!coverage[Eclipse])consider(Eclipse,known[Truck]+known[Flak],0,76);
+            consider(Bomber,bunkers,coverage[Bomber]+coverage[Arty],60);
+        }else if(line.k==Yard){
+            consider(Sweeper,known[Mole],coverage[Sweeper],78);
+            consider(Boat,subs,patrol,90);
+            consider(Sub,fleet+offshore,coverage[Sub]+coverage[GhostSub],80);
+            consider(Cruiser,aircraft,flak,68);
+            consider(Ship,bunkers+offshore,coverage[Ship]+coverage[Arty],52);
         }
-        if(subs&&count[Boat]+count[Gunship]<min(3,subs)){
-            if(line==Yard)return Boat;
-            if(line==Field)return Gunship;
+        if(answer!=MeshCount)return answer;
+        if(planned==ShieldPack)return planned;
+
+        // Mix a learned share with each wing's own strategy. A preference is
+        // never a reason to wait for technology or buy empty transports.
+        if(!capture&&g.botStyle.personalized()){
+            int branch=line.k==Factory?ground:line.k==Yard?sea:air;
+            int share=40+10*((g.seat(s,line.wing)+g.nav.seed)%3);
+            int sum=0;
+            Kind favorite=MeshCount;
+            int gap=0;
+            std::array<int,MeshCount> votes{};
+            for(int i=0;i<slotsFor(line.k);++i){
+                Kind k=product(line.k,i);
+                int weight=g.botStyle.preference[k];
+                if(!weight||flagship(k)||k==Ferry||k==LandingShip||k==Salvager||k==Sweeper||
+                   (heavy(k)&&!t.core))continue;
+                if((k==Truck||k==Jet)&&!aircraft&&count[k]>=1)continue;
+                if((k==Sub||k==GhostSub)&&!fleet&&count[k]>=1)continue;
+                if((k==ShieldPack||k==Valkyrie)&&ground<3*(count[k]+1))continue;
+                sum+=weight;
+                votes[k]=weight;
+            }
+            if(sum)for(int i=0;i<slotsFor(line.k);++i){
+                Kind k=product(line.k,i);
+                int weight=votes[k];
+                if(!weight)continue;
+                int deficit=weight*(branch+1)*share-count[k]*sum*100;
+                if(deficit>gap&&canPay(k)){gap=deficit;favorite=k;}
+            }
+            if(favorite!=MeshCount)return favorite;
         }
-        if(line==Field&&armor>=threshold&&count[Gunship]<min(3,(armor+1)/2))return Gunship;
-        return planned;
+        return g.nav.colossal||g.teams?planned:specialist(g,line,planned,reserve);
     }
 };
 
@@ -116,6 +183,8 @@ static void commission(Game& g,int side,Kind special,Roster& army,float& save){
     if(special!=MeshCount&&tryUnit(special,special==Tempest?Field:special==Leviathan?Yard:Factory))return;
     if(g.time<150||army.ground<2)return;
     auto& trained=g.armies[side].trained;
+    if(army.air&&army.known[Truck]+army.known[Flak]>=2&&
+       !army.count[Eclipse]&&!trained[Eclipse]&&tryUnit(Eclipse,Field))return;
     if(army.air&&!army.count[Bomber]&&!trained[Bomber]&&tryUnit(Bomber,Field))return;
     if(army.sea&&!army.count[Ship]&&!trained[Ship])tryUnit(Ship,Yard);
 }
@@ -243,11 +312,13 @@ static void recruitFrontier(Game& g,int s,float save,Roster& army,int style){
             k=lift?Ferry:army.air>=2&&!count[Jet]?Jet:Gunship;
         }
         else if(e.k==Yard&&army.sea<limit/4&&army.needsSupport(g,t,save))k=Sub;
+        else if(e.k==Yard&&army.ground>=2&&army.sea<limit/4&&
+                max({army.subs,army.fleet,army.known[Mole],army.offshore})>=army.threshold(g.difficulty))k=Boat;
         else if(e.k==Yard&&style==Ibis&&army.ground>=2&&army.sea<limit/4)
             k=army.sea%2?Boat:t.core?Ship:Cruiser;
         else if(e.k==Yard&&army.sea<2&&army.ground>=4)k=army.sea&&t.core?Ship:Cruiser;
         else continue;
-        k=army.specialist(g,e,army.adapt(g.difficulty,e.k,k),save);
+        k=army.choose(g,e,k,save);
         if(t.metal>=save+spec[k].cost&&t.freePower()>=drain(k)&&g.enqueue(e,k).empty())army.include(k);
     }
 }
@@ -307,7 +378,7 @@ static void playFrontier(Game& g,int s,V base,int style){
             if(!island[i]&&(e.type().domain==Sea||landed))continue;
             const auto& b=g.beacons[i];
             float d=dist(e.p,b.p);
-            float score=-d/g.nav.scale;
+            float score=-d/g.nav.scale+rallyBias(g,e,b.p,base);
             if(d<Beacon::radius||(!e.orders.empty()&&e.orders.front().beacon==i))score+=32;
             if(e.plane()){
                 score+=(rival[i]?100:0)+15*min(4,b.weight[s]+assigned[i])-75*support[i];
@@ -339,7 +410,7 @@ static void playFrontier(Game& g,int s,V base,int style){
         else assigned[goal]+=captureWeight(e.k,e.fixed);
         const auto& b=g.beacons[goal];
         bool holding=dist(e.p,b.p)<Beacon::radius-1;
-        e.setStance(holding&&b.owner==s?Stance::Defense:e.type().damage?Stance::Attack:Stance::Balanced);
+        e.setStance(holding&&b.owner==s?Stance::Defense:marchingStance(g,e));
         // Stable slots share navigation fields and avoid restarting a trip
         // every time the AI reassesses the map.
         V p=b.p+unit(e.id*2.4f)*(2.f+float(e.id%5));
@@ -387,7 +458,9 @@ void Game::bot(int s){
     int workers=0;
     for(auto& e:all)if(e.side==s&&e.k==Engineer&&e.up())++workers;
     bool expand=hard&&find(s,Factory,false)&&t.freePower()>1&&t.metal>=spec[Engineer].cost;
-    if((!workers||(workers<2&&expand))&&hq->queue.empty())enqueue(*hq,Engineer);
+    // Do not let an extra worker consume the money for the first income source.
+    bool extra=workers<openingCrew(*this)&&t.freePower()>1&&t.metal>=spec[Engineer].cost+spec[Mine].cost;
+    if((!workers||extra||(workers<2&&expand))&&hq->queue.empty())enqueue(*hq,Engineer);
 
     // A fixed HQ can restore nearby power. Only send a hover engineer offshore.
     bool hqBusy=hq->pendingSite()||std::any_of(all.begin(),all.end(),[&](auto& site){
@@ -424,6 +497,8 @@ void Game::bot(int s){
         return place(*b,k,p,true).empty();
     };
     Roster army(*this,s);
+    std::array<int,MeshCount> started{};
+    for(const auto& e:all)if(e.side==s&&e.hp>0&&e.k>=Mine&&e.k<=ShieldHub&&!e.experimental)++started[e.k];
     Kind capital=army.flagshipPlan(*this,s,style);
     if(!buildingPower&&(t.powerWait||t.freePower()<(capital==MeshCount?4:drain(capital)))){
         for(V site: {V{24,106},V{22,90},V{30,108},V{18,92},V{46,108},V{12,102},V{38,88}})
@@ -435,7 +510,7 @@ void Game::bot(int s){
     }
     struct Site{Kind k;V p;};
     const Site yard{Yard,{34,75}},airfield{Field,{36,107}};
-    bool airFirst=hill||frontier||(!easy&&army.aircraft>=(hard?1:2));
+    bool airFirst=hill||frontier||army.aircraft>=army.threshold(difficulty);
     Site sites[]={{Mine,{20,98}},{Factory,{40,100}},{Mine,{46,79}},{Mine,{58,97}},
                         airFirst?airfield:yard,airFirst?yard:airfield,
                         {Core,{17,107}},{Radar,{50,98}},{Flak,{32,90}},
@@ -453,6 +528,36 @@ void Game::bot(int s){
             return e.side==s&&e.k==Mine&&e.hp>0&&sq(e.p-p)<1;
         });
     };
+    // Reuse this start's normal footprint first, then look for a legal
+    // substitute. A blocked hint must not stall the ordinary build order.
+    if(!placed&&!save&&started[Mine]){
+        Kind priority=army.missingLine(*this,started);
+        if(priority==MeshCount)priority=nextOpening(*this,started);
+        if(priority!=MeshCount){
+            V anchor=priority==Yard?harbor[s]:base;
+            if(priority==Mine){
+                auto ore=seams;
+                std::stable_sort(ore.begin(),ore.end(),[base](V a,V b){return sq(a-base)<sq(b-base);});
+                for(V p:ore){
+                    if(ownMine(p)||dist(base,p)>autoSiteRadius)continue;
+                    placed=build(priority,p);
+                    if(placed||save)break;
+                }
+            }else{
+                for(auto site:sites)if(priority==site.k){
+                    placed=build(priority,priority==Yard?anchor:nav.local(site.p,s));
+                    break;
+                }
+                if(!placed&&!save){
+                    auto* worker=builder(priority,anchor);
+                    if(worker){
+                        auto candidates=autoSites(*this,*worker,priority,1,anchor,false);
+                        if(!candidates.empty())placed=build(priority,candidates.front().p);
+                    }
+                }
+            }
+        }
+    }
     for(auto site:sites){
         if(placed||save>0)break;
         V p=site.k==Yard?harbor[s]:nav.local(site.p,s);
@@ -481,7 +586,7 @@ void Game::bot(int s){
     // A career rival saves briefly between waves to put its crystals to work.
     // The opening build and emergency power still take priority.
     bool invest=career.enabled&&t.units>=6&&t.income>=5&&t.freePower()>1;
-    if(!easy&&!placed&&!save&&time*rate()>150&&(invest||turn%5==0)){
+    if(!easy&&!placed&&!save&&time*rate()>150&&(invest||turn%5==0)&&!learnedUpgrade(*this,s,0,500)){
         int ceiling=hard?3:2;
         for(Kind kind:{HQ,Core,airFirst?Field:Factory,airFirst?Factory:Field,Yard,Mine,Power,ShieldHub,Flak}){
             auto* site=find(s,kind);
@@ -551,14 +656,14 @@ void Game::bot(int s){
             if(e.k==Factory&&t.units>=7&&!army.count[ShieldPack]&&!easy)k=ShieldPack;
             if(heavy(k)&&!t.core)k=product(e.k,0);
         }
-        k=army.specialist(*this,e,army.adapt(difficulty,e.k,k),save);
+        k=army.choose(*this,e,k,save);
         if(t.metal>=save+spec[k].cost&&t.freePower()>=drain(k)&&enqueue(e,k).empty())army.include(k);
     }
     if(mode==MatchMode::Flags||hill||siege){
         if(hill)playHill(*this,s);
         else if(siege)playSiege(*this,s,*hq);
         else playFlags(*this,s);
-        if(army.siege&&mode!=MatchMode::Flags)respondToThreats(*this,s,0);
+        if(mode!=MatchMode::Flags)respondToThreats(*this,s,0);
         return;
     }
     int wave=turn/5;
@@ -583,6 +688,7 @@ void Game::bot(int s){
         if(e.type().domain==Sea) target=turn<5?1:((e.id+wave)%4==0?1:(turn<11?2:3));
         if(e.k==Raider)target=turn<4?4:((wave+e.id)%2==0?2:0);
         if(e.plane())target=turn<5?1:((wave+e.id)%2?2:4);
+        if(botStyle.rally&&time*rate()<180&&e.k==Raider)target=botStyle.rally==2?2:0;
         if(style==Vale&&e.k==Raider&&beacons[2].owner!=s)target=2;
         if(style==Ibis&&e.type().domain==Sea&&beacons[s?3:1].owner!=s)target=1;
         if(turn>=9&&e.type().domain==Land&&e.id%3==1)target=0;
@@ -594,7 +700,7 @@ void Game::bot(int s){
                 auto& b=beacons[s?4-i:i];
                 if(e.type().domain==Sea&&i!=1&&i!=3)continue;
                 if(e.type().domain==Land&&i!=0&&i!=4)continue;
-                int score=int(dist(e.p,b.p))+(b.owner==s?125:0)-(b.contested?75:0);
+                int score=int(dist(e.p,b.p))+(b.owner==s?125:0)-(b.contested?75:0)-rallyBias(*this,e,b.p,base);
                 if(b.contested)score+=clamp(b.weight[s]-b.weight[!s],-4,4)*13;
                 for(auto& ally:all)if(ally.side==s&&ally.up()&&ally.id!=e.id&&
                     !ally.orders.empty()&&sq(ally.orders.front().p-b.p)<81)score+=29;
@@ -611,10 +717,11 @@ void Game::bot(int s){
                 p=nav.home(!s);
         }
         bool defending=false;
-        if(dist(e.p,base)<22)for(auto& a:all)if(a.side!=s&&a.sight==2&&dist(a.p,base)<17&&canHit(e,a)){
+        if(dist(e.p,base)<22)for(auto& a:all)if(a.side!=s&&seen(a,s)==2&&dist(a.p,base)<17&&canHit(e,a)){
             p=a.p;defending=true;break;
         }
-        if(style==Orin)e.setStance(defending||dist(e.p,p)<Beacon::radius?Stance::Defense:Stance::Balanced);
+        if(botStyle.stance>=0)e.setStance(defending?Stance::Defense:marchingStance(*this,e));
+        else if(style==Orin)e.setStance(defending||dist(e.p,p)<Beacon::radius?Stance::Defense:Stance::Balanced);
         if(cacheNeed>0&&!defending&&!e.plane()){
             V cache=beacons[relay].p;
             if(access(e.k,e.p,cache,Beacon::radius)==Access::Direct&&
@@ -629,6 +736,6 @@ void Game::bot(int s){
             p=beacons[orbitSite].p;
         command(e,p+unit(e.id*2.34f)*3);
     }
-    if(army.siege)respondToThreats(*this,s,0);
+    respondToThreats(*this,s,0);
 }
 }

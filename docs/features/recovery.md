@@ -7,18 +7,18 @@ Use the Windows x64 portable ZIP. Keep the original ZIP, its matching `.zip.sha2
 Close every copy of the game. In Windows PowerShell 5.1 or later, open the folder holding the package and script. Substitute the filename of the release you have.
 
 ```powershell
-.\Abner-Setup.ps1 Install -Package .\Abner-v3.0.0-Windows-x64.zip
+.\Abner-Setup.ps1 Install -Package .\Abner-v3.0.1-Windows-x64.zip
 ```
 
 Run the same command with a newer ZIP to update. Save the **Snapshot** ID printed by setup. Start `%LOCALAPPDATA%\Programs\Abner\Abner.exe` in File Explorer. Setup runs offline as your Windows user. It changes no machine settings and does not start the game. It checks the SHA-256 sidecar, ZIP entries, x64 executable and version labels. It copies and verifies a recovery point before replacing game files. An update leaves live player data in place.
 
-If your computer blocks scripts, leave its security settings intact. With the game closed, copy `%LOCALAPPDATA%\Abner` somewhere safe, compare `Get-FileHash -Algorithm SHA256 -LiteralPath .\Abner-v3.0.0-Windows-x64.zip` with the trusted release checksum, and use **Extract All** in a new folder. Keep the previous folder for rollback. Run the extracted executable. Portable and managed copies share the same player files.
+If your computer blocks scripts, leave its security settings intact. With the game closed, copy `%LOCALAPPDATA%\Abner` somewhere safe, compare `Get-FileHash -Algorithm SHA256 -LiteralPath .\Abner-v3.0.1-Windows-x64.zip` with the trusted release checksum, and use **Extract All** in a new folder. Keep the previous folder for rollback. Run the extracted executable. Portable and managed copies share the same player files.
 
 ## Recover a battle
 
 Press **F9** while paused for three manual slots and three rotating autosaves per profile. Select a manual slot to save. Confirm replacing another battle by choosing its slot again. At the title screen, **F9** opens saved games. Resume chooses the newest readable unfinished battle. If the latest save is damaged, open another slot. Completing a battle retires older copies of that match.
 
-The game reads checkpoint formats 3 through 12, subject to validation and the active profile's campaign state. The original single checkpoint occupies manual slot one. Older records can lack early combat totals. Keep the compatible profile and release together when going back. New command data, including active allied orders, uses format 12. Do not assume an older version can load newer saves or playback records.
+The game reads checkpoint formats 3 through 13, subject to validation and the active profile's campaign state. The original single checkpoint occupies manual slot one. Older records can lack early combat totals. Keep the compatible profile and release together when going back. New command data, including active allied orders, uses format 12. Format 13 also preserves the deployment profile snapshot, short-lived scouting reports and separate player production counts. Careers with personal team production use version 11. Do not assume an older version can load newer saves or playback records.
 
 ## Restore a backup
 
@@ -56,7 +56,7 @@ Setup expects ordinary files in each game and player folder. It rejects nested f
 From the source tree, run the checks with the previous known working package and the actual candidate. Each ZIP needs its sidecar.
 
 ```powershell
-.\tools\test_setup.ps1 -Previous .\out\Abner-v2.3.0-Windows-x64.zip -Current .\out\Abner-v3.0.0-Windows-x64.zip
+.\tools\test_setup.ps1 -Previous .\out\Abner-v3.0.0-Windows-x64.zip -Current .\out\Abner-v3.0.1-Windows-x64.zip
 ```
 
 The test uses a unique temporary player folder, synthetic profiles and checkpoint bytes. It covers installation, update, backup, restore, undo, rollback, a simulated interrupted switch, a missing player folder and damaged input. It never starts the executable.

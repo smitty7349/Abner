@@ -409,9 +409,13 @@ struct Paint {
             "An amphibious convoy sets out at 08:00. Escort it for temporary field repairs or raid it to deny them.",a.convoyNext,14);
         else text(x+187,y+229,"Try a 1,152 x 1,152 Frontier",14,muted,1,261);
         text(x,y+253,"AI DIFFICULTY",12,muted,2);
-        const char* levels[]={"A slower opening and smaller waves give you time to build.",
-            "Steady expansion and regular pressure on the beacons.",
-            "Faster reactions, extra builders and coordinated expansion."};
+        auto behavior=learnStyle(a.profiles.plan(g.mode),a.commander(),g.mode);
+        string source=behavior.samples?"Learns from "+num(behavior.samples)+(behavior.samples==1?" recent battle":" recent battles"):
+            behavior.personalized()?"Uses your opening profile":"Learns as you play";
+        text(x+130,y+253,source,13,ice,1,318,2);
+        const char* levels[]={"Smaller waves. AI remembers identified threats for 15s.",
+            "Steady pressure. AI remembers identified threats for 30s.",
+            "Fast counters. AI remembers identified threats for 45s."};
         for(int i=0;i<3;++i)choice(i,3,y+268,Level+i,levelName(Difficulty(i)),int(g.difficulty)==i);
         text(x,y+331,levels[int(g.difficulty)],14,muted,0,480);
         if(g.nav.frontier()){
@@ -2580,7 +2584,7 @@ struct Paint {
         text(x+34,y-207,"Hover "+letters(int(a.game.beacons.size()))+" for routes. Aircraft cannot capture or contest.",16,gold,1);
         int i=0;
         auto row=[&](string title,string detail,Color tint=ice){
-            float at=y-167+i++*26;
+            float at=y-167+i++*23;
             text(x+34,at,title,15,tint,2,146);
             text(x+190,at,detail,15,white,0,492);
         };
@@ -2598,6 +2602,12 @@ struct Paint {
         row("Engineer","Right-click a friendly unit or building to restore 9 HP/s.",green);
         row("Shields","Build a base shield or train a carrier at a land factory.",green);
         row("Recharge","One shield absorbs each hit. Recharge begins after 6 seconds.",green);
+        if(!a.game.practice){
+            const auto& style=a.game.botStyle;
+            row("AI playstyle",style.samples?"Army mix informed by "+num(style.samples)+(style.samples==1?" recent battle.":" recent battles."):
+                style.personalized()?"AI uses your saved opening preferences.":"AI follows its own doctrine until you teach it.",gold);
+            row("AI counters","Scouts identify threats. Radar blips alone reveal no unit type.",gold);
+        }
     }
     void modeGuide(float x,float y){
         text(x+34,y-207,"Every beacon earns metal. The match type decides how you win.",16,gold,1);
@@ -2885,7 +2895,7 @@ struct Paint {
         box({0,0,w,h},deep,.65f);
         if(a.help){
             float x=m-355;box({x,y-303,710,606},panel,.99f,5);box({x,y-303,710,4},gold);
-            text(x+34,y-256,"Field manual",30,white,2);
+            text(x+26,y-256,"Field manual",24,white,2,163);
             const char* tabs[]={"Controls","Unit roles","Field rules","Modes","Orders","Keys","3.0"};
             for(int j=0;j<7;++j)btn({x+193+71.f*j,y-273,68,36},ManualControls+j,tabs[j],"",a.manual==ManualControls+j||(j==1&&a.manual==SpecialistGuide),13);
             if(a.manual==ManualKeys)keyGuide(x,y);

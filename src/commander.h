@@ -47,6 +47,9 @@ struct Journal {
     bool measured=false,economy=false;
     int firstRival=0;
     std::array<ArmyRecord,maxSides> armies{};
+    // Team results aggregate all wings. Only newer team games can also
+    // identify the player's production separately from the allied AI.
+    std::array<int,MeshCount> playerTraining{};
     std::array<int,maxSides> uplinks{};
     int rival(int side)const{return rivalAt(firstRival,side);}
     bool colossal=false,teams=false,eight=false;

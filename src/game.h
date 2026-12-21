@@ -1,6 +1,6 @@
 #pragma once
 #include "world.h"
-#include "profiles.h"
+#include "adaptation.h"
 #include "rules.h"
 #include "neighborhood.h"
 #include "campaign.h"
@@ -451,6 +451,10 @@ struct Game {
     int relay=-1; // Optional campaign bonus beacon, visible to all sides.
     Voyage voyage;
     Convoy convoy;
+    // Team totals include autonomous wings. Keep personal production separate.
+    std::array<int,MeshCount> playerTraining{};
+    BotStyle botStyle;
+    std::array<ReconMemory,maxSides> recon{};
     OpeningRun opener;
     bool openingLayoutSent=false;
     vector<OpeningChoice> observed;

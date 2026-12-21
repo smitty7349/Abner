@@ -42,16 +42,32 @@ void touchdown(SpacePort& port,Game& g,int side){
 void automate(SpaceLayer& layer,Game& g,int side){
     const auto& p=layer.ports[side];
     auto& t=g.team[side];
-    // Easy keeps the ground economy. Other opponents only enter orbit
-    // in a career encounter or in response to a player's station.
-    if(g.difficulty==Difficulty::Easy||p.work||!t.core||g.ticks<180*ticksPerSecond||
-       (!g.career.enabled&&!layer.ports[0].ready()))return;
+    // Other stations are private. Invest on our own clock and budget.
+    int opening=g.career.enabled?180:300;
+    if(g.difficulty==Difficulty::Easy||p.work||!t.core||g.ticks<opening*ticksPerSecond)return;
     int target=-1;
     for(int i=0;i<int(g.beacons.size());++i)if(heldPost(g,side,i)){target=i;break;}
     if(target<0)return;
     if(!p.ready()&&t.metal>=750+SpacePort::stationCost)layer.order(g,side,SpaceStation,target);
     else if(p.ready()&&p.collectors<3&&t.metal>=750+SpacePort::collectorCost)layer.order(g,side,SpaceCollector,target);
-    else if(p.charge>=3)layer.order(g,side,SpaceMetal,target);
+    else{
+        // Scout ahead of an advancing group. Use our own orders and public
+        // waypoint ownership, even if nobody has identified an enemy yet.
+        if(p.charge>=2&&t.coreTier>=satelliteTier&&t.freePower()>=satelliteSpecs[0].power+4&&
+           t.satellites[0].ready<=g.ticks){
+            int destination=-1,most=1;
+            for(int i=0;i<int(g.beacons.size());++i){
+                const auto& b=g.beacons[i];
+                if(b.owner==side)continue;
+                int moving=0;
+                for(const auto& u:g.all)if(u.side==side&&u.up()&&trainedUnit(u.k)&&!u.orders.empty()&&
+                    sq(u.orders.front().p-b.p)<Beacon::radius*Beacon::radius&&sq(u.p-b.p)>20*20)++moving;
+                if(moving>most){most=moving;destination=i;}
+            }
+            if(destination>=0&&layer.order(g,side,SpaceRecon,destination).empty())return;
+        }
+        if(p.charge>=3)layer.order(g,side,SpaceMetal,target);
+    }
 }
 }
 

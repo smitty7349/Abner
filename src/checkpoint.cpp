@@ -15,7 +15,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=13;
+constexpr uint32_t legacyFormat=3,format=14;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -523,6 +523,10 @@ void recordAdaptation(IO& io,G& g){
         io(goal.kind,goal.tier);
         require(goal.kind>=HQ&&goal.kind<=ShieldHub&&between(goal.tier,2,3));
     });
+    if(io.version>=14)for(auto& row:style.lessons){
+        io(row);
+        for(int i=0;i<MeshCount;++i)if(row[i])require(trainedUnit(Kind(i))&&between(row[i],1,100));
+    }
 }
 
 // The checksum detects accidental corruption. Validate the payload on its
@@ -631,7 +635,7 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         const bool large=game.nav.colossal||game.teams||!game.barrages.empty()||
             std::any_of(game.all.begin(),game.all.end(),[](auto& e){return e.experimental;});
         const bool command=game.career.paint>=6||game.voyage.index>=10||game.career.elite>=10||game.convoy.enabled||game.directives.changed();
-        const uint32_t version=adaptiveMatch(game)?format:command?12:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
+        const uint32_t version=game.botStyle.hasLessons()?format:adaptiveMatch(game)?13:command?12:large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
         record(out,game,extra);

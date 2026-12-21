@@ -79,6 +79,8 @@ static void climateTests(){
     auto& jammer=g.add(1,Jammer,theirs.p);
     g.scan();assert(!theirs.sight);
     g.team[0].satellites[int(Satellite::Recon)]={theirs.p,100,100};
+    g.scan();assert(!theirs.sight); // Remote identification also needs a clear signal.
+    jammer.disabledUntil=g.ticks+1;
     g.scan();assert(theirs.sight==2);
     g.team[0].satellites={};jammer.hp=0;
     theirs.p.x=65;plain();

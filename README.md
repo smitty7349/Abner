@@ -4,9 +4,9 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
-## Version 3.0.1 | Field Command
+## Version 3.0.2 | Field Command
 
-[Adaptive commanders](docs/features/adaptive-ai.md) use your opening and recent armies, then counter what they scout. Check **AI difficulty** in Skirmish or **F1 → Field rules** during a battle. No setup required.
+[Adaptive commanders](docs/features/adaptive-ai.md) use your opening and their own recent results to plan ahead. Watch for early patrols or a recon pass ahead of an attack. Screen a force with a jammer to deny remote identification. Check **AI difficulty** in Skirmish or **F1 → Field rules** during a battle. No setup required.
 
 This is an unsigned local Windows candidate. Full 3D battles run offline. The separate Fronts LAN board still requires a trusted private network.
 

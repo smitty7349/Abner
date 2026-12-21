@@ -69,7 +69,10 @@ void Game::formations(){
 bool Game::falseContact(const Entity& ghost,int viewer,V& p)const{
     if(ghost.k!=GhostSub||!ghost.up()||ghost.side==viewer||seen(ghost,viewer)==2)return false;
     p=nav.bounds(ghost.p+unit(ghost.id*1.9f+time*.13f)*10.f,3);
-    if(reconCovers(viewer,p))return false;
+    if(reconCovers(viewer,p)||convoy.blackout(ticks,p,nav.middle)||convoy.blackout(ticks,ghost.p,nav.middle)||
+       std::any_of(all.begin(),all.end(),[&](const Entity& j){
+           return j.screens(ghost.side,p,ticks)||j.screens(ghost.side,ghost.p,ticks);
+       }))return false;
     bool radar=false;
     for(auto& a:all)if(a.side==viewer&&a.up()&&a.disabledUntil<=ticks){
         float d=dist(a.p,p);
@@ -98,6 +101,7 @@ bool Game::evacuate(Entity& plane){
 }
 
 void Game::specialists(){
+    bool rescan=false;
     if(ticks%10==1)formations();
     for(auto& e:all){
         if(!e.up()||!trainedUnit(e.k))continue;
@@ -117,7 +121,10 @@ void Game::specialists(){
             e.deployed=ticks-e.idleSince>=2*second;
         }
         if(e.k==Mole){
-            if(e.moving&&e.abilityReady<=ticks)e.abilityUntil=ticks+second;
+            if(e.moving&&e.abilityReady<=ticks){
+                rescan|=e.abilityUntil<=ticks;
+                e.abilityUntil=ticks+second;
+            }
             continue;
         }
         if(e.drones<e.droneLimit()&&e.nextDrone<=ticks){
@@ -136,7 +143,7 @@ void Game::specialists(){
                 auto* base=hospital(*this,e);
                 if(base&&sq(e.p-base->p)>49){
                     wounded->carrier=e.id;wounded->orders.clear();wounded->moving=false;
-                    e.fetch=wounded->id;e.abilityReady=ticks+cycle(e,25);
+                    e.fetch=wounded->id;e.abilityReady=ticks+cycle(e,25);rescan=true;
                 }
             }
         }
@@ -149,20 +156,29 @@ void Game::specialists(){
             }),pulses.end());
         }
         if(e.k==GhostSub&&ticks%5==1)for(auto& a:all)if(a.side!=e.side&&a.up()&&
-            (a.k==Radar||a.k==Turret||a.k==Flak)&&sq(a.p-e.p)<=14*14)a.disabledUntil=max(a.disabledUntil,ticks+7);
+            (a.k==Radar||a.k==Turret||a.k==Flak)&&sq(a.p-e.p)<=14*14){
+                rescan|=a.k==Radar&&a.disabledUntil<=ticks;
+                a.disabledUntil=max(a.disabledUntil,ticks+7);
+            }
         if(e.abilityReady>ticks)continue;
         if(e.k==Eclipse)for(int side=0;side<players&&e.abilityReady<=ticks;++side)if(side!=e.side)
             for(auto& pass:team[side].satellites)if(pass.until>ticks&&sq(pass.p-e.p)<=26*26){
-                pass.until=ticks;e.abilityReady=ticks+cycle(e,25);e.abilityUntil=ticks+second;
+                rescan=true;pass.until=ticks;e.abilityReady=ticks+cycle(e,25);e.abilityUntil=ticks+second;
                 e.commend();e.absorbed=.42f;
                 if(!side||!e.side)fx.push_back({e.p,pass.p,airY(e.k),12.f,.65f,.65f,e.side,false});
                 break;
             }
-        if(e.k==Vanguard&&!e.escort&&!e.wave)jump(*this,e);
+        if(e.k==Vanguard&&!e.escort&&!e.wave){
+            jump(*this,e);
+            rescan|=e.abilityReady>ticks;
+        }
         if(e.k==Phantom&&nearestEnemy(*this,e,15,OnLand|OnWater|InAir)){
-            e.abilityUntil=ticks+4*second;e.abilityReady=ticks+cycle(e,16);
+            rescan=true;e.abilityUntil=ticks+4*second;e.abilityReady=ticks+cycle(e,16);
         }
     }
+    // Changes to observers, cloaks and sensor coverage can invalidate
+    // contacts between the scheduled scan and bot decisions this tick.
+    if(rescan)scan();
 }
 
 void Game::damageFrom(Entity& attacker,Entity& victim,float damage){

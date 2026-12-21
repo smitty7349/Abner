@@ -1,7 +1,17 @@
-ABNER  /  BREAKWATER                                       VERSION 3.0.1
+ABNER  /  BREAKWATER                                       VERSION 3.0.2
 Windows x64  |  Offline single-player and private LAN Fronts
 
 FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+
+NEW IN 3.0.2
+Computer commanders plan early investments using their own recent
+results. Watch for scouts and orbital recon ahead of an attack.
+Radar blips can draw a patrol. Identified units can draw a counter.
+
+Jammers screen friendly forces from radar, sonar and recon satellites.
+A lost contact leaves a last known destination. Your orbital dock is
+private. Saves with learned unit preferences use checkpoint format 14.
+Back up your player files before going back to an older version.
 
 NEW IN 3.0.1
 Computer commanders blend your local opening, upgrade preferences and

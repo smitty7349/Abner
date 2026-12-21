@@ -19,11 +19,9 @@ struct Opposition {
                 memory.count[i]=known[i];memory.water[i]=water[i];memory.seenAt[i]=g.ticks;
             }else if(age>=window){
                 memory.count[i]=memory.water[i]=memory.seenAt[i]=0;
-            }else{
-                // A formation seen some time ago is a weaker reason to retool.
-                known[i]=age<window/2?memory.count[i]:(memory.count[i]+1)/2;
-                water[i]=age<window/2?memory.water[i]:(memory.water[i]+1)/2;
             }
+            // Old reports affect search effort only. Never copy a historical
+            // count or target class into today's production decisions.
         }
         for(int i=0;i<MeshCount;++i)if(known[i]){
             if(spec[i].domain==Air)aircraft+=known[i];
@@ -55,6 +53,19 @@ struct Opposition {
         return MeshCount;
     }
 };
+
+// Once the first income and capture line are secure, back a successful
+// branch before an enemy appears. Do not let an unplaceable yard stall
+// ordinary development. Live defense remains the first priority.
+static Kind investment(const Game& g,int side,const std::array<int,MeshCount>& sites){
+    if(!sites[Factory]||sites[Mine]<2||sites[Field]||sites[Yard]||g.difficulty==Difficulty::Easy)return MeshCount;
+    const auto& earned=g.botStyle.lessons[side];
+    int air=0,sea=0;
+    for(Kind k:{Jet,Gunship,Bomber,Phantom,Swarm,Eclipse})air+=earned[k];
+    for(Kind k:{Boat,Cruiser,Ship,Sub,Kraken,GhostSub})sea+=earned[k];
+    if(!air&&!sea)return MeshCount;
+    return sea>air?Yard:Field;
+}
 
 // Interpret a saved build order as goals. Count foundations as commitments.
 // Ignore hostile coordinates and substitute each commander's own build grid.

@@ -189,6 +189,11 @@ struct Entity {
         return tier>1&&tier<=3&&trainedUnit(k)?mobileSpecs[tier-2][k]:spec[k];
     }
     bool up()const{return hp>0&&progress>=1&&!carrier;}
+    bool screens(int owner,V point,int now)const{
+        if(k!=Jammer||side!=owner||!up()||disabledUntil>now)return false;
+        const float r=jammerRadius(level());
+        return sq(point-p)<r*r;
+    }
     bool mobile()const{return trainedUnit(k)||(k==HQ&&!fixed);}
     bool canShare()const{return !experimental&&(k==Factory||k==Yard||k==Field);}
     int level()const{return tier;}

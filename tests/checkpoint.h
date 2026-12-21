@@ -441,6 +441,16 @@ static void checkCheckpoints(){
         assert(resumed.botStyle.upgrades.size()==1&&resumed.botStyle.upgrades[0].kind==Power);
         assert(saveCheckpoint(resumed,0,out)&&read()==snapshot);
 
+        // An older strategy is frozen into a saved match, even if a
+        // subsequent result changes this commander on the next deployment.
+        style.lessons[1][Jet]=85;style.lessons[7][Tank]=100;
+        assert(saveCheckpoint(adaptive,0,session)&&read()[8]==14);
+        assert(loadCheckpoint(resumed,0,out)&&resumed.botStyle.lessons==style.lessons);
+        style.lessons[1][Jet]=101;
+        assert(!saveCheckpoint(adaptive,0,session));
+        style.lessons={};
+        assert(saveCheckpoint(adaptive,0,session)&&read()==snapshot);
+
         // Version 13 appends to version 12. A valid checksum must not
         // allow an invalid opening or a sighting from a future tick.
         const size_t start=prior.size()-sizeof(uint64_t);

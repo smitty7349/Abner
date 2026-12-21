@@ -580,16 +580,15 @@ void Game::scan(){
     for(auto& e:all){
         e.sight=0;e.contacts={};
         if(!e.active())continue;
-        bool blackout=convoy.blackout(ticks,e.p,nav.middle);
+        // A jammer screens its own side against remote sensors. Friendly
+        // scouts still get their ordinary visual and close detection checks.
+        bool blackout=convoy.blackout(ticks,e.p,nav.middle)||
+            std::any_of(jammers.begin(),jammers.end(),[&](auto* j){return j->screens(e.side,e.p,ticks);});
         if(!blackout&&!submarine(e.k))for(int s=0;s<players;++s)
             if(s!=e.side&&reconCovers(s,e.p))e.contacts[s]=2;
         bool cloaked=e.abilityUntil>ticks&&(e.k==Phantom||e.k==Mole);
         const bool ambush=coast::ambush(*this,e);
         bool concealed=cloaked||ambush;
-        for(auto* j:jammers)if(j->side==e.side){
-            float radius=jammerRadius(j->level());
-            if(sq(e.p-j->p)<radius*radius){concealed=true;break;}
-        }
         // Resolve sensors before optical checks, so a radar built after
         // the observer gives it the same benefit as one built before it.
         if(!blackout&&!concealed)for(auto* a:radars){
@@ -901,6 +900,7 @@ bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
     p=nav.bounds(p,1.6f);
     auto* contact=get(focus);
     bool attack=contact&&contact->side!=e.side;
+    if(attack&&seen(*contact,e.side)!=2)return false;
     if(attack&&(e.mobile()||!producer(e.k))&&!canHit(e,*contact))return false;
     if(patrol||focus||beacon>=int(beacons.size()))beacon=-1;
     if(!e.mobile()){
@@ -1087,7 +1087,12 @@ void Game::industry(Entity& e){
             if(!rally.empty())deliver(child,rally.back().p,rally.back().beacon);
             if(!child.hasDrop)child.finishedTick=ticks;
         }else{
-            for(auto& o:rally)command(child,o.p,true,o.focus,o.patrol,o.beacon);
+            for(const auto& o:rally){
+                auto* target=get(o.focus);
+                // Keep a rally destination even after losing visual contact.
+                int focus=target&&(target->side==child.side||seen(*target,child.side)==2)?o.focus:0;
+                command(child,o.p,true,focus,o.patrol,o.beacon);
+            }
             if(!e.side&&!e.wing&&k!=Engineer&&work.fromProfile&&!work.squad&&child.orders.empty())rallyRecruit(child);
         }
     }

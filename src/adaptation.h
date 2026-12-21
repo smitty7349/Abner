@@ -10,6 +10,13 @@ struct BotStyle {
     vector<Kind> opening;
     vector<TierGoal> upgrades;
     std::array<int,MeshCount> preference{};
+    // Each scoring side's own prior outcomes, separate from the human mix.
+    std::array<std::array<int,MeshCount>,maxSides> lessons{};
+    bool hasLessons()const{
+        return std::any_of(lessons.begin(),lessons.end(),[](const auto& row){
+            return row!=std::array<int,MeshCount>{};
+        });
+    }
     int samples=0,stance=-1,rally=0;
     bool personalized()const{
         return !opening.empty()||!upgrades.empty()||stance>=0||rally||

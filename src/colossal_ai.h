@@ -70,6 +70,7 @@ static bool developColossal(Game& g,const CommandWing& post,const Roster& army,B
         if(request(Mine,1))continue;
         if(!post.project){
             Kind priority=army.missingLine(g,sites);
+            if(priority==MeshCount)priority=investment(g,s,sites);
             if(priority==MeshCount)priority=nextOpening(g,sites);
             if(priority!=MeshCount&&request(priority,sites[priority]+1))continue;
         }
@@ -501,6 +502,7 @@ static void runFront(Game& g,int s,int wing,int style){
     }
     if(!project||assignment.reply==Reply::Training)
         recruitColossal(g,post,bank+save,army,style);
+    army.investigate(g,s,wing);
     playColossal(g,post,base);
     respondToThreats(g,s,wing);
 }

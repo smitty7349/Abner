@@ -6,16 +6,25 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-FIELD COMMAND    /    VERSION 3.0.1
+FIELD COMMAND    /    VERSION 3.0.2
 
 Computer commanders learn from saved openings and recent armies. Open
 Profiles with O to set steps or teach an opening. Pick AI difficulty in
 Skirmish. F1, then Field rules, shows what informed this match.
 
+Each opposing side favors units that helped it win, capture or score
+kills in past games. Medium and Hard can invest in an airfield or yard
+early, send scouts and use orbital charge to check a waypoint ahead of
+an attack. Prior results can shape the opening before anyone is spotted.
+
 Scouted bombers can draw interceptors and flak. Tanks can draw gunships.
-Switch tactics or attack from another direction before reinforcements
-arrive. AI threat memory lasts 15s on Easy, 30s on Medium and 45s on
-Hard. A radar blip alone does not identify a unit.
+Only confirmed sightings trigger a new counter. In territory and Frontier
+games, a radar blip can draw a scout. Scouts search farther for 15s on
+Easy, 30s on Medium and 45s on Hard after a sighting.
+
+A jammer shields friendly units from radar, sonar and satellite recon.
+Close scouts can still spot them. Units that lose their target move to
+its last known position. Waypoint strength and HQ starts are public.
 
 S then X    Choose a Colossal map. Choose 4 vs 4 for allied command.
 V           Toggle the repair convoy and coastal rules on that setup.

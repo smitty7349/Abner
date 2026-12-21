@@ -155,6 +155,10 @@ static void checkSpecialists(){
         g.economy();g.scan();
         V contact;
         assert(g.falseContact(ghost,0,contact)&&!g.falseContact(ghost,1,contact));
+        auto& screen=g.add(1,Jammer,ghost.p);
+        assert(!g.falseContact(ghost,0,contact));
+        screen.disabledUntil=g.ticks+100;
+        assert(g.falseContact(ghost,0,contact));
         assert(g.callSatellite(0,Satellite::Recon,contact,true).empty());
         assert(!g.falseContact(ghost,0,contact)&&g.seen(ghost,0)<2);
         assert(g.callSatellite(0,Satellite::Repair,contact,true).empty());

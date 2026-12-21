@@ -979,6 +979,7 @@ static void checkTargets(){
     assert(g.canHit(buoy,sea)&&!g.canHit(buoy,land)&&!g.canHit(buoy,air));
     auto& tank=*g.find(0,Tank);
     g.command(tank,{25,96});auto prior=tank.orders.front().p;
+    land.sight=air.sight=2;
     g.command(tank,air.p,false,air.id);
     assert(!tank.orders.front().focus&&sq(tank.orders.front().p-prior)==0);
     g.command(tank,land.p,false,land.id);assert(tank.orders.front().focus==land.id);
@@ -1285,6 +1286,7 @@ static void checkFlagships(){
     assert(!g.board(*land,ferry).empty()&&captureWeight(Behemoth)==4&&captureWeight(Tempest)==0);
     assert(!g.command(*land,g.nav.middle)&&!g.command(*land,g.nav.middle,false,0,false,2));
     auto& rival=g.add(1,Tank,g.nav.middle);
+    rival.sight=2;
     assert(g.command(*land,rival.p,false,rival.id)&&!land->waits(g.nav));
     g.hit(*land,99999);
     assert(g.enqueue(factory,Behemoth).empty());
@@ -1513,7 +1515,13 @@ int main(){
         std::cout<<"Idle player test, blitz "<<mode<<" winner "<<g.winner<<" after "<<g.time<<"s: "<<g.result<<"\n";
         assert(g.winner==1&&g.time>=600);
         g.reset(mode!=0);g.bots[0]=true;
-        run(g,1000);
+        // Untimed Classic can swing back after recovery. Allow the same
+        // simulation budget as matches.cpp and verify the actual objective.
+        run(g,g.timed()?g.limitSeconds():1800);
+        if(!g.timed()){
+            if(g.result=="Territorial dominance")assert(g.team[0].points==0||g.team[1].points==0);
+            else assert(g.result=="Headquarters destroyed"&&(!g.find(0,HQ)||!g.find(1,HQ)));
+        }
         std::cout<<"AI vs AI, blitz "<<mode<<" winner "<<g.winner<<" after "<<g.time<<"s: "<<g.result<<"\n";
         assert(g.winner>=0&&g.time>=600);g.bots[0]=false;
     }

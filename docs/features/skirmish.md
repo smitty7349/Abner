@@ -380,11 +380,11 @@ Upgrade your HQ to tier 2 for **320 metal**, then upgrade a completed Tech Core 
 2. Left-click the battlefield, full map or minimap to commit. The circle stays where you placed it. The game checks metal and available power again at that moment.
 3. Click **View** or use the same shortcut while the pass is active to return to its location. When the pass ends, its power returns to the grid. The [countdown](../frames/orbital-cooldown.png) shows when you can call it again.
 
-**Recon** reveals enemy units and buildings to your side inside the blue circle. Submarines still require normal spotting. When the pass ends, normal visibility resumes.
+**Recon** reveals enemy units and buildings to your side inside the blue circle. Jammers and convoy blackouts block the pass. Submarines still require normal spotting. Send a scout close enough for visual contact if an area looks suspiciously empty.
 
 **Repair** restores **18 HP per second** to each of your mobile units in the green circle, up to full health. Aircraft qualify. Buildings and passengers aboard transports receive no healing from the pass. Units can enter and leave at any time.
 
-You can use both passes together. Extra Cores share the same two cooldowns. Once paid for, a pass lasts its full duration even if you lose the Core or run short of power. All timers use the match clock and stop on pause. The AI does not call satellites.
+You can use both passes together. Extra Cores share the same two cooldowns. Losing the Core or running short of power leaves an active pass running. An Eclipse can intercept it early. All timers use the match clock and stop on pause. Medium and Hard commanders can use orbital charge to scout a waypoint before their forces arrive.
 
 ## Tactical nuke
 

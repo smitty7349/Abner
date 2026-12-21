@@ -14,6 +14,7 @@ struct Roster : Opposition {
         else if(spec[k].domain==Sea)++sea;
         else if(k!=Engineer)++ground;
     }
+    vector<V> pings;
     Roster(Game& g,int side,int wing=0){
         for(const auto& e:g.all)if(e.hp>0){
             if(e.side==side){
@@ -32,11 +33,49 @@ struct Roster : Opposition {
                     include(job.kind);
                     if(g.nav.colossal||g.teams)for(Kind passenger:job.cargo)include(passenger);
                 }
-            }else if(e.up()&&g.seen(e,side)==2){
-                observe(g,e);
+            }else{
+                const int sight=g.seen(e,side);
+                if(sight==2&&e.up())observe(g,e);
+                if(sight==1&&e.active())pings.push_back(e.p);
+                // The same decoy is drawn on the player's radar. Once in
+                // the list, no ping carries an entity ID, class or origin.
+                V decoy;
+                if(e.k==GhostSub&&g.falseContact(e,side,decoy))pings.push_back(decoy);
             }
         }
         remember(g,side);
+    }
+    // Probe a nearby radar return with one available scout. After a recent
+    // sighting the wing searches farther, still aiming at the ping alone.
+    Entity* investigate(Game& g,int side,int wing)const{
+        const auto& history=g.recon[side].count;
+        bool alert=std::any_of(history.begin(),history.end(),[](int n){return n>0;});
+        // Even with a blank radar, send an early available scout along
+        // an approach to a public start. Never follow the opponent's HQ.
+        bool patrol=pings.empty();
+        if(patrol&&(alert||g.difficulty==Difficulty::Easy||g.time*g.rate()>240))return nullptr;
+        int rival=(side+1+wing%(g.players-1))%g.players;
+        V route=g.nav.middle*.45f+g.nav.home(rival)*.55f;
+        float radius=alert?80.f:48.f,best=radius*radius;
+        Entity* scout=nullptr;
+        V point{};
+        for(auto& u:g.all){
+            if(u.side!=side||u.wing!=wing||(u.k!=Jet&&u.k!=Sweeper)||!u.up()||u.disabledUntil>g.ticks||
+               !u.orders.empty()||u.partner||u.wave||u.returning||u.fetch||u.loading||
+               (!side&&g.directives.orders[wing].contains(u.id)))continue;
+            if(patrol){
+                if(sq(route-u.p)<25||sq(u.p-g.nav.home(g.seat(side,wing)))>45*45)continue;
+                // On very large maps a slow ground scout should cover a
+                // nearby approach instead of chasing a distant jet route.
+                if(u.k==Sweeper&&sq(u.p-route)>100*100)continue;
+                if(!scout||u.k==Jet){scout=&u;point=route;}
+                continue;
+            }
+            for(V p:pings)if(float d=sq(p-u.p);d<best){
+                best=d;scout=&u;point=p;
+            }
+        }
+        return scout&&g.command(*scout,point)?scout:nullptr;
     }
     // Give an established career fleet a single support sub. Queued ships
     // are already in this snapshot, so a second yard won't duplicate it.
@@ -122,7 +161,12 @@ struct Roster : Opposition {
 
         // Mix a learned share with each wing's own strategy. A preference is
         // never a reason to wait for technology or buy empty transports.
-        if(!capture&&g.botStyle.personalized()){
+        // Once a line has sent a first flight, secure a scout for the
+        // next push even if the enemy has never flown an aircraft.
+        if(line.k==Field&&g.difficulty!=Difficulty::Easy&&air>0&&!count[Jet]&&
+           !g.armies[s].trained[Jet]&&g.time*g.rate()<=240&&canPay(Jet))return Jet;
+        const auto& lessons=g.botStyle.lessons[s];
+        if(!capture&&(g.botStyle.personalized()||lessons!=std::array<int,MeshCount>{})){
             int branch=line.k==Factory?ground:line.k==Yard?sea:air;
             int share=40+10*((g.seat(s,line.wing)+g.nav.seed)%3);
             int sum=0;
@@ -131,7 +175,9 @@ struct Roster : Opposition {
             std::array<int,MeshCount> votes{};
             for(int i=0;i<slotsFor(line.k);++i){
                 Kind k=product(line.k,i);
-                int weight=g.botStyle.preference[k];
+                // Blend past personal choices and this side's own results.
+                // Neither includes the current enemy's roster or build queue.
+                int weight=2*g.botStyle.preference[k]+3*lessons[k];
                 if(!weight||flagship(k)||k==Ferry||k==LandingShip||k==Salvager||k==Sweeper||
                    (heavy(k)&&!t.core))continue;
                 if((k==Truck||k==Jet)&&!aircraft&&count[k]>=1)continue;
@@ -210,7 +256,7 @@ static void playFlags(Game& g,int s){
         if(e.boarding()||e.k==Engineer||e.k==Salvager||e.k==Ferry)continue;
         // Both flag positions are public. Only focus a rival we can see.
         if((own.dropped||thief)&&!(carrier&&e.k==ShieldPack)){
-            if(thief&&thief->sight==2&&g.canHit(e,*thief))g.command(e,own.p,false,thief->id);
+            if(thief&&g.seen(*thief,s)==2&&g.canHit(e,*thief))g.command(e,own.p,false,thief->id);
             else g.command(e,own.p);
         }else if(carrier&&(&e==escort||e.k==ShieldPack||e.k==Jet)){
             g.command(e,carrier->p,false,carrier->id);
@@ -244,7 +290,7 @@ static void playHill(Game& g,int s){
 }
 static void playSiege(Game& g,int s,Entity& hq){
     auto* enemy=g.find(!s,HQ);
-    if(enemy&&enemy->sight!=2)enemy=nullptr;
+    if(enemy&&g.seen(*enemy,s)!=2)enemy=nullptr;
     V goal=enemy?enemy->p:g.nav.home(!s);
     if(!hq.fixed){
         hq.setStance(Stance::Defense);
@@ -270,7 +316,7 @@ static void playSiege(Game& g,int s,Entity& hq){
         }
         Entity* threat=nullptr;
         if(dist(e.p,hq.p)<20){
-            for(auto& a:g.all)if(a.side!=s&&a.sight==2&&dist(a.p,hq.p)<18&&g.canHit(e,a)){
+            for(auto& a:g.all)if(a.side!=s&&g.seen(a,s)==2&&dist(a.p,hq.p)<18&&g.canHit(e,a)){
                 threat=&a;
                 break;
             }
@@ -322,7 +368,12 @@ static void recruitFrontier(Game& g,int s,float save,Roster& army,int style){
         if(t.metal>=save+spec[k].cost&&t.freePower()>=drain(k)&&g.enqueue(e,k).empty())army.include(k);
     }
 }
-static void playFrontier(Game& g,int s,V base,int style){
+// Finish a scouting move across decision cycles, unless a raid needs help.
+static bool exploring(const Entity& e){
+    return (e.k==Jet||e.k==Sweeper)&&e.orders.size()==1&&!e.orders.front().focus&&
+           e.orders.front().beacon<0&&!e.orders.front().patrol;
+}
+static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
     // The strongest opposing side sets the strength needed to take each
     // outpost. Count allies already dispatched, including those still en route.
     int count=int(g.beacons.size());
@@ -363,6 +414,7 @@ static void playFrontier(Game& g,int s,V base,int style){
             ++guards;
             continue;
         }
+        if(&e==scout||exploring(e))continue;
         if(e.type().domain==Sea&&count==5){
             // On the original layout the island center is too far inland
             // to capture by sea. Cover it from the nearest approach.
@@ -434,16 +486,6 @@ void Game::bot(int s){
     auto point=[&](int i){return beacons[s?4-i:i].p;};
     auto* hq=find(s,HQ);
     if(!hq)return;
-    // Investigate apparent radar groups with one scout. An enemy Ghost
-    // can divert that scout until recon proves the contact false.
-    for(auto& ghost:all)if(ghost.side!=s&&ghost.k==GhostSub){
-        V blip;
-        if(!falseContact(ghost,s,blip))continue;
-        auto* scout=find(s,Sweeper);
-        if(!scout)scout=find(s,Jet);
-        if(scout&&scout->orders.empty())command(*scout,blip);
-        break;
-    }
     for(auto& ramp:all)if(ramp.side==s&&ramp.k==LandingShip&&ramp.up()&&!ramp.loading&&!ramp.partner&&
         !ramp.fetch&&!cargoCount(ramp)&&mode!=MatchMode::Flags){
         // Collect a small beachhead group when a contested island is open.
@@ -532,6 +574,7 @@ void Game::bot(int s){
     // substitute. A blocked hint must not stall the ordinary build order.
     if(!placed&&!save&&started[Mine]){
         Kind priority=army.missingLine(*this,started);
+        if(priority==MeshCount)priority=investment(*this,s,started);
         if(priority==MeshCount)priority=nextOpening(*this,started);
         if(priority!=MeshCount){
             V anchor=priority==Yard?harbor[s]:base;
@@ -626,7 +669,7 @@ void Game::bot(int s){
     commission(*this,s,capital,army,save);
     if(frontier){
         recruitFrontier(*this,s,save,army,style);
-        playFrontier(*this,s,base,style);
+        playFrontier(*this,s,base,style,army.investigate(*this,s,0));
         respondToThreats(*this,s,0);
         return;
     }
@@ -666,6 +709,7 @@ void Game::bot(int s){
         if(mode!=MatchMode::Flags)respondToThreats(*this,s,0);
         return;
     }
+    auto* scout=army.investigate(*this,s,0);
     int wave=turn/5;
     // A campaign cache merits a small detachment, including anyone already
     // en route. Never send the whole team out of position for the bonus.
@@ -677,7 +721,7 @@ void Game::bot(int s){
     }
     for(auto& e:all){
         if(e.side!=s||!e.up()||!e.mobile()||e.boarding()||e.k==Engineer||e.k==Salvager||e.k==Ferry||e.k==HQ)continue;
-        if(!e.orders.empty()&&turn%6!=0)continue;
+        if(&e==scout||exploring(e)||(!e.orders.empty()&&turn%6!=0))continue;
         if(e.k==ShieldPack){
             Entity* buddy=nullptr;
             for(auto& u:all)if(u.side==s&&u.up()&&(u.k==Tank||u.k==Leviathan||u.k==Behemoth||u.k==Ship)&&

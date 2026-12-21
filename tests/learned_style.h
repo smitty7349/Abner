@@ -2,8 +2,63 @@
 #include "../src/commander.h"
 #include "../src/challenge.h"
 
+static void checkBotLessons(){
+    using namespace riven;
+    Commander c;
+    auto style=[&](MatchMode mode=MatchMode::Classic){return learnStyle({},c,mode);};
+    assert(!style().hasLessons());
+    auto& j=c.history.emplace_front();
+    j.measured=true;j.players=maxSides;j.eight=true;j.colossal=true;j.winner=7;
+    auto deploy=[&](int side,Kind k,int n,int kills,int lost,int captures){
+        auto& a=j.armies[side];
+        a.trained[k]=n;a.defeats[k]=kills;a.lost[k]=lost;a.captures[k]=captures;
+    };
+    deploy(0,Jet,12,20,0,0);
+    deploy(7,Bomber,0,10,0,0);
+    for(Kind k:{HQ,Engineer,Tempest,Behemoth,Leviathan,Ferry,LandingShip,Salvager,Sweeper})
+        deploy(7,k,10,20,0,0);
+    deploy(4,Truck,5,10,0,0);
+    j.armies[4].combat.partial=true;
+    assert(!style().hasLessons());
+
+    // Opposite outcomes from the same mix. A side's huge land victory
+    // cannot reduce its air or naval preferences.
+    deploy(1,Tank,5,5,1,0);deploy(1,Raider,5,0,5,0);
+    deploy(7,Tank,5,0,5,0);deploy(7,Raider,5,0,1,5);
+    deploy(1,Boat,4,1,0,0);deploy(7,Boat,4,1,0,0);
+    deploy(7,Jet,3,2,0,0);
+    auto first=style().lessons;
+    assert(first[1][Tank]>0&&!first[1][Raider]&&!first[1][Jet]);
+    assert(first[7][Raider]>0&&!first[7][Tank]&&first[7][Jet]>0);
+    assert(first[7][Boat]>first[1][Boat]&&first[1][Boat]>0);
+    assert(!first[0][Jet]&&!first[4][Truck]);
+    deploy(7,Arty,100000000,100000000,0,100000000);
+    auto next=style().lessons;
+    assert(next[7][Arty]==100&&next[7][Raider]<first[7][Raider]);
+    assert(next[7][Jet]==first[7][Jet]&&next[7][Boat]==first[7][Boat]);
+    assert(next[1]==first[1]);
+    j.measured=false;
+    assert(!style().hasLessons());
+
+    c.history.clear();
+    for(Kind k:{Tank,Raider}){
+        auto& battle=c.history.emplace_back();
+        battle.measured=true;
+        battle.armies[1].trained[k]=battle.armies[1].defeats[k]=4;
+    }
+    auto recent=style().lessons[1];
+    assert(recent[Tank]>recent[Raider]&&recent[Raider]>0);
+    c.history.back().mode=int(MatchMode::Frontier);
+    auto frontier=style(MatchMode::Frontier).lessons[1];
+    assert(frontier[Raider]>frontier[Tank]&&frontier[Tank]>0);
+    c.history.front().armies[1].defeats[Tank]=0;
+    c.history.front().armies[1].lost[Tank]=4;
+    assert(!style().lessons[1][Tank]&&style().lessons[1][Raider]>0);
+}
+
 static void checkLearnedStyle(){
     using namespace riven;
+    checkBotLessons();
     Commander player;
     Profiles profiles;
     auto& shared=profiles.current();

@@ -133,7 +133,7 @@ void Academy::setup(Game& g){
             auto& guard=g.add(0,Factory,{82,100});
             auto& rival=g.add(1,Gunship,{91,100});
             drill.ally=guard.id;drill.enemy=rival.id;drill.target=guard.p;
-            g.command(rival,guard.p,false,guard.id);
+            g.scan();g.command(rival,guard.p,false,guard.id);
         }
         g.economy();g.scan();
         for(auto& e:g.all)g.clearGround(e);

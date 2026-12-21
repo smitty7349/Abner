@@ -41,7 +41,7 @@ The dock handles one construction or delivery at a time. Satellite passes and Au
 
 For deliveries, your side must hold the post at launch and at touchdown. An engineer also needs free power at both checks. A failed landing returns the metal fare and restores charges up to the storage cap. The chart tracks successful deliveries. A station, its cargo and active effects persist in saved battles. Older saves start with an empty orbital dock.
 
-Easy opponents stay on the surface. Medium and Hard opponents can invest in orbital freight after three minutes in career matches or once your station is online. They need a Tech Core, a waypoint and spare metal.
+Easy opponents stay on the surface. Medium and Hard opponents can invest in orbital freight after three minutes in Career or five minutes otherwise. They need a Tech Core, a waypoint and spare metal. Your station is private. With a tier 2 Core and spare power, a commander can spend two charges on recon ahead of two or more units moving to a waypoint.
 
 ## Surface visuals
 

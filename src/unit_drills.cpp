@@ -136,7 +136,7 @@ void startDrill(Game& g,Kind kind,Drill& d){
         auto& friendUnit=g.add(0,ally,guard);
         auto& rival=g.add(1,enemy,at);
         d.enemy=rival.id;d.ally=friendUnit.id;d.target=rival.p;
-        if(g.canHit(rival,friendUnit))g.command(rival,friendUnit.p,false,friendUnit.id);
+
     };
     switch(kind){
     case Raider:
@@ -182,7 +182,7 @@ void startDrill(Game& g,Kind kind,Drill& d){
         g.get(d.enemy)->hp=165;
         auto& tank=g.add(1,Tank,{88,98});
         d.extra=tank.id;
-        g.command(tank,g.get(d.ally)->p,false,d.ally);
+
         break;
     }
     case Behemoth:
@@ -200,7 +200,7 @@ void startDrill(Game& g,Kind kind,Drill& d){
     case Vanguard:{
         defend({62,100},Raider,{85,100},Factory,{91,100});
         auto& second=g.add(1,Raider,{86,103});
-        d.extra=second.id;g.command(second,g.get(d.ally)->p,false,d.ally);
+        d.extra=second.id;
         break;
     }
     case Mole:defend({60,101},Turret,{82,101},Factory,{90,101});break;
@@ -243,6 +243,12 @@ void startDrill(Game& g,Kind kind,Drill& d){
     g.economy();
     if(g.team[0].freePower()<0){g.add(0,Power,{40,99});g.economy();}
     g.scan();
+    // Resolve the actual sight picture before assigning the attackers.
+    if(auto* guard=g.get(d.ally))for(int id:{d.enemy,d.extra}){
+        auto* rival=g.get(id);
+        if(rival&&g.canHit(*rival,*guard))
+            g.command(*rival,guard->p,false,g.seen(*guard,rival->side)==2?guard->id:0);
+    }
     for(auto& e:g.all)g.clearGround(e);
 }
 

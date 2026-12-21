@@ -545,6 +545,9 @@ void Game::walk(Entity& e){
         if(!fundSite(e))return;
     }
     Entity* a=get(o.focus);
+    // Losing visual contact leaves a waypoint. A hidden boarding, move or
+    // destruction must not update that waypoint or reveal the target's fate.
+    if(a&&a->side!=e.side&&seen(*a,e.side)!=2){o.focus=0;a=nullptr;}
     if(o.focus&&(!a||(a->carrier&&a->plane()))){e.orders.pop_front();return;}
     float stop=1.2f;
     if(a){
@@ -564,15 +567,14 @@ void Game::walk(Entity& e){
             if(a->progress>=1){e.orders.pop_front();return;}
             stop=dist(e.p,a->p)<6?3.5f:0.f;
         }else if(a->side==e.side)stop=max(4.f,a->type().size+e.type().size);
-        else if(seen(*a,e.side)==2){
+        else{
             if(!canHit(e,*a)){e.orders.pop_front();return;}
             // The navigation goal may be on another shoreline. Only the
             // actual distance to the contact determines whether to stop.
-            if(dist(e.p,a->p)<=e.type().range)return;
             stop=0;
         }
-        else a=nullptr;
-        if(a)o.p=e.k==Behemoth?nav.snapLand(a->p,e.p):nav.snap(a->p,e.type().domain);
+        o.p=e.k==Behemoth?nav.snapLand(a->p,e.p):nav.snap(a->p,e.type().domain);
+        if(a->side!=e.side&&dist(e.p,a->p)<=e.type().range)return;
     }
     if(e.waits(nav))return;
     if(o.beacon>=0){
@@ -934,7 +936,11 @@ void Game::step(){
     pickups.erase(std::remove_if(pickups.begin(),pickups.end(),[&](auto& p){return p.until<=time;}),pickups.end());
     for(auto& a:fx)a.time-=dt;
     fx.erase(std::remove_if(fx.begin(),fx.end(),[](auto& a){return a.time<=.0001f;}),fx.end());
-    if(ticks%3==1||std::any_of(team,team+players,[&](const Side& s){
+    // A commander can think between the normal display scans. Resolve
+    // current vision before it consults contacts, including support wings.
+    bool planning=!practice&&teams&&ticks%60==1;
+    for(int s=0;!practice&&s<players;++s)planning|=bots[s]&&time>=team[s].think;
+    if(planning||ticks%3==1||std::any_of(team,team+players,[&](const Side& s){
         return s.satellites[int(Satellite::Recon)].until==ticks;
     }))scan();
     specialists();

@@ -61,12 +61,41 @@ BotStyle learnStyle(const OpeningProfile& profile,const Commander& commander,Mat
     }
     // Commander::finish excludes practice and AI-only matches. Never
     // substitute the combined team roster for missing personal counts.
+    std::array<Mix,maxSides> outcomes{};
     int weight=10;
     for(const Journal& j:commander.history){
         const auto& trained=j.teams?j.playerTraining:j.armies[0].trained;
+        const int influence=weight*(j.mode==int(mode)?2:1);
         if(j.measured&&!j.armies[0].combat.partial&&
-           vote(trained,weight*(j.mode==int(mode)?2:1)))++style.samples;
+           vote(trained,influence))++style.samples;
+        // Learn from each AI side's own record only. Kills and captures
+        // offset losses. A win adds half credit per deployed unit, including
+        // support units. Two extra samples temper one-off successes.
+        if(j.measured)for(int s=1;s<min(j.players,maxSides);++s){
+            const auto& army=j.armies[s];
+            if(army.combat.partial)continue;
+            for(Kind line:{Factory,Yard,Field})for(int i=0;i<slotsFor(line);++i){
+                Kind k=product(line,i);
+                if(flagship(k)||k==Ferry||k==LandingShip||k==Salvager||k==Sweeper)continue;
+                long long n=army.trained[k];
+                if(n<=0)continue;
+                long long results=army.defeats[k]+static_cast<long long>(army.captures[k]);
+                auto impact=min(3*n,results)-min<long long>(n,army.lost[k]);
+                auto value=2*impact+(j.winner==s?n:0);
+                outcomes[s][k]+=int(100*influence*value/(n+2));
+            }
+        }
         if(!--weight)break;
+    }
+    // Normalize each production branch separately. A weak signal stays
+    // weak even if it is the only unit ever deployed from that branch.
+    for(int s=1;s<maxSides;++s)for(Kind line:{Factory,Yard,Field}){
+        int scale=2000;
+        for(int i=0;i<slotsFor(line);++i)scale=max(scale,outcomes[s][product(line,i)]);
+        for(int i=0;i<slotsFor(line);++i){
+            Kind k=product(line,i);
+            style.lessons[s][k]=100*max(0,outcomes[s][k])/scale;
+        }
     }
     int peak=*std::max_element(scores.begin(),scores.end());
     if(peak)for(int k=0;k<MeshCount;++k)style.preference[k]=(100*scores[k]+peak/2)/peak;

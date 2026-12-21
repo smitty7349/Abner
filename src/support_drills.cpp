@@ -103,7 +103,7 @@ int stepSupport(Game& g,int id,Drill& d){
     // Launch the drill's counterattack only once the player has acted.
     // From here the normal movement, visibility and combat rules decide it.
     auto attack=[&](Entity& target){
-        if(enemy)g.command(*enemy,target.p,false,target.id);
+        if(enemy)g.command(*enemy,target.p,false,g.seen(target,enemy->side)==2?target.id:0);
         d.phase=1;
     };
     switch(id){
@@ -111,7 +111,7 @@ int stepSupport(Game& g,int id,Drill& d){
         if(!d.phase){
             for(auto& e:g.all)if(!e.side&&e.k==Turret&&e.up()&&dist(e.p,d.target)<5){
                 attack(*ally);
-                if(auto* other=g.get(d.extra))g.command(*other,ally->p,false,ally->id);
+                if(auto* other=g.get(d.extra))g.command(*other,ally->p,false,g.seen(*ally,other->side)==2?ally->id:0);
                 break;
             }
         }

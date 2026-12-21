@@ -413,9 +413,9 @@ struct Paint {
         string source=behavior.samples?"Learns from "+num(behavior.samples)+(behavior.samples==1?" recent battle":" recent battles"):
             behavior.personalized()?"Uses your opening profile":"Learns as you play";
         text(x+130,y+253,source,13,ice,1,318,2);
-        const char* levels[]={"Smaller waves. AI remembers identified threats for 15s.",
-            "Steady pressure. AI remembers identified threats for 30s.",
-            "Fast counters. AI remembers identified threats for 45s."};
+        const char* levels[]={"Smaller waves. Scouts search farther for 15s after contact.",
+            "Early patrols. Scouts search farther for 30s after contact.",
+            "Fast counters. Scouts search farther for 45s after contact."};
         for(int i=0;i<3;++i)choice(i,3,y+268,Level+i,levelName(Difficulty(i)),int(g.difficulty)==i);
         text(x,y+331,levels[int(g.difficulty)],14,muted,0,480);
         if(g.nav.frontier()){
@@ -2604,9 +2604,9 @@ struct Paint {
         row("Recharge","One shield absorbs each hit. Recharge begins after 6 seconds.",green);
         if(!a.game.practice){
             const auto& style=a.game.botStyle;
-            row("AI playstyle",style.samples?"Army mix informed by "+num(style.samples)+(style.samples==1?" recent battle.":" recent battles."):
+            row("AI playstyle",style.hasLessons()?"Each AI favors units that worked in its past battles.":style.samples?"Army mix informed by "+num(style.samples)+(style.samples==1?" recent battle.":" recent battles."):
                 style.personalized()?"AI uses your saved opening preferences.":"AI follows its own doctrine until you teach it.",gold);
-            row("AI counters","Scouts identify threats. Radar blips alone reveal no unit type.",gold);
+            row("AI counters","Blips guide scouts. Only identified units trigger counters.",gold);
         }
     }
     void modeGuide(float x,float y){
@@ -3057,7 +3057,7 @@ void App::hud(){
                 if(!e->mobile()&&e->hp<e->type().hp&&first()&&first()->k==Engineer)
                     tip=string(e->title())+"    /    Right-click to repair for free    /    "+decimal(repairRate(game,*first()),1)+" HP/s from selected engineer";
                 if(e->k==Radar)tip+="    /    Radar "+decimal(game.radarReach(e->tier))+"    /    Sonar "+decimal(sonarRadius(e->tier));
-                if(e->k==Jammer)tip+="    /    Radius "+decimal(jammerRadius(e->tier));
+                if(e->k==Jammer)tip+="    /    Blocks radar, sonar and recon within "+decimal(jammerRadius(e->tier));
                 if(e->k==Arty)tip+="    /    Range "+decimal(e->type().range);
                 if(e->progress<1&&!e->mobile())tip=string(e->title())+"    /    "+num(e->progress*100)+"%    /    Right-click with an engineer to finish for free";
                 if(auto* passenger=first();passenger&&passengerKind(passenger->k)){

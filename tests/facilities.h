@@ -1,0 +1,30 @@
+static void facilityTests(){
+    Game g;g.bots[1]=false;
+    auto& builder=g.add(0,Engineer,{44,106});
+    auto& factory=g.add(0,Factory,{34,105});
+    assert(g.fabricate(builder,0)!="");
+    assert(g.fabricate(factory,1).empty());
+    g.team[0].metal=104;
+    for(int n=0;n<180;++n)g.workShop(factory);
+    assert(!g.stocks[0].stasis&&factory.fabricating==0);
+    g.team[0].metal=105;
+    for(int n=0;n<165;++n)g.workShop(factory);
+    assert(g.stocks[0].stasis==3&&g.team[0].metal==0&&factory.fabrication.empty());
+    assert(g.placeField(builder,builder.p,5,true)==5);
+    assert(g.pulseCount(0)==5);
+    for(int i=0;i<22;++i)g.walk(builder);
+    assert(g.pulses.size()==1&&g.stocks[0].stasis==2);
+    auto& rival=g.add(1,Tank,builder.p);
+    rival.cd=10;g.step();assert(g.pulses.empty()&&rival.hp==spec[Tank].hp&&rival.slowedUntil==g.ticks+8*ticksPerSecond);
+    auto& post=g.add(0,Depot,{60,99});
+    for(int n=0;n<5;++n)g.add(0,Tank,post.p);
+    auto& jet=g.add(0,Jet,post.p);
+    assert(!post.wet&&g.shelter(post,false)==4&&g.housed(post)==4&&!jet.carrier);
+    auto* resident=g.find(0,Tank,false);assert(resident&&resident->carrier==post.id);
+    resident->hp-=15;g.industry(post);assert(resident->hp>resident->type().hp-15);
+    assert(!g.relocate(post,post.p,true).empty());
+    assert(g.shelter(post,true)==4&&g.housed(post)==0&&resident->up());
+    assert(g.shelter(post,false)>0);
+    g.hit(post,50000);assert(g.housed(post)==0&&resident->up());
+    std::cout<<"Field kits, stasis, barracks capacity, recovery and evacuation passed\n";
+}

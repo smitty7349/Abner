@@ -1,0 +1,230 @@
+ABNER  /  BREAKWATER                                       VERSION 2.3.0
+Windows x64  |  Offline single-player and private LAN Fronts
+
+NEW IN 2.3.0
+
+Open Skirmish and press X for Colossal. Try 4 vs 4 across an island
+chain, fight as four allied pairs or face seven independent rivals.
+All 12 Frontier maps have a 1,152 by 1,152 version. Press M for the
+whole battlefield. End hides or restores the panels.
+
+F8 cycles through allied HQs. Ctrl+F8 calls up to six allied units to
+the cursor. Shift+F8 pauses new allied orders. Command their forces
+directly at any time. Allies share resources, vision and points.
+
+Each regular factory, naval yard or airfield adds one slot for its
+flagship. Convert a tier 3 land factory into an experimental factory
+to build Skyfall siege artillery or a Bastion shield tank. See PLAY.txt
+for prerequisites, costs, power and combat tips.
+
+NEW IN 2.2.2
+
+Solo battles pay metal when you destroy enemy units. Veteran crews,
+upgrades and harder opponents increase the reward. Hover over a target
+to see its bounty. Reclaim its wreck for a separate payout.
+
+Earn up to 1,000 combat XP per battle and three new commander medals.
+Press A then E at the results screen to compare each side's bounties,
+salvage and the value of enemy units destroyed.
+
+Older saves still load. A resumed battle starts tracking new rewards
+from that point. Earlier versions may not open updated saves.
+Academy and LAN Fronts keep their existing economies.
+
+NEW IN 2.2.1
+
+Choose passengers before production. Click Carrier at a naval yard
+or Dropship at an airfield. Press 1 to 7 to add vehicles, then Enter.
+The landing carrier holds eight vehicles and the dropship holds four.
+One order pays for the transport and its passengers. Right-click dry
+land to unload. Each producer type remembers its last loaded order.
+
+NEW IN 2.2.0
+
+Train 12 new specialists in solo battles. Land eight tanks on an island,
+jam coastal defenses, rescue a veteran or interrupt a satellite pass.
+F1 > Unit roles > Specialists shows targets and capture strength.
+Press A at Home for 42 Academy exercises covering all 29 units.
+The 12 new drills award 100 XP each on your first win.
+
+Six formations reward mixed armies. Crews can rise from Recruit to
+Legendary. Conquest lets you bring two veteran crews to the next battle.
+Recover metal from wrecks, rebuild vehicles and claim abandoned bases.
+See PLAY.txt for shortcuts. Fronts retains its separate LAN rules.
+
+You can load earlier careers and checkpoints. Use this version or newer
+to resume a battle with the new units, orders and crew ranks.
+
+NEW IN 2.1.2
+
+Selecting a mobile group clears the side panels, bars and minimap.
+Right-click anywhere on the field to move. Right-drag pans the view.
+Ctrl + right-drag places the group along a line. Press M for the map.
+Click Commands or press End to show group filters and the full controls.
+Hide HUD or End clears the view again. Practice and Academy keep their
+lesson controls visible.
+
+NEW IN 2.1.1
+
+Look for free supply pods in open terrain. Gold crates give 150 metal.
+Green crates deploy reinforcements. Try Ctrl+O then 9 after 45 seconds.
+Keep one ground or naval unit in the ring and clear any opposition.
+New solo battles include drops. Older saves keep their original rules.
+Use this version or later to resume battles saved with pods.
+
+NEW IN 2.1
+
+A opens Commander Academy. Complete 29 field exercises and a full
+graduation battle. First wins earn 100 XP each and 500 for graduation.
+All 17 trainable units have a lesson.
+
+O opens Profiles. Set your own opening steps per mode, use learned
+orders or select your saved layout. Try Deploy with setup in Skirmish.
+W sets light and weather at solo deployment. A forecast above the
+minimap explains changes to sight, cover, movement and radar.
+
+Breakwater adds four operations with clocks from 22 to 30 minutes.
+Career expands to 50 skill points and ten ranks in each branch.
+Existing progress carries forward. Keep a backup before downgrading.
+
+Filter a mixed selection by type. Upgrade one deployed unit, a chosen
+subset or every unit of that type. Turrets start at Turret and progress
+to Medium turret and Heavy turret. See PLAY.txt for the controls.
+
+COMMAND CONTROLS
+
+Use F1 and choose Keys for the keyboard guide. F12 lets you navigate
+buttons. Press F in a battle to manage nine groups, choose a movement
+formation and enable repairs, expansion or replacement training.
+
+Engineers build airfields with B 5 and depots with B 9. Land depots
+shelter vehicles. Land factories have a Defense works line for field
+kits. Each army may have up to 48 active and queued sites combined.
+U at Home shows combined unit use. Medium and Hard opponents save
+for advanced units and use more of their production choices.
+
+Choose from five factions in Commander career. Unlock a second
+specialty, carry veterans between provinces and try three worlds with
+independent progress. Ctrl+O opens the live orbital chart for cargo,
+remote support and temporary Aurora shields.
+
+Press M at Home to host, join or watch a ten-minute Fronts match on a
+separate tactical board. Use the same build on a trusted private LAN.
+Play a duel, co-op, two teams of two or a free-for-all. Fronts records
+the last match for replay on the same build and keeps local standings.
+This unsigned local candidate has no public matchmaking service.
+
+Older career files and version 3 and 4 checkpoints can be read.
+Version 2 writes new data. Back up your local folder before switching
+versions and avoid playing two versions on the same profile at once.
+
+FIXED IN 1.2.1
+
+XP, promotions and the Army report now have their own space on the
+results screen. Wide Frontier summaries keep the result and scoring
+rule visible above the graph. Click the XP panel for the breakdown.
+
+NEW IN 1.2
+
+Press A after a match for an Army report. Compare each side's unit mix
+and review recent results from Commander career > History. All data
+stays on this PC. Old timelines remain available. Resuming a v1.1 save
+preserves the battle and skips the incomplete army report.
+
+Send engineers to the nearest posts with J or place ground and sea
+defenses with K. Press U at an airfield to choose passengers.
+Press Y to preview paid relocation. Submarines can share a burst of
+speed and healing with nearby ships using F9.
+
+Career and World conquest add an orbital supply race. Check the marked
+post, pick your reward and hold the area during the satellite pass.
+
+COMMANDER CAREER
+
+Press R at Home for Commander career. Finish battles to earn XP, even
+in defeat. Spend points on five skill paths, complete daily and weekly
+challenges and customize team paint and flagship armor. At level 50,
+prestige lets you restart the climb while keeping medals and records.
+
+Career deployments add crystals for building upgrades and biomass for
+automatic training boosts. Groups can reduce incoming damage. Units gain
+veteran chevrons as they fight, capture or build. Share a map name and
+numeric seed to recreate a battlefield. Optional weather brings fog,
+rain and snow that change vision or travel speed for every side.
+
+In World conquest, start with Riven Sound and take neighboring provinces.
+Defend threatened territory or risk losing it on your next turn. Hold
+15 provinces and the discoveries at Rust Badlands, Glass Harbors and
+Compass Lake. Reach Starfall and take the stronghold to win.
+
+In any match, select engineers and press J to split capture or building
+tasks among them. Crews of three or more build and repair faster.
+
+Press Space and choose Save battle. Choose Resume save at Home on the
+same profile. Each profile has one checkpoint. History lets you review
+scores and map positions sampled during the last ten completed battles.
+
+THE CAMPAIGN
+
+Ten operations take you from a darkened coastline to a four-way race
+on Crown Marsh. Win each operation to unlock the next.
+
+  01  First Light     Restore control of the coastal beacons.
+  02  The Courier     Bring three flags home through the river bends.
+  03  Copper Crown    Hold the island at C for four minutes.
+  04  Lockkeeper      Outscore two rivals at the industrial locks.
+  05  White Silence   Keep your HQ standing through the blockade.
+  06  Breakwater      Compete for twenty outposts on Starfall.
+  07  Crater Crossing Hold the island and fly in reinforcements.
+  08  Glass Curtain   Protect your HQ and flak with a shared shield.
+  09  Sky Bridge      Resupply from orbit while holding outposts.
+  10  Crown of Tides  Bring land, sea and air forces to Crown Marsh.
+
+Each operation has three stars. One is for victory, one for the special
+goal and one for meeting the Tide Cache target. Only victories earn
+stars. Replay a mission to pick up missing stars or improve your best
+difficulty. Each profile tracks its own progress toward all 30 stars.
+
+TIDE CACHES
+
+Every 100 seconds in the campaign, a cache pays the side scoring at the
+marked beacon. Press F8 to jump there before the cargo arrives. The first
+delivery is worth 180 metal. Each missed delivery adds 60 to the next
+one, up to 300. After a payout the next cache starts at 180 again.
+
+FREE PLAY
+
+Guided practice has no time limit. Skirmish offers Easy, Medium and Hard
+opponents with settings for each mode. Choose Classic, Blitz, Capture the
+Flag, King of the Hill or HQ Siege on 13 duel maps.
+
+The 12 Frontier maps support 5, 10 or 20 outposts. Choose standard play
+or press X for Colossal with up to seven AI commanders. Each scoring
+outpost earns one point per second.
+A clean sweep doubles your rate. At the time limit, the highest total
+wins. Taking the lead in territory late can still leave a gap in points.
+
+SOUND AND DISPLAY
+
+Soundings is an original instrumental score that changes with the action.
+Music and effects have separate volume controls. Press F10 for options,
+including reduced motion, pan speed and edge panning. F11 switches between
+a window and borderless fullscreen.
+
+LOCAL DATA AND SUPPORT
+
+Offline play requires no account or connection. Fronts uses unencrypted
+private IPv4 connections. There is no cloud sync.
+To back up your progress, close the game and copy %LOCALAPPDATA%\Abner
+to a safe place. Keep the whole folder together, including profiles.txt,
+templates.txt, breakwater.txt and the numbered career and checkpoint files.
+If saving pauses, close any other copies of Abner and restart. If the
+warning persists, copy the folder before restoring a known good backup.
+
+This build is unsigned. To check for download corruption, use PowerShell
+to run Get-FileHash on the ZIP and compare the SHA-256 value with the
+one in the accompanying .sha256 file.
+
+If you report a problem, include the version and build ID from the window
+title, the operation or map, game mode, screen size and the steps that
+led to it. See PLAY.txt for your first match and F1 for the field manual.

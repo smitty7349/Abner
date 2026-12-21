@@ -1,0 +1,102 @@
+#pragma once
+#include "game.h"
+
+static void spaceTests(){
+    using namespace riven;
+    Game g;
+    g.bots[1]=false;
+    auto& orbit=g.space;
+    auto& p=orbit.ports[0];
+    auto& t=g.team[0];
+    auto& a=g.beacons[0];
+    auto step=[&](int seconds){
+        for(int i=0;i<seconds*ticksPerSecond;++i){
+            g.time=++g.ticks*dt;
+            orbit.step(g);
+        }
+    };
+    auto command=[&](int action,int post=0){return orbit.order(g,0,action,post).empty();};
+    assert(!command(SpaceStation));
+    g.add(0,Core,g.nav.home(0)).tier=2;
+    g.add(0,Power,g.nav.home(0));
+    g.add(0,Power,g.nav.home(0));
+    t.metal=419;g.economy();
+    assert(!command(SpaceStation));
+    t.metal=1600;
+    assert(command(SpaceStation)&&t.metal==1180);
+    assert(!command(SpaceCollector)&&!command(SpaceStation));
+    step(12);
+    assert(p.progress()==.5f&&!p.ready());
+    t.core=false;step(8);
+    assert(p.progress()==.5f&&!p.ready());
+    t.core=true;step(12);
+    assert(p.ready()&&p.charge==3&&p.collectors==1&&!p.work);
+    assert(!command(SpaceStation)&&!command(SpaceEngineer)&&!command(SpaceMetal));
+    assert(command(SpaceCollector));step(12);
+    assert(command(SpaceCollector));step(12);
+    assert(p.collectors==3&&!command(SpaceCollector)&&t.metal==760);
+    step(90);
+    assert(p.charge==9&&!p.nextCharge());
+    assert(!orbit.order(g,4,SpaceMetal,0).empty());
+    assert(!command(SpaceScience));
+    // The same pass must never be charged twice or defeat cooldowns.
+    t.metal=0;
+    assert(command(SpaceRecon,1)&&t.metal==0&&p.charge==7);
+    assert(t.satellites[0].until==g.ticks+20*ticksPerSecond);
+    assert(!command(SpaceRecon)&&p.charge==7);
+    assert(command(SpaceRepair)&&t.metal==0&&p.charge==4);
+    assert(!command(SpaceAurora));
+    a.owner=0;
+    a.weight[1]=1;
+    assert(!command(SpaceMetal)&&!command(SpaceAurora));
+    a.weight[1]=0;
+    assert(command(SpaceAurora)&&!command(SpaceAurora)&&p.charge==0);
+    assert(orbit.protectedAt(g,0,a.p)&&!orbit.protectedAt(g,1,a.p));
+    assert(!orbit.protectedAt(g,0,a.p+V{19,0}));
+    auto& subject=g.add(0,Engineer,a.p);
+    float before=subject.hp;
+    g.hit(subject,20);
+    assert(fabsf(subject.hp-before+15)<.01f);
+    step(20);
+    assert(!orbit.protectedAt(g,0,a.p));
+    step(30);g.economy();
+    t.metal=500;
+    t.reserved=t.cap;
+    assert(!command(SpaceEngineer)&&t.metal==500);
+    g.economy();
+    assert(command(SpaceEngineer)&&t.metal==410);
+    assert(!command(SpaceMetal));
+    a.owner=1;step(10);
+    assert(!p.trips&&p.last==6&&t.metal==500);
+    a.owner=0;
+    assert(command(SpaceEngineer));
+    step(10);g.economy();
+    assert(p.trips==1&&g.armies[0].trained[Engineer]==1&&g.career.made[Engineer]==1);
+    assert(g.all.back().k==Engineer&&dist(g.all.back().p,a.p)<9);
+    assert(command(SpaceMetal));
+    t.core=false;
+    step(10);
+    assert(t.metal==590&&p.trips==2);
+    t.core=true;
+    step(80);
+    assert(!command(SpaceScience));
+    g.career.enabled=true;
+    t.crystals=98;
+    assert(command(SpaceScience));
+    step(10);
+    assert(t.crystals==resourceCap&&t.biomass==4&&p.trips==3);
+    assert(!command(SpaceMetal,-1)&&!command(SpaceMetal,23));
+    g.fx.push_back({g.nav.home(0),{},0,3,1,1,0,true});
+    orbit.step(g);
+    assert(orbit.nextScar==1&&orbit.scars[0].radius>0);
+    auto verify=[](auto&...){};
+    assert(orbit.archive(verify,2,5));
+    p.work=HaulMetal;p.post=0;p.remaining=750;
+    assert(!orbit.archive(verify,2,5));
+    p.remaining=9*ticksPerSecond;
+    assert(orbit.archive(verify,2,5));
+    p.shieldPost=9;
+    assert(!orbit.archive(verify,2,5));
+    g.reset(false);
+    assert(!g.space.ports[0].ready()&&!g.space.nextScar);
+}

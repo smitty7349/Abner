@@ -4,4 +4,31 @@
 - M1 | [T-002 HQ-only start and ongoing unit power](tasks/T-002-hq-power.md) | medium | done
 - M1 | [T-003 Camera, production, maps, support and weighted control](tasks/T-003-camera-salvage-queues.md) | medium | done
 - M1 | [T-004 Guided matches, Frontier maps, unit orders and Sculta models](tasks/T-004-unit-orders.md) | medium | done
-- M2 | Playtest all five maps with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
+- M1 | [T-005 Reusable base layouts and unit batches](tasks/T-005-templates.md) | medium | done
+- M1 | [T-006 Share waiting production with new factories](tasks/T-006-production-sharing.md) | medium | done
+- M1 | [T-007 Automatic engineer construction](tasks/T-007-auto-build.md) | medium | done
+- M1 | [T-008 Resume unfinished buildings](tasks/T-008-resume.md) | medium | done
+- M1 | [T-009 Player profiles and automatic openings](tasks/T-009-opening-profiles.md) | medium | done
+- M1 | [T-010 Custom match settings](tasks/T-010-match-settings.md) | medium | done
+- M1 | [T-011 Right-drag camera controls](tasks/T-011-camera.md) | low | done
+- M1 | [T-012 Battlefield effects and tactical nuke](tasks/T-012-effects.md) | medium | done
+- M1 | [T-013 Selectable Frontier outposts](tasks/T-013-frontier-outposts.md) | medium | done
+- M1 | [T-014 Temporary fallout and satellite support](tasks/T-014-orbital-support.md) | medium | done
+- M1 | [T-015 Queue construction while saving metal](tasks/T-015-pending-builds.md) | medium | done
+- M1 | [T-016 Assisted openings and battlefield selection](tasks/T-016-openings-and-maps.md) | medium | done
+- M1 | [T-017 Number game updates automatically](tasks/T-017-versioning.md) | low | done
+- M2 | [T-018 Breakwater single-player release](tasks/T-018-breakwater.md) | medium | done
+- M3 | [T-019 Commander Career and World Conquest](tasks/T-019-career.md) | medium | done
+- M3 | [T-020 Army reports, transport, recovery and orbital salvage](tasks/T-020-army.md) | medium | done
+- M3 | [T-021 Keep XP clear of the match summary](tasks/T-021-results.md) | low | done
+- M4 | [T-022 Command, conquest, facilities and Fronts](tasks/T-022-command.md) | high | local candidate
+- M4 | [T-023 Commander Academy, campaign, climate and progression](tasks/T-023-academy.md) | high | local candidate
+- M4 | [T-024 Orbital supply pods in open terrain](tasks/T-024-supply-pods.md) | medium | local candidate
+- M4 | [T-025 Clear the battlefield for group orders](tasks/T-025-group-view.md) | medium | local candidate
+- M4 | [T-026 Specialist units and battlefield experience](tasks/T-026-specialists.md) | high | local candidate
+- M4 | [T-027 Choose transport passengers](tasks/T-027-transport-cargo.md) | medium | local candidate
+- M4 | [T-028 Combat rewards, salvage and battle economy](tasks/T-028-combat-rewards.md) | high | local candidate
+- M4 | [T-029 Colossal battlefields and large armies](tasks/T-029-colossal.md) | high | local candidate
+- M4 | Run private LAN playtests on separate PCs and review onboarding, late-game variety, officer spending and saved games with human players before public distribution.
+- M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
+- M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.

@@ -49,6 +49,7 @@ void commandDesk(){
     text(x+30,y+39,"Army groups",29,white,3);
     text(x+249,y+41,std::to_string(a.selected.size())+" selected     /     Orders paused",15,muted,2);
     btn({x+736,y+19,138,38},Armies,"Return    F");
+    if(!a.school.active()&&!a.game.practice)btn({x+494,y+19,232,38},BattalionOpen,"Battalions    Ctrl+Shift+G");
     text(x+30,y+78,"Ctrl + number saves     /     Ctrl + Shift adds     /     Number recalls     /     Shift combines",15,ice,2);
     for(int i=1;i<=9;++i){
         float top=y+100+39.f*(i-1);
@@ -61,7 +62,9 @@ void commandDesk(){
         btn({x+280,top+3,99,31},GroupRecall+i,"Recall","Select deployed members and center the camera",false,14);
         btn({x+385,top+3,90,31},GroupSave+i,"Save","Replace this roster with the current selection",false,14);
         btn({x+481,top+3,86,31},GroupAdd+i,"Add","Append without duplicating members",false,14);
-        btn({x+573,top+3,191,31},GroupRefill+i,goal?"Refill to "+num(goal):"Auto refill   Off","Replace lost regular units at idle factories",goal!=0,14);
+        auto& plan=desk.battalions[i];
+        if(plan.active())btn({x+573,top+3,191,31},BattalionSlot+i,plan.name,"Edit standing orders",true,14);
+        else btn({x+573,top+3,191,31},GroupRefill+i,goal?"Refill to "+num(goal):"Auto refill   Off","Replace lost regular units at idle factories",goal!=0,14);
         btn({x+770,top+3,100,31},GroupClear+i,"Clear","Free this number without removing any units",false,14);
     }
     text(x+30,y+474,"MOVE FORMATION",13,muted,2);
@@ -69,7 +72,7 @@ void commandDesk(){
     for(int i=0;i<5;++i)btn({x+189+i*138.f,y+457,133,35},GroupShape+i,shapes[i],"Use arrow keys to switch",desk.formation==i,15);
     btn({x+30,y+506,259,37},OfficerRepair,desk.repairs?"Repairs   On    R":"Repairs   Off    R","",desk.repairs,15);
     btn({x+298,y+506,259,37},OfficerEconomy,desk.economy?"Economy   On    E":"Economy   Off    E","",desk.economy,15);
-    text(x+578,y+525,"Officers leave 200 metal in reserve.",14,gold,2,297);
+    text(x+578,y+525,"Officer reserve    /    "+num(max(200,a.game.battalionReserve()))+" metal",14,gold,2,297);
     text(x+30,y+565,"Idle engineers can repair nearby buildings, add power and expand to eight extractors after your opening.",15,white,1,844);
     text(x+30,y+592,"Refill saves current combat counts. It skips engineers, transports, flagships and members covered by another group.",14,muted,1,847);
     text(x+30,y+624,a.notice>0?a.message:"Arrow keys change formation. Use F12 to navigate all controls.",14,ice,2,842);

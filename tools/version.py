@@ -51,6 +51,7 @@ def main():
     level = parser.add_mutually_exclusive_group()
     level.add_argument("--minor", dest="part", action="store_const", const=1)
     level.add_argument("--major", dest="part", action="store_const", const=0)
+    level.add_argument("--strategic", action="store_true", help="Combined 3.1 through 3.5 milestone")
     parser.set_defaults(part=2)
     parser.add_argument("--record", action="store_true", help="Save the release after a successful link")
     args = parser.parse_args()
@@ -58,6 +59,8 @@ def main():
     previous = json.loads(record.read_text(encoding="utf-8"))
     digest = fingerprint()
     release = version_for(previous, digest, args.part)
+    if args.strategic and previous["version"].startswith("3.0.") and previous["sha256"] != digest:
+        release = "3.5.0"
     label = f"v{release} + {digest[:8]}"
     content = (
         f'// Game inputs {digest}\n'

@@ -16,6 +16,7 @@ bool App::mobileGroup()const{
     return active>=2;
 }
 void App::resetControls(){
+    battalion={};
     cleanView=false;allyIndex=0;
     freshSelection();
     regiments=keysOn=objectiveKey=worksOpen=stasis=combined=false;quickTrain=keyIndex=0;spacePanel={};passengers={};
@@ -63,11 +64,12 @@ static bool replaceable(Kind k){
     return trainedUnit(k)&&!flagship(k)&&k!=Engineer&&k!=Ferry;
 }
 void App::setQuota(int index,bool enabled){
+    game.dismissBattalion(index);
     auto& target=game.officer.wanted[index];
     target.fill(0);
     // Never destroy or refund an already placed job when a roster changes.
     for(auto& site:game.all)if(!site.side)for(auto& job:site.queue)if(job.squad==index)job.squad=0;
-    if(enabled)for(int id:groups[index])if(auto* u=game.get(id);u&&!u->side&&replaceable(u->k)){
+    if(enabled)for(int id:groups[index])if(auto* u=game.get(id);u&&!u->side&&!u->duty.slot&&replaceable(u->k)){
         bool shared=false;
         for(int n=1;n<=9;++n)if(n!=index&&game.officer.wanted[n][u->k]&&
             std::find(groups[n].begin(),groups[n].end(),id)!=groups[n].end())shared=true;
@@ -163,6 +165,8 @@ void App::sendToPost(int index,bool append){
     queueMode=prior;
 }
 bool App::commandKey(int code,bool ctrl,bool shift){
+    if(battalion.open){battalionKey(code);return true;}
+    if(ctrl&&shift&&code=='G'&&!worksOpen&&!objectiveKey){action(BattalionOpen);return true;}
     if(code>=VK_NUMPAD0&&code<=VK_NUMPAD9)code=code-VK_NUMPAD0+'0';
     int n=code>='1'&&code<='9'?code-'0':0;
     if(worksOpen){
@@ -274,6 +278,7 @@ void App::fieldOfficer(){
         auto* unit=game.get(id);
         if(!unit||unit->side)continue;
         groups[index].push_back(id);
+        if(unit->duty.slot)continue; // The battalion follows the moving leader itself.
         if(leader&&!unit->wave&&unit->orders.empty()&&game.access(unit->k,unit->p,leader->p)==Access::Direct)
             game.command(*unit,leader->p);
     }
@@ -290,7 +295,7 @@ void App::fieldOfficer(){
                 !site.experimental&&!site.repeat&&site.queue.empty()&&!site.reboot&&!site.upgradePending){
             for(int i=0;i<slotsFor(site.k);++i){
                 auto k=product(site.k,i);
-                if(missing[k]<=0||!replaceable(k)||t.metal<200+spec[k].cost||t.freePower()<drain(k))continue;
+                if(missing[k]<=0||!replaceable(k)||t.metal<max(200,game.battalionReserve())+spec[k].cost||t.freePower()<drain(k))continue;
                 if(game.enqueue(site,k,true).empty()){site.queue.back().squad=index;return;}
             }
         }
@@ -315,7 +320,7 @@ void App::fieldOfficer(){
         }
         if(!desk.economy||pending)continue;
         Kind k=t.freePower()<3?Power:Mine;
-        if((k==Mine&&deposits>=8)||t.metal<200+spec[k].cost)continue;
+        if((k==Mine&&deposits>=8)||t.metal<max(200,game.battalionReserve())+spec[k].cost)continue;
         auto sites=autoSites(game,u,k,1,u.p,false);
         if(!sites.empty()&&dist(u.p,sites[0].p)<=48&&game.stamp(u,sites,true,true,true).empty())return;
     }

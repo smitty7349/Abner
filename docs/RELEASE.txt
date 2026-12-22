@@ -1,7 +1,24 @@
-ABNER  /  BREAKWATER                                       VERSION 3.0.4
-Windows x64  |  Offline single-player and private LAN Fronts
+ABNER  /  BREAKWATER                                       VERSION 3.5.0
+Windows x64  |  Offline single-player, private 3D co-op and LAN Fronts
 
-FIELD COMMAND    /    WINDOWS RELEASE CANDIDATE
+STRATEGIC COMMAND    /    LOCAL WINDOWS CANDIDATE
+
+NEW IN 3.5.0
+
+This build combines five milestones in one update from 3.0.4.
+
+3.1  Name battalions, set reserves and automatically send replacements.
+3.2  Build and shell bridges. Navigate craters, fires and supply lines.
+3.3  Face eight commander styles. Negotiate and call for assistance.
+3.4  Review a 3D battle, compare losses and practice from a saved point.
+3.5  Share a skirmish over LAN. Design staged operations and try seven
+     mastery options with ten ranks each in custom practice.
+
+Use F2 on Home or Ctrl+F2 during play. See PLAY.txt for controls.
+Checkpoint formats 3 through 17 are supported. Back up your local
+Abner folder before switching versions. Keep the matching executable
+for films and editor slots. 3D co-op shares the host's army. LAN tests
+used two endpoints on one PC. Two-machine testing remains outstanding.
 
 NEW IN 3.0.4
 Ctrl + right-drag posts sentries. P + right-drag divides the route

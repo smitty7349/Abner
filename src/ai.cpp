@@ -3,6 +3,7 @@
 #include "templates.h"
 namespace riven {
 #include "counterplay.h"
+#include "strategy_ai.h"
 // One snapshot per decision, updated as each production line makes a choice.
 // A radar blip does not tell the AI which type of unit is approaching.
 struct Roster : Opposition {
@@ -33,7 +34,7 @@ struct Roster : Opposition {
                     include(job.kind);
                     if(g.nav.colossal||g.teams)for(Kind passenger:job.cargo)include(passenger);
                 }
-            }else{
+            }else if(!g.ceasefire(side,e.side)){
                 const int sight=g.seen(e,side);
                 if(sight==2&&e.up())observe(g,e);
                 if(sight==1&&e.active())pings.push_back(e.p);
@@ -60,7 +61,7 @@ struct Roster : Opposition {
         Entity* scout=nullptr;
         V point{};
         for(auto& u:g.all){
-            if(u.side!=side||u.wing!=wing||(u.k!=Jet&&u.k!=Sweeper)||!u.up()||u.disabledUntil>g.ticks||
+            if(u.side!=side||u.wing!=wing||(u.k!=Jet&&u.k!=Sweeper)||!u.up()||u.disabledUntil>g.ticks||g.pact.assigned(u.id,g.ticks)||
                !u.orders.empty()||u.partner||u.wave||u.returning||u.fetch||u.loading||
                (!side&&g.directives.orders[wing].contains(u.id)))continue;
             if(patrol){
@@ -195,6 +196,11 @@ struct Roster : Opposition {
             }
             if(favorite!=MeshCount)return favorite;
         }
+        if(!capture&&ground>=2&&line.canShare()){
+            Kind signature=doctrines[int(commanderStrategy(g,s,line.wing))].unit;
+            int branch=line.k==Factory?ground:line.k==Field?air:sea;
+            if(count[signature]*3<branch+1&&canPay(signature))return signature;
+        }
         return g.nav.colossal||g.teams?planned:specialist(g,line,planned,reserve);
     }
 };
@@ -254,6 +260,7 @@ static void prospectRare(Game& g,int side,int wing){
 }
 
 #include "directive_ai.h"
+#include "diplomacy_ai.h"
 #include "colossal_ai.h"
 
 // Save for an advanced role without borrowing metal or queuing an
@@ -424,6 +431,7 @@ static bool exploring(const Entity& e){
            e.orders.front().beacon<0&&!e.orders.front().patrol;
 }
 static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
+    Strategy plan=commanderStrategy(g,s);
     // The strongest opposing side sets the strength needed to take each
     // outpost. Count allies already dispatched, including those still en route.
     int count=int(g.beacons.size());
@@ -447,7 +455,7 @@ static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
             rival[i]=max(rival[i],b.weight[side]);
     }
     Entity* threat=nullptr;
-    for(auto& a:g.all)if(a.side!=s&&a.up()&&a.type().damage&&g.seen(a,s)==2&&dist(a.p,base)<18&&
+    for(auto& a:g.all)if(a.side!=s&&!g.ceasefire(s,a.side)&&a.up()&&a.type().damage&&g.seen(a,s)==2&&dist(a.p,base)<18&&
         (!threat||sq(a.p-base)<sq(threat->p-base)))threat=&a;
     // With three or four players, two neighbors can otherwise fight each
     // other all match while a third takes an uncontested corner. Use the
@@ -459,12 +467,13 @@ static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
     bool shuttle=g.find(s,Ferry)!=nullptr;
     for(auto& e:g.all){
         if(e.side!=s||!e.up()||!trainedUnit(e.k)||e.boarding()||e.k==Engineer||e.k==Salvager||e.k==Ferry)continue;
+        if(g.pact.assigned(e.id,g.ticks))continue;
         if(threat&&guards<2&&dist(e.p,base)<30&&g.canHit(e,*threat)){
             g.command(e,threat->p,false,threat->id);
             ++guards;
             continue;
         }
-        if(&e==scout||exploring(e))continue;
+        if(&e==scout||exploring(e)||raidInfrastructure(g,e,plan))continue;
         if(e.type().domain==Sea&&count==5){
             // On the original layout the island center is too far inland
             // to capture by sea. Cover it from the nearest approach.
@@ -481,6 +490,7 @@ static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
             const auto& b=g.beacons[i];
             float d=dist(e.p,b.p);
             float score=-d/g.nav.scale+rallyBias(g,e,b.p,base);
+            if(s||g.bots[s])score+=priorityAt(g,plan,e,b,rival[i],base);
             if(d<Beacon::radius||(!e.orders.empty()&&e.orders.front().beacon==i))score+=32;
             if(e.plane()){
                 score+=(rival[i]?100:0)+15*min(4,b.weight[s]+assigned[i])-75*support[i];
@@ -525,6 +535,7 @@ void Game::bot(int s){
     for(auto& sub:all)if(sub.side==s&&sub.k==Sub&&sub.up()&&sub.tideReady<=ticks&&
         (sub.hp<.85f*sub.type().hp||sub.moving)&&!inSurge(sub))surge(sub);
     int style=career.enabled?rivalAt(career.rival,s):StandardRival;
+    Strategy strategyPlan=commanderStrategy(*this,s);
     int turn=t.turn++;
     const bool easy=difficulty==Difficulty::Easy,hard=difficulty==Difficulty::Hard;
     t.think=time+(easy?5.5f:hard?1.4f:2.5f)/rate();
@@ -542,7 +553,7 @@ void Game::bot(int s){
         // Collect a small beachhead group when a contested island is open.
         for(int i=0;i<int(beacons.size());++i)if(beacons[i].owner!=s&&nav.island(beacons[i].p)){
             for(auto& u:all)if(u.side==s&&u.type().domain==Land&&u.k!=Behemoth&&u.up()&&!u.partner&&
-                !u.boarding()&&!u.wave&&dist(u.p,ramp.p)<=24&&!nav.island(u.p))board(u,ramp);
+                !u.boarding()&&!u.wave&&!pact.assigned(u.id,ticks)&&dist(u.p,ramp.p)<=24&&!nav.island(u.p))board(u,ramp);
             if(ramp.loading&&!deliver(ramp,beacons[i].p,i).empty())cancelLift(ramp);
             break;
         }
@@ -627,6 +638,7 @@ void Game::bot(int s){
         Kind priority=army.missingLine(*this,started);
         if(priority==MeshCount)priority=investment(*this,s,started);
         if(priority==MeshCount)priority=nextOpening(*this,started);
+        if(priority==MeshCount)priority=strategySite(strategyPlan,started);
         if(priority!=MeshCount){
             V anchor=priority==Yard?harbor[s]:base;
             if(priority==Mine){
@@ -645,6 +657,7 @@ void Game::bot(int s){
                 if(!placed&&!save){
                     auto* worker=builder(priority,anchor);
                     if(worker){
+                        if(priority==Depot||priority==Radar)anchor=anchor+norm(nav.middle-base)*14;
                         auto candidates=autoSites(*this,*worker,priority,1,anchor,false);
                         if(!candidates.empty())placed=build(priority,candidates.front().p);
                     }
@@ -774,6 +787,7 @@ void Game::bot(int s){
     for(auto& e:all){
         if(e.side!=s||!e.up()||!e.mobile()||e.boarding()||e.k==Engineer||e.k==Salvager||e.k==Ferry||e.k==HQ)continue;
         if(&e==scout||exploring(e)||(!e.orders.empty()&&turn%6!=0))continue;
+        if(raidInfrastructure(*this,e,strategyPlan))continue;
         if(e.k==ShieldPack){
             Entity* buddy=nullptr;
             for(auto& u:all)if(u.side==s&&u.up()&&(u.k==Tank||u.k==Leviathan||u.k==Behemoth||u.k==Ship)&&
@@ -788,6 +802,12 @@ void Game::bot(int s){
         if(style==Vale&&e.k==Raider&&beacons[2].owner!=s)target=2;
         if(style==Ibis&&e.type().domain==Sea&&beacons[s?3:1].owner!=s)target=1;
         if(turn>=9&&e.type().domain==Land&&e.id%3==1)target=0;
+        if(strategyPlan==Strategy::Aggressor&&e.type().domain==Land&&turn>=5)target=0;
+        if(strategyPlan==Strategy::Fortress&&e.type().domain==Land&&beacons[s?0:4].weight[!s])target=4;
+        if(strategyPlan==Strategy::AirMarshal&&e.plane())target=2;
+        if(strategyPlan==Strategy::Admiral&&e.type().domain==Sea)target=3;
+        if(strategyPlan==Strategy::Opportunist&&e.k==Raider&&beacons[2].owner!=s&&!beacons[2].weight[!s])target=2;
+        if(strategyPlan==Strategy::Strategist&&e.k==Arty)target=0;
         V p=point(target);
         if(hard){
             // Redistribute squads toward unattended or contested public objectives.
@@ -797,6 +817,7 @@ void Game::bot(int s){
                 if(e.type().domain==Sea&&i!=1&&i!=3)continue;
                 if(e.type().domain==Land&&i!=0&&i!=4)continue;
                 int score=int(dist(e.p,b.p))+(b.owner==s?125:0)-(b.contested?75:0)-rallyBias(*this,e,b.p,base);
+                score-=priorityAt(*this,strategyPlan,e,b,b.weight[!s],base);
                 if(b.contested)score+=clamp(b.weight[s]-b.weight[!s],-4,4)*13;
                 for(auto& ally:all)if(ally.side==s&&ally.up()&&ally.id!=e.id&&
                     !ally.orders.empty()&&sq(ally.orders.front().p-b.p)<81)score+=29;
@@ -804,6 +825,9 @@ void Game::bot(int s){
             }
         }
         bool pressure=easy?time>420:hard?t.held>=3||time>480:turn>=12;
+        if(strategyPlan==Strategy::Aggressor&&t.units>=5)pressure=true;
+        if(strategyPlan==Strategy::Industrialist&&t.units<8&&t.held<4)pressure=false;
+        if(ceasefire(s,!s))pressure=false;
         if(pressure&&(e.k==Bomber||e.k==Ship||e.id%4==0||t.held>=4))p=nav.home(!s);
         // Once the opening ends, leave a garrison instead of sending every
         // reinforcement into a captured, uncontested inland ring.

@@ -284,6 +284,7 @@ void App::saveAction(int id){
     suspendBattle(bank);
 }
 void App::suspendBattle(int bank,bool automatic){
+    if(strategy.drill||strategy.custom()){careerNote="Unranked session. Career saves are unchanged.";return;}
     if(game.winner>=0||menu||(!automatic&&!paused)||game.practice||game.bots[0]||school.active()||(testing&&!isolatedSaves))return;
     auto& cards=shelves[profiles.active];
     if(automatic){

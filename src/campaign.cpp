@@ -60,7 +60,7 @@ void Convoy::step(Game& g){
         for(const auto& e:g.all){
             if(!trainedUnit(e.k)||!e.up()||!e.type().damage||e.disabledUntil>now||sq(e.p-at)>radius*radius)continue;
             if(e.side==side)++guards;
-            else{++raiders;if(!e.side)playerRaiding=true;}
+            else if(!g.ceasefire(e.side,side)){++raiders;if(!e.side)playerRaiding=true;}
         }
         if(raiders>guards)++damage;
         else if(guards){

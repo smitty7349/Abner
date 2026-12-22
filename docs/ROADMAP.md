@@ -1,4 +1,8 @@
-# Abner 3.0 and 4.0 | Release plan
+# Abner 3.0 through 4.0 | Release plan
+
+**Current local candidate** | [3.5.0 Strategic Command](features/strategic-command.md) combines 3.1 battalions, 3.2 terrain, 3.3 commanders, 3.4 battle review and 3.5 scenarios and two-person shared control. [Test record](validation/strategic-command.md). Independent human factions, public matchmaking and an internet service remain outside this release.
+
+## Historical proposal
 
 The original proposal below describes the v2.3.0 baseline. See the [Field Command candidate report](validation/field-command.md) for 3.0 implementation, test results and remaining gates.
 

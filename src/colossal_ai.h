@@ -13,6 +13,7 @@ template<class Build>
 static bool developColossal(Game& g,const CommandWing& post,const Roster& army,Build& build,float& save){
     int s=post.side;
     const auto& grid=g.team[s];
+    auto plan=commanderStrategy(g,s,post.wing);
     const bool easy=g.difficulty==Difficulty::Easy,hard=g.difficulty==Difficulty::Hard;
     std::array<int,MeshCount> sites{};
     int capacity=grid.freePower(),idle=0;
@@ -44,6 +45,8 @@ static bool developColossal(Game& g,const CommandWing& post,const Roster& army,B
         // Grow outward in rings, in mirrored local coordinates. A lost site
         // opens its old slot again. Separate reactors to avoid chain blasts.
         V center=k==Yard?g.harbor[post.seat]:base;
+        if(k==doctrines[int(plan)].investment&&(k==Radar||k==Depot))
+            center+=norm(g.nav.middle-base)*14.f;
         float dx=base.x<g.nav.middle.x?10.f:-10.f;
         float dz=(base.z>g.nav.middle.z?1.f:-1.f)*(k==Yard?12.f:10.f);
         for(int r=k==Yard?0:1;r<=5;++r){
@@ -72,6 +75,7 @@ static bool developColossal(Game& g,const CommandWing& post,const Roster& army,B
             Kind priority=army.missingLine(g,sites);
             if(priority==MeshCount)priority=investment(g,s,sites);
             if(priority==MeshCount)priority=nextOpening(g,sites);
+            if(priority==MeshCount)priority=strategySite(plan,sites);
             if(priority!=MeshCount&&request(priority,sites[priority]+1))continue;
         }
         if(request(Factory,1)||request(Mine,3))continue;
@@ -167,8 +171,9 @@ static void recruitColossal(Game& g,const CommandWing& post,float save,Roster& a
     static constexpr Kind land[]={Raider,Tank,Truck,Tank,Raider,Arty,Tank,ShieldPack,Vanguard,Tank,Truck,Fortress};
     static constexpr Kind sea[]={Cruiser,Boat,Sub,Boat,Ship,Cruiser,Kraken,GhostSub};
     static constexpr Kind air[]={Gunship,Jet,Gunship,Bomber,Phantom,Jet,Gunship,Swarm,Valkyrie};
-    int airTarget=limit/((style==Vale||army.siege)?3:4);
-    int fleetTarget=g.beacons.size()>5?limit/(style==Ibis?4:6):min(6,limit/5);
+    auto plan=commanderStrategy(g,s,post.wing);
+    int airTarget=limit/((style==Vale||army.siege||plan==Strategy::AirMarshal)?3:4);
+    int fleetTarget=g.beacons.size()>5?limit/(style==Ibis||plan==Strategy::Admiral?4:6):min(6,limit/5);
     if(army.armor>=4||army.subs>=4)airTarget=max(airTarget,limit/3);
     if(army.fleet+army.offshore>=4)fleetTarget=max(fleetTarget,limit/4);
     int groundTarget=limit-fleetTarget-airTarget;
@@ -229,7 +234,7 @@ static void respondToThreats(Game& g,int side,int wing){
     Entity* siege=nullptr;
     V base=g.nav.home(g.seat(side,wing));
     if(g.difficulty!=Difficulty::Easy)for(auto& e:g.all){
-        if(e.side==side||!e.up()||g.seen(e,side)!=2||!e.experimental||(e.k!=Arty&&e.k!=Tank))continue;
+        if(e.side==side||g.ceasefire(e.side,side)||!e.up()||g.seen(e,side)!=2||!e.experimental||(e.k!=Arty&&e.k!=Tank))continue;
         if(!siege||(e.k!=siege->k?e.k==Arty:sq(e.p-base)<sq(siege->p-base)))siege=&e;
     }
     // Peel a small local screen off the march when a raid is identified.
@@ -238,7 +243,7 @@ static void respondToThreats(Game& g,int side,int wing){
     if(!siege&&!g.convoy.active()&&g.difficulty!=Difficulty::Easy&&g.mode!=MatchMode::Flags){
         float closest=32*32;
         for(auto& e:g.all){
-            if(e.side==side||!e.up()||g.seen(e,side)!=2||!trainedUnit(e.k)||!e.type().damage)continue;
+            if(e.side==side||g.ceasefire(e.side,side)||!e.up()||g.seen(e,side)!=2||!trainedUnit(e.k)||!e.type().damage)continue;
             float d=sq(e.p-base);
             if(d<closest){closest=d;raid=&e;}
         }
@@ -247,7 +252,7 @@ static void respondToThreats(Game& g,int side,int wing){
     auto& order=g.directives.orders[wing];
     vector<Entity*> available;
     for(auto& e:g.all){
-        if(e.side!=side||e.wing!=wing||!responsive(g,e)||e.orders.size()>1||
+        if(e.side!=side||e.wing!=wing||!responsive(g,e)||e.orders.size()>1||g.pact.assigned(e.id,g.ticks)||
            (!side&&order.contains(e.id)))continue;
         if(raid){
             if(sq(e.p-base)>45*45||!g.canHit(e,*raid))continue;
@@ -286,11 +291,12 @@ static void respondToThreats(Game& g,int side,int wing){
     };
     if(raid)send(raid->p,g.difficulty==Difficulty::Hard?2:1,raid);
     if(siege)send(siege->p,g.difficulty==Difficulty::Hard?4:2,siege);
-    if(g.convoy.active())send(g.convoy.position(g),g.convoy.side==side?4:3,nullptr);
+    if(g.convoy.active()&&!g.ceasefire(g.convoy.side,side))send(g.convoy.position(g),g.convoy.side==side?4:3,nullptr);
 }
 
 static void playColossal(Game& g,const CommandWing& post,V base){
     int s=post.side;
+    auto plan=commanderStrategy(g,s,post.wing);
     // Compute lanes once per outpost, never once per unit. A ship can help
     // from the outer shore of a large island even if it cannot capture it.
     struct Approach {
@@ -324,7 +330,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
     for(auto& e:g.all){
         if(!e.up())continue;
         if(e.side!=s){
-            if(e.type().damage&&g.seen(e,s)==2&&sq(e.p-base)<50*50&&
+            if(!g.ceasefire(s,e.side)&&g.seen(e,s)==2&&e.type().damage&&sq(e.p-base)<50*50&&
                 (!threat||sq(e.p-base)<sq(threat->p-base)))threat=&e;
             continue;
         }
@@ -344,8 +350,9 @@ static void playColossal(Game& g,const CommandWing& post,V base){
     for(auto& e:g.all){
         if(!post.owns(e)||!e.up()||!trainedUnit(e.k)||e.k==Engineer||e.boarding()||e.fetch||e.wave||e.partner||
             e.hasDrop||e.returning||e.inbound())continue;
-        if(!e.orders.empty())continue; // Finish the assignment, including long trips.
+        if(!e.orders.empty()||g.pact.assigned(e.id,g.ticks))continue; // Finish long trips and requests.
         if(!s&&g.directives.orders[post.wing].contains(e.id))continue;
+        if(raidInfrastructure(g,e,plan))continue;
         if(!s&&post.wing&&g.voyage.index==teamCampaign&&g.convoy.enabled&&g.ticks<Convoy::first&&
            e.k==LandingShip&&e.loading&&g.convoy.beach>=0&&
            g.deliver(e,g.beacons[g.convoy.beach].p,g.convoy.beach).empty())continue;
@@ -353,7 +360,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
            g.command(e,threat->p,false,threat->id)){++guards;continue;}
         if(e.k==Ferry&&!e.loading)continue;
         // A raid uses the public start, never a hidden current HQ location.
-        if(!behind&&!e.loading&&e.plane()&&g.difficulty!=Difficulty::Easy&&g.team[s].units>=40&&
+        if(!behind&&!e.loading&&!g.ceasefire(s,rival)&&e.plane()&&g.difficulty!=Difficulty::Easy&&g.team[s].units>=40&&
            (e.k==Bomber||(e.id%5==0&&e.type().damage))){
             V target=nav.home(g.seat(rival,post.wing))+unit(e.id*2.4f)*8;
             if(sq(e.p-target)>36)g.command(e,target);
@@ -372,6 +379,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
             float distance=dist(e.p,b.p);
             bool own=b.owner==s;
             float score=-distance/(e.plane()?10.f:6.f)+rallyBias(g,e,b.p,base);
+            score+=priorityAt(g,plan,e,b,a.rivals,base);
             if(e.loading&&a.landing)score+=120;
             if(e.plane()&&!e.loading){
                 score+=(a.rivals?100:0)+6*min(8,a.strength)-32*a.air;

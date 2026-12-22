@@ -31,7 +31,9 @@ void App::testClient(){
     #include "campaign_client.h"
     #include "command_client.h"
     #include "academy_client.h"
+    #include "diplomacy_client.h"
     #include "types_client.h"
+    #include "living_client.h"
     {
         // Verify the same pause, disk, profile and restoration path as play.
         namespace fs=std::filesystem;
@@ -42,6 +44,7 @@ void App::testClient(){
             L"-"+std::to_wstring(GetTickCount64()));
         ensure(fs::create_directory(root)&&SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str()));
         isolatedSaves=true;
+        #include "strategic_client.h"
         auto original=game.nav.id;auto before=game.mode;auto diff=game.difficulty;
         auto optionsBefore=prefs;auto oldChallenge=challenge;
         int slot=profiles.active;auto& c=commander();c=Commander{};

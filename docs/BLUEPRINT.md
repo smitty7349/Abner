@@ -1,12 +1,14 @@
 # Abner | Breakwater
 
-Blueprint v29 | Windows x64 | 2026-12-21 | v3.0.4 candidate
+Blueprint v30 | Windows x64 | 2026-12-21 | v3.5.0 candidate
 
 ## 1. Overview
 
 A single player commands a 3D force across a coastline. From one HQ, decide which deposits to claim, where to build and how many units the grid can sustain. Follow an engineer on the shore or zoom out and direct several groups across the map.
 
-Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier maps offer Colossal variants with up to eight HQs. Commander Academy teaches the standard roster in live exercises. Career adds persistent ranks and three worlds to conquer. After a match, compare your army with each rival's and choose one change to try next time. Fronts is a separate private LAN game.
+Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier maps offer Colossal variants with up to eight HQs. Commander Academy teaches the standard roster in live exercises. Career adds persistent ranks and three worlds to conquer. After a match, compare your army with each rival's and choose one change to try next time. [Strategic Command](features/strategic-command.md) adds optional private co-op in the 3D battle. Fronts remains a separate private LAN game.
+
+The 3.5.0 build includes battalion plans, supply chains, destructible bridges, fires and diplomacy. Review a finished battle in 3D or branch into practice. Custom scenarios support a chain of objectives and mastery detachments. [ADR 0019](decisions/0019-strategic.md) defines ownership, progress and file boundaries.
 
 **Field Command** | [Decision 0018](decisions/0018-field-command.md) covers the new career records, checkpoint compatibility and offline scope. [Test evidence](validation/field-command.md) lists outstanding release work.
 
@@ -52,7 +54,7 @@ Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier ma
 
 **career-N.txt** | ABNER_CAREER version 11 separates player production from combined team results for adaptive commanders. Version 8 supports results for eight sides. It stores lifetime combat honors, per-battle economy, rank, five ten-rank skills, objectives, medals, unit records, appearance, conquest, Academy progress and ten recent results. Earlier careers remain readable.
 
-**checkpoint-N.bin** | Format 16 preserves waiting construction orders and the single relief engineer hire. Paid sites retain their IDs and unpaid plans retain exact coordinates. Format 15 adds optional Rare Earths balances, progress, research and pickup labels. Rebuild deposit positions from the public layout and count active extractors after restoring entities. Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
+**checkpoint-N.bin** | Format 17 carries battalion orders, living terrain and diplomacy when present. Format 16 preserves waiting construction orders and the single relief engineer hire. Paid sites retain their IDs and unpaid plans retain exact coordinates. Format 15 adds optional Rare Earths balances, progress, research and pickup labels. Rebuild deposit positions from the public layout and count active extractors after restoring entities. Format 14 stores per-side preferences learned from previous results. Format 13 adds the frozen playstyle, personal production and short-term scouting memory. Format 12 stores command directives and convoy state. Format 11 adds large maps, team seats and control, experimental production and pending impacts. SESSION2 saves the pre-battle lineup. Format 10 saves combat totals, partial reporting and the source of active fallout. Format 9 stores exact passengers for custom transport orders. Format 8 saves specialist abilities, crew ranks, recovery orders, wrecks and the wider army ledger. Format 7 adds public supply pod locations, cargo and collection state. Formats 3 through 6 remain readable with drops disabled. Check the checksum, profile and conquest turn before loading.
 
 **Campaign** | Each win earns a star. Two more are available for the extra goal and cache target. Winning replays add missing stars. Draws, losses and abandoned games award none.
 

@@ -15,12 +15,14 @@ set "GAME=src\game.cpp src\orders.cpp src\forecast.cpp src\ai.cpp src\terrain.cp
 set "GAME=%GAME% src\academy.cpp src\unit_drills.cpp src\support_drills.cpp src\supply_pods.cpp src\specialists.cpp src\recovery.cpp src\battle_economy.cpp"
 if "%1"=="endurance" goto endurance
 if "%1"=="test" goto test
+if "%1"=="coop-test" goto coop-test
 if "%1"=="link-test" goto link-test
 if "%1"=="roster" goto roster
 if "%1"=="audio" goto audio
 if "%1"=="matches" goto matches
 if "%1"=="frontier" goto frontier
 set "MILESTONE="
+if "%1"=="strategic" set "MILESTONE=--strategic"
 if "%1"=="minor" set "MILESTONE=--minor"
 if "%1"=="major" set "MILESTONE=--major"
 if defined MILESTONE goto sculta
@@ -28,7 +30,7 @@ if "%1"=="quick" goto exe
 if "%1"=="" goto sculta
 if "%1"=="sculta" goto sculta
 if not "%1"=="blender" (
-  echo Usage: build.cmd [sculta^|blender^|quick^|minor^|major^|endurance^|test^|audio^|matches^|frontier^|link-test^|roster]
+  echo Usage: build.cmd [sculta^|blender^|quick^|strategic^|minor^|major^|endurance^|test^|audio^|matches^|frontier^|coop-test^|link-test^|roster]
   exit /b 1
 )
 if not defined BLENDER set "BLENDER=%ProgramFiles%\Blender Foundation\Blender 5.3\blender.exe"
@@ -45,6 +47,11 @@ exit /b 0
 :audio
 %CXX% tests\audio.cpp /Febuild\audio.exe /link winmm.lib || exit /b 1
 build\audio.exe
+exit /b %errorlevel%
+:coop-test
+if not exist build\version.h python tools\version.py || exit /b 1
+%CXX% %GAME% src\link.cpp tests\cooperation.cpp /Febuild\cooperation.exe || exit /b 1
+build\cooperation.exe
 exit /b %errorlevel%
 :link-test
 if not exist build\version.h python tools\version.py || exit /b 1

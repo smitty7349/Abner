@@ -3,12 +3,13 @@
 #include <queue>
 
 namespace riven {
-void Navigation::buildRegions(){
+void Navigation::buildRegions(bool landOnly){
     // next() only permits a diagonal when both orthogonal steps are open.
     // Four-way fills therefore give the same connected regions as its flows.
     vector<int> pending;
     pending.reserve(N);
     for(Domain d:{Land,Sea,Reef,Shallow}){
+        if(landOnly&&d!=Land)continue;
         auto& labels=regions[d];
         labels.assign(N,0);
         for(int start=0;start<N;++start){
@@ -237,8 +238,8 @@ vector<V> RouteChart::trace(const Navigation& nav,Domain domain,V from,V goal){
     if(domain==Air||domain==Hover)return {from,goal};
     const auto& labels=nav.regions[domain];
     if(!labels[nav.cell(from)]||labels[nav.cell(from)]!=labels[nav.cell(goal)])return {};
-    if(map!=nav.id||seed!=nav.seed||colossal!=nav.colossal){
-        routes={};map=nav.id;seed=nav.seed;colossal=nav.colossal;
+    if(map!=nav.id||seed!=nav.seed||colossal!=nav.colossal||crossings!=nav.crossings){
+        routes={};map=nav.id;seed=nav.seed;colossal=nav.colossal;crossings=nav.crossings;
     }
     auto& graph=routes[domain];
     if(graph.owner.empty())graph.build(nav,domain);

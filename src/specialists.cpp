@@ -149,19 +149,19 @@ void Game::specialists(){
         }
         if(e.k==Sweeper&&!pulses.empty()){
             pulses.erase(std::remove_if(pulses.begin(),pulses.end(),[&](auto& tile){
-                if(tile.side==e.side||sq(tile.p-e.p)>49)return false;
+                if(tile.side==e.side||ceasefire(tile.side,e.side)||sq(tile.p-e.p)>49)return false;
                 e.commend();e.repairFlash=.5f;
                 if(!e.side||e.sight==2)fx.push_back({e.p,tile.p,2,.2f,.35f,.35f,e.side,false});
                 return true;
             }),pulses.end());
         }
-        if(e.k==GhostSub&&ticks%5==1)for(auto& a:all)if(a.side!=e.side&&a.up()&&
+        if(e.k==GhostSub&&ticks%5==1)for(auto& a:all)if(a.side!=e.side&&!ceasefire(a.side,e.side)&&a.up()&&
             (a.k==Radar||a.k==Turret||a.k==Flak)&&sq(a.p-e.p)<=14*14){
                 rescan|=a.k==Radar&&a.disabledUntil<=ticks;
                 a.disabledUntil=max(a.disabledUntil,ticks+7);
             }
         if(e.abilityReady>ticks)continue;
-        if(e.k==Eclipse)for(int side=0;side<players&&e.abilityReady<=ticks;++side)if(side!=e.side)
+        if(e.k==Eclipse)for(int side=0;side<players&&e.abilityReady<=ticks;++side)if(side!=e.side&&!ceasefire(e.side,side))
             for(auto& pass:team[side].satellites)if(pass.until>ticks&&sq(pass.p-e.p)<=26*26){
                 rescan=true;pass.until=ticks;e.abilityReady=ticks+cycle(e,25);e.abilityUntil=ticks+second;
                 e.commend();e.absorbed=.42f;

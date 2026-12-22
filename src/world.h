@@ -322,6 +322,8 @@ struct Navigation : Landscape {
     struct Flow {int goal;Domain domain; vector<int> next;};
     vector<float> depth;
     vector<Surface> tiles;
+    vector<uint8_t> deck;
+    uint64_t crossings=0;
     std::array<vector<int>,Reef+1> regions;
     std::deque<Flow> cache;
     // Colossal maps use exact passable rectangles. Shared routes point to
@@ -340,11 +342,11 @@ struct Navigation : Landscape {
     };
     std::array<RouteGraph,Reef+1> routes;
     Navigation(){load(MapId::Sound);}
-    void buildRegions();
+    void buildRegions(bool landOnly=false);
     void load(MapId map,int variant=0,bool giant=false){
         if(map==id&&seed==variant&&colossal==giant&&!depth.empty())return;
         static_cast<Landscape&>(*this)=Landscape(map,variant,giant);
-        cache.clear();depth.resize(N);tiles.resize(N);
+        cache.clear();depth.resize(N);tiles.resize(N);deck.clear();crossings=0;
         for(int i=0;i<N;++i){
             depth[i]=coast(pos(i));
             tiles[i]=surface(pos(i),depth[i]);
@@ -357,16 +359,19 @@ struct Navigation : Landscape {
         if(i<0||i>=N||i%W==0||i%W==W-1||i<W||i>=N-W) return false;
         if(d==Shallow)return depth[i]>-3;
         if(d==Reef)return tiles[i]==Surface::Shoal||depth[i]>0;
-        return d==Sea?depth[i]<-.68f:d!=Land||depth[i]>.58f;
+        return d==Sea?depth[i]<-.68f:d!=Land||depth[i]>.58f||(!deck.empty()&&deck[i]);
     }
     bool sameLand(V from,V to)const{
-        if(!colossal)return island(from)==island(to);
+        if(!colossal&&deck.empty())return island(from)==island(to);
         int start=regions[Land][cell(from)];
         return start&&start==regions[Land][cell(to)];
     }
     V snapLarge(V p,Domain d,int region,int required=0)const;
     V snapLand(V p,V from)const{
-        if(!colossal)return snap(p,Land,island(from));
+        if(!colossal){
+            if(!deck.empty()&&sameLand(from,p))return bounds(p,1.5f);
+            return snap(p,Land,island(from));
+        }
         return snapLarge(bounds(p,1.5f),Land,-1,regions[Land][cell(from)]);
     }
     V snap(V p,Domain d,int region=-1) const {

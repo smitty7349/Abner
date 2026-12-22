@@ -5,7 +5,7 @@ static int strategy(const Game& g,int side,int wing){
     return 1+(g.nav.seed%3+side+wing)%3;
 }
 const char* wingStyle(const Game& g,int side,int wing){
-    return rivalStyle(strategy(g,side,wing));
+    return doctrines[int(commanderStrategy(g,side,wing))].name;
 }
 
 AllyBudget allyBudget(const Game& g){

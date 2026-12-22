@@ -3,6 +3,7 @@
 #include "archipelago.h"
 #include "terrain_ops.h"
 namespace riven {
+#include "battalion_ai.h"
 Entity& Game::add(int side,Kind k,V p){
     return addAt(side,k,nav.snap(p,spec[k].domain));
 }
@@ -117,6 +118,8 @@ void Game::reset(MatchMode choice){
     reset(choice,nav.colossal?colossalDefaults:defaultMatches()[int(mapMode(choice))]);
 }
 void Game::reset(MatchMode choice,const MatchRules& settings){
+    field={};
+    if(!nav.deck.empty()){nav.cache.clear();field.routes(*this,true);}
     nearby.clear();buildReserve.clear();
     armies={};completeRecords=true;orbit={};combatRewards=true;combatNotices.clear();
     career={};
@@ -132,7 +135,7 @@ void Game::reset(MatchMode choice,const MatchRules& settings){
     eight=nav.colossal&&eight;
     players=nav.frontier()?(eight?(teams&&players==2?2:teams?4:8):clamp(players,2,4)):2;
     teams=teams&&mode==MatchMode::Frontier&&(players==2||(eight&&players==4));
-    allyAuto=true;directives={};
+    allyAuto=true;directives={};pact={};
     practice=false;
     time=0;winner=-1;serial=ticks=nextTicket=0;result.clear();
     waves.clear();nextWave=dispatched=sent=sharedOrders=blockedSites=0;
@@ -755,6 +758,7 @@ string Game::checkFootprint(int side,Kind k,V& p,bool planning,const Entity* mov
     if(p.x<size.x||p.x>nav.W-size.x||p.z<size.z||p.z>nav.H-size.z)return "Too close to map edge";
     if(type.domain==Land&&nav.coast(p)<type.size*.72f)return "Requires dry land";
     if(type.domain==Sea&&nav.coast(p)>-2.1f)return "Requires open water";
+    for(auto& bridge:field.spans)if(bridge.hp&&bridge.gap(p)<type.size+1.5f)return "Leave the crossing clear";
     for(auto& b:beacons){
         if(nav.frontier()&&dist(b.p,p)<14.f+len(size))return "Leave the abandoned base clear";
         if(dist(b.p,p)<type.size+3)return "Leave the beacon clear";
@@ -913,7 +917,7 @@ bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
     p=nav.bounds(p,1.6f);
     auto* contact=get(focus);
     bool attack=contact&&contact->side!=e.side;
-    if(attack&&seen(*contact,e.side)!=2)return false;
+    if(attack&&(ceasefire(e.side,contact->side)||seen(*contact,e.side)!=2))return false;
     if(attack&&(e.mobile()||!producer(e.k))&&!canHit(e,*contact))return false;
     if(patrol||focus||beacon>=int(beacons.size()))beacon=-1;
     if(!e.mobile()){
@@ -947,6 +951,7 @@ bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
         if(ferry&&cargoCount(*ferry,true)==1)cancelLift(*ferry);
     }
     if(!append)e.orders.clear();
+    if(e.duty.slot)e.duty.move=Maneuver::None;
     bool anchor=patrol&&(e.orders.empty()||!e.orders.back().patrol);
     size_t limit=e.builds()?maxBuilderOrders:maxOrders;
     if(e.orders.size()+(anchor?2:1)>limit)return false;
@@ -1120,6 +1125,7 @@ void Game::industry(Entity& e){
     if(k==Engineer&&!e.wing&&!work.fromProfile&&!work.replacement)observeOpening(child);
     t.reserved-=work.power();t.load+=work.power();
     if(work.replacement)assignBuildReserve(child);
+    else if(work.squad&&officer.battalions[work.squad].active())muster(child,work.squad);
     else if(waves.empty()||!stageUnit(e,child)){
         int origin=work.origin;
         auto* source=origin==e.id?&e:get(origin);

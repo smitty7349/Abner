@@ -1,10 +1,18 @@
 # Abner | Breakwater
 
-Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
+Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Share a 3D skirmish with one trusted LAN teammate. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
-## Version 3.0.4 | Field Command
+## Version 3.5.0 | Strategic Command
+
+**Press F2 on Home** for [3D battle review, custom operations and private co-op](docs/features/strategic-command.md). After a skirmish, watch your last battle, find the next loss and take command before it happens. Practice affects neither your XP nor the original recording.
+
+**Press Ctrl+F2 in battle** to manage [battalions](docs/features/battalions.md), [bridges and supply lines](docs/features/living.md) and [diplomacy](docs/features/diplomacy.md). To try the editor, choose a map in Skirmish, then press Ctrl+F2. Add a route and try the same mission with different [mastery branches](docs/features/mastery.md).
+
+This Windows candidate combines the 3.1 through 3.5 milestones. [Validation and limits](docs/validation/strategic-command.md).
+
+## Field Command
 
 [**Guard a line**](docs/features/skirmish.md#guard-a-line) with **Ctrl + right-drag** to post sentries or **P + right-drag** to patrol. [**Auto crew**](docs/features/skirmish.md#finish-an-interrupted-project) keeps building after a loss. Idle engineers can take over, or the HQ can train a replacement at the usual cost.
 

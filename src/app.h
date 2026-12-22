@@ -16,7 +16,9 @@
 #include "academy.h"
 #include "link.h"
 #include "checkpoint.h"
+#include "strategy.h"
 #include "field_settings.h"
+#include "battalion_panel.h"
 #include "crew.h"
 #include "route.h"
 #include "soundtrack.h"
@@ -131,6 +133,7 @@ struct Instance {float x,y,z,scale,cs,sn,side,flash,kind,progress,moving,value;}
 struct Vertex {float x,y,z,nx,ny,nz,r,g,b,tag;};
 struct Piece {UINT start=0,count=0;};
 struct Renderer {
+    int observer=0;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<IDXGISwapChain> swap;
@@ -159,8 +162,9 @@ struct Renderer {
     std::map<Label,ComPtr<IDWriteTextLayout>> labels;
     static constexpr int Dome=MeshCount+1;
     static constexpr int Experimental=MeshCount+2;
-    std::array<Piece,Experimental+3> piece;
-    std::array<vector<Instance>,Experimental+3> batches;
+    static constexpr int SteelSpan=Experimental+3,FloatSpan=SteelSpan+1,Crater=FloatSpan+1,meshSlots=Crater+1;
+    std::array<Piece,meshSlots> piece;
+    std::array<vector<Instance>,meshSlots> batches;
     vector<Instance> scenery,particles;
     UINT width=0,heightPx=0,samples=1,maxSamples=4,balancedSamples=2;
     float dpi=1;
@@ -301,6 +305,9 @@ struct PassengerPicker {
 struct App {
     Academy school;
     bool convoyNext=false;
+    bool logistics=false;
+    void logisticsAction(int id);
+    bool logisticsVisible()const;
     void schoolAction(int id);
     bool schoolKey(int code);
     void startExercise();
@@ -310,6 +317,15 @@ struct App {
     const char* record=nullptr;
     Game game;
     Link link;
+    StrategicDesk strategy;
+    void strategyAction(int id);
+    void studioRestore(bool reframe);
+    void studioPlace(V point);
+    bool studioKey(int code);
+    bool studioMouse(int button,bool released);
+    bool advanceStrategy(float seconds);
+    bool seekFilm(int target);
+    void recordFrame(bool final=false);
     vector<Journal> networkHistory;
     bool historyError=false;
     SpacePanel spacePanel{};
@@ -323,6 +339,9 @@ struct App {
     bool keyboardFocus(int code);
     bool groupAction(int id);
     void fieldOfficer();
+    BattalionPanel battalion;
+    void battalionAction(int id);
+    void battalionKey(int code);
     void resetControls();
     int groupSize(int index,bool readyOnly=false);
     int quota(int index)const;
@@ -465,6 +484,7 @@ struct App {
     bool queueMode=false,idleOpen=false;
     int allyIndex=0;
     DirectivePanel directives{};
+    DiplomacyPanel diplomacy{};
     bool panelsExpanded=false,cleanView=false;
     int lastGroupPick=0;
     bool mobileGroup()const;

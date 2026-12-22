@@ -6,7 +6,43 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-FIELD COMMAND    /    VERSION 3.0.4
+STRATEGIC COMMAND    /    VERSION 3.5.0
+
+F2 on Home opens battle review, scenario editor and Join 3D LAN.
+Ctrl+F2 in Skirmish setup uses your selected map for the editor.
+Ctrl+F2 in battle opens the command panel and Host 3D LAN.
+
+Ctrl+Shift+G   Battalions. Try North guard. Adjust your metal reserve,
+               Save plan, then Deploy. Build a factory, power and depot.
+Ctrl+J         Field logistics. Stop a hover engineer above a narrow
+               channel. Press 1 for a pontoon, 2 for a permanent bridge.
+               Press 3 with siege artillery to shell a nearby bridge.
+               Link flak trucks to a land depot for faster reloads.
+Ctrl+D         Diplomacy. Pick a rival and propose a ceasefire. In
+               multi-side Frontier you can also ask for reinforcements.
+
+Watch last battle uses your latest completed recording on this build.
+Space pauses, arrows seek 15 seconds and V changes perspective. Try
+Heatmap, Analysis or Next loss. Take over before the end to practice.
+Recordings stop at 256 MiB of compressed frames or 20,000 frames.
+
+In the editor, pick an army and click terrain to place forces. Set route
+adds up to six objectives. Hold each for 20 seconds. Breakthrough picks
+three for you. Save to one of three slots. Cycle Mastery for an optional
+starting force. Practice awards no XP. Keep the same build for playback
+and custom operations. Right-drag pans, M fits the map and Esc exits.
+
+3D co-op needs two PCs running the same build on a trusted private LAN.
+The host starts a skirmish, then Ctrl+F2, Network, Host 3D LAN. Share
+the private IPv4 address and eight-digit code with one teammate. Close
+the panel to continue. The guest uses Home, F2, Join 3D LAN, address,
+Tab, code, Enter. Both control one army and spend the same resources.
+Guest controls include left-drag selection, right-click orders, P with
+right-click to patrol, Ctrl with right-click to guard, training and
+basic construction. Esc leaves. Rejoin while the room remains open.
+Game traffic is unencrypted. Keep TCP 37432 on your private network.
+
+FIELD COMMAND
 
 Select a unit or group. Hold Ctrl and right-drag to guard fixed posts,
 or hold P and right-drag to patrol the yellow line. Release the mouse

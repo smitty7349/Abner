@@ -1,5 +1,6 @@
 #pragma once
 #include "world.h"
+#include "battalion.h"
 #include "adaptation.h"
 #include "rules.h"
 #include "neighborhood.h"
@@ -8,7 +9,9 @@
 #include "career.h"
 #include "space.h"
 #include "recovery.h"
+#include "living.h"
 #include "directives.h"
+#include "diplomacy.h"
 
 namespace riven {
 inline constexpr int maxOrders=24;
@@ -170,12 +173,14 @@ struct Entity {
     int formation=0,experienceTicks=0,callSign=0,guardUntil=0;
     float inflicted=0;
     bool deployed=false,rebuilt=false,inspired=false;
+    int suppliedBy=0; // Recomputed from live depots and flak trucks each simulation step.
     int seats()const{return transportSeats(k);}
     int tideReady=0;
     int slowedUntil=0;
     std::deque<int> fabrication;
     float fabricating=0;
     bool cohesion=false;
+    BattalionDuty duty{};
     int droneLimit()const{return k==Kraken?4:k==Swarm?12:k==Sweeper?1:0;}
     void commend(int amount=1){
         if(!trainedUnit(k))return;
@@ -340,6 +345,7 @@ struct Prop {Kind k;V p;float size,yaw;};
 struct Cover {
     unsigned short trees=0,rocks=0;
     bool spent=false,cleared=false;
+    unsigned short craters=0;
 };
 struct Pickup {V p;int amount;float until;int crystals=0,biomass=0,rareEarths=0;};
 struct BatchResult {int added=0;string error;};
@@ -451,6 +457,7 @@ inline bool surging(const Entity& e,int now){
     return e.k==Sub&&e.up()&&e.tideReady-now>tideCycle-tideDuration;
 }
 struct Officer {
+    std::array<Battalion,10> battalions{};
     int formation=0;
     bool economy=false,repairs=false;
     std::array<std::array<int,MeshCount>,10> wanted{};
@@ -458,6 +465,8 @@ struct Officer {
 };
 struct Game {
     Recovery recovery{};
+    FieldState field{};
+    bool hasLiving()const{return !field.spans.empty()||!field.flames.empty()||!field.scars.empty();}
     void specialists();
     bool evacuate(Entity& plane);
     void damageFrom(Entity& attacker,Entity& victim,float damage);
@@ -465,6 +474,13 @@ struct Game {
     bool falseContact(const Entity& ghost,int viewer,V& p)const;
     void veteranFinish();
     Officer officer{};
+    bool hasBattalions()const;
+    int battalionReserve()const;
+    bool deployBattalion(int slot,const BattalionPlan& plan,const vector<int>& members);
+    void dismissBattalion(int slot);
+    void drillBattalions();
+    void reinforceBattalions();
+    void muster(Entity& recruit,int slot);
     SpaceLayer space{};
     bool surge(Entity& e);
     bool inSurge(const Entity& e)const;
@@ -499,6 +515,11 @@ struct Game {
     int players=2;
     bool teams=false,allyAuto=true,eight=false;
     Directives directives{};
+    Pact pact{};
+    bool hasDiplomacy()const{return pact.side!=0;}
+    bool ceasefire(int a,int b)const{
+        return pact.active(ticks)&&((a==0&&b==pact.side)||(b==0&&a==pact.side));
+    }
     int teamSize()const{return teams?(eight?8:4)/players:1;}
     int lineup()const{return eight?(teams?(players==2?4:5):6):teams?3:players-2;}
     void lineup(int index){
@@ -546,7 +567,7 @@ struct Game {
         return team[side].research[1]?seconds*4/5:seconds;
     }
     float reloadDelay(const Entity& e)const{
-        return e.type().delay*(e.experimental&&team[e.side].research[2]?.8f:1.f);
+        return e.type().delay*(e.experimental&&team[e.side].research[2]?.8f:1.f)*(e.suppliedBy?.85f:1.f);
     }
     vector<Effect> fx;
     vector<Fallout> fallout;

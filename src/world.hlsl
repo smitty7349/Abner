@@ -11,7 +11,8 @@ cbuffer Frame : register(b0) {
     float4 sunlight; // night, low sun, planet, morning
     float4 livery; // faction trim RGB, active
     float4 lightRay;
-    float4 fieldOptions; // quality, team palette, service finish, reserved
+    float4 fieldOptions; // quality, team palette, service finish, lamp count
+    float4 lamps[10]; // x, z, bearing, intensity
 }
 Texture2D<float> depths : register(t0);
 SamplerComparisonState cmp : register(s0);
@@ -87,6 +88,11 @@ float3 location(In i){
         p.z+=foot*.39*sin(stride);
         p.y+=max(0,foot*cos(stride))*.24;
     }
+    if(i.info.z<0){
+        float dent=saturate(-i.info.z-.36)*smoothstep(-.8,1.3,p.x+.5*p.z);
+        p.y*=1-.53*dent;
+        p.x-=.18*dent*p.y;
+    }
     p.xz=rotate(p.xz,orientation(i));
     if(i.rot.z== -1&&i.info.w<-.5&&camera.z<148){
         float wind=sin(lens.z*1.72+dot(i.base.xz,float2(.48,.31)));
@@ -150,6 +156,11 @@ Out normalVS(In i){
         // Only scenery sets this rock (+1) or foliage (-1) marker.
         if(i.info.w>.5)o.color.rgb*=atlas.z<3.5?float3(1.78,.59,.29):float3(.84,.97,.78);
         if(i.info.w<-.5)o.color.rgb*=atlas.z<3.5?float3(3.1,1.02,.42):float3(.89,1.24,.88);
+    }
+    if(i.info.z<0){
+        float soot=saturate(-i.info.z+.34*noise(o.p.xz*2)-.27);
+        if(o.color.w==0)o.color.rgb*=1-.91*soot;
+        if(soot>.62&&o.color.w>1)o.color=float4(.048,.031,.023,0);
     }
     o.aux=float4(i.rot.zw,i.info.xy);
     if(i.info.z==2)o.aux.w=2; // Cloaked craft that the viewer can still see.
@@ -593,6 +604,22 @@ float4 mainPS(Out i):SV_TARGET {
         if(sunlight.z==2)ambient*=float3(.88,1,1.11);
         c=c*lerp(1,ambient,terrainWeight)+float3(.013,.024,.059)*sunlight.x;
         c+=lowSunTint()*sunlight.y*lighting*(.078+.047*i.film.y);
+    }
+    [loop] for(int j=0;j<int(fieldOptions.w);++j){
+        float4 lamp=lamps[j];
+        float2 d=p-lamp.xy;
+        float r2=dot(d,d);
+        if(lamp.w<0){
+            float intensity=saturate(1-r2/36);
+            c+=float3(1,.49,.14)*(-lamp.w*sunlight.x*intensity*intensity*.78);
+        }else if(r2<324){
+            float axial=dot(d,float2(cos(lamp.z),sin(lamp.z)));
+            float lateral=sqrt(max(0,r2-axial*axial));
+            float cone=smoothstep(1,4,axial)*(1-smoothstep(10,18,axial));
+            cone*=1-smoothstep(.06,.22,lateral/max(axial,1));
+            float pool=saturate(1-r2/57);
+            c+=(float3(.43,.59,.64)*cone+float3(.56,.37,.18)*pool*pool)*lamp.w*sunlight.x*.65;
+        }
     }
     // Let the wave follow the actual slopes and light nearby silhouettes.
     [loop] for(int k=0;k<int(orbit.w);++k){

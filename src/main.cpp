@@ -14,11 +14,16 @@ static bool held(int code){return !testing&&(GetKeyState(code)&0x8000)!=0;}
 #include "career_front.h"
 #include "space_front.h"
 #include "command_front.h"
+#include "battalion_front.h"
 #include "directive_front.h"
+#include "diplomacy_front.h"
 #include "passenger_front.h"
+#include "living_front.h"
 #include "type_front.h"
 #include "academy_front.h"
 #include "challenge_front.h"
+#include "film_io.h"
+#include "strategy_front.h"
 void App::audio(int index){
     if(sound&&!testing)soundtrack.cue(index);
 }
@@ -143,11 +148,14 @@ Entity* App::pick(V m,bool own){
 void App::reset(MatchMode mode,bool training,const MatchRules* fixedRules){
     sharing={};
     resetControls();
-    directives={};
+    directives={};diplomacy={};
     conditions=false;
     if(!menu)rememberOpening(true);
+    int studioSlot=strategy.slot;
+    strategy={};strategy.slot=studioSlot;r.observer=0;
     recent.clear();browsing=false;overwrite=-1;
     timeline={};reward={};report=editingSeed=crewPanel=false;checkpointId=0;careerNote.clear();
+    logistics=false;
     showArmy=false;relocating=0;
     leaving=0;options=results=logged=false;celebration=intensity=0;
     maps={};
@@ -346,6 +354,7 @@ void App::tune(int id){
     if((!testing||isolatedSaves)&&!t.save())t.note="Could not save these options. Check local storage.";
 }
 void App::action(int id){
+    if(id>=StrategyOpen&&id<7700){strategyAction(id);return;}
     if(id>=ChallengeOpen&&id<EndChallenge){challengeAction(*this,id);return;}
     if(sharing.open)return;
     if(id==Start&&sharing.active&&!menu&&game.winner>=0){
@@ -356,6 +365,9 @@ void App::action(int id){
         recent.emplace_back(game.ticks,id);if(recent.size()>16)recent.pop_front();
     }
     if(id>=OrdersOpen&&id<OrdersEnd){directiveAction(*this,id);return;}
+    if(id>=DiplomacyOpen&&id<DiplomacyEnd){diplomacyAction(*this,id);return;}
+    if(id>=BattalionOpen&&id<BattalionEnd){battalionAction(id);return;}
+    if(id>=7200&&id<=7203){logisticsAction(id);return;}
     if(id==RequestLift){
         if(!menu&&!paused&&!help&&!build&&!planner.open()&&game.winner<0&&!passengers.open()){
             message=requestLift(game);notice=4;audio(1);
@@ -878,10 +890,13 @@ void MapPicker::step(int key){
     focus=table[column][min(row,count[column]-1)];
 }
 void App::key(int code){
+    strategy.film.dirty=true;
+    if(studioKey(code))return;
     restCamera();
     if(keyboardFocus(code))return;
     if(sharing.open){challengeKey(*this,code);return;}
     if(directives.open){directiveKey(*this,code);return;}
+    if(diplomacy.open){diplomacyKey(*this,code);return;}
     if(browsing){
         if(code==VK_ESCAPE)action(CloseSaves);
         else if(code>='1'&&code<='6')action(ChooseSave+code-'1');
@@ -1011,10 +1026,16 @@ void App::key(int code){
     }
     if(!menu&&!paused&&game.winner<0&&!held(VK_CONTROL)&&!planner.open()&&!worksOpen&&!regiments&&!objectiveKey&&!crewPanel&&!school.active())
         code=tuning.mapKey(code);
+    if(!paused&&code=='J'&&held(VK_CONTROL)&&!menu&&game.winner<0&&!planner.counting()){action(7200);return;}
+    if(logisticsVisible()&&!held(VK_CONTROL)){
+        if(code==VK_ESCAPE){action(7200);return;}
+        if(code>='1'&&code<='3'){action(7200+code-'0');return;}
+    }
     if(!paused&&code=='J'&&!menu&&game.winner<0&&!planner.counting()){
         for(int n:selected)if(auto* e=game.get(n);e&&e->k==Engineer&&e->up()){action(CrewMenu);return;}
     }
     if(!paused&&code=='F'&&held(VK_CONTROL)&&game.teams&&!game.practice){action(OrdersOpen);return;}
+    if(!menu&&!paused&&code=='D'&&held(VK_CONTROL)){action(DiplomacyOpen);return;}
     if(!paused&&code==VK_F8&&game.teams&&!game.practice){action(held(VK_CONTROL)?AllyAssist:held(VK_SHIFT)?AllyToggle:AllyFocus);return;}
     if(!paused&&code==VK_F8&&game.relay>=0){action(CacheFocus);return;}
     if(menu||game.winner>=0){if(code==VK_SPACE||code==VK_RETURN)action(Start);return;}
@@ -1100,10 +1121,19 @@ bool App::dispatchClick(int button){
     dispatchBatch(-1);return true;
 }
 void App::mouseDown(int button,bool dbl,bool ctrl,bool patrol){
+    strategy.film.dirty=true;
+    if(studioMouse(button,false))return;
     restCamera();
     int previousPick=lastGroupPick;lastGroupPick=0;
+    if(button==1&&logisticsVisible())for(auto b:buttons)
+        if(b.id>=7200&&b.id<=7203&&b.rect.has(mouse)){if(!dbl)action(b.id);return;}
     keysOn=objectiveKey=false;quickTrain=0;
     if(directives.open){directiveClick(*this,button,dbl);return;}
+    if(diplomacy.open){
+        if(button==2)action(DiplomacyClose);
+        if(button==1&&!dbl)for(auto b:buttons)if(b.rect.has(mouse)&&b.id>=DiplomacyOpen&&b.id<DiplomacyEnd){action(b.id);break;}
+        return;
+    }
     if(passengers.open()){
         if(button==2)action(CargoCancel);
         else if(button==1)for(auto b:buttons)if(b.rect.has(mouse)){
@@ -1126,7 +1156,7 @@ void App::mouseDown(int button,bool dbl,bool ctrl,bool patrol){
             if(link.open)link.action(b.id);else action(b.id);
             break;
         }
-        if(button==2&&regiments)action(Armies);
+        if(button==2&&regiments)action(battalion.open?int(BattalionClose):int(Armies));
         if(button==2&&worksOpen)action(Works);
         if(button==2&&spacePanel.open)action(SpaceClose);
         buttons.clear();return;
@@ -1264,6 +1294,8 @@ void App::trackDrag(){
     down=mouse;
 }
 void App::mouseUp(int button){
+    strategy.film.dirty=true;
+    if(studioMouse(button,true))return;
     restCamera();
     if(menu||paused||help||profile.open||game.winner>=0){drag=None;return;}
     trackDrag(); // A quick drag can start and finish between rendered frames.
@@ -1565,7 +1597,7 @@ void App::order(V from,V to,bool line,bool mini,bool patrol){
 void App::zoom(float factor){
     if(school.modal()||conditions||passengers.open())return;
     if(spacePanel.open||regiments||keysOn||worksOpen)return;
-    if(menu||paused||crewPanel||help||profile.open||drag||game.winner>=0)return;
+    if(menu||paused||crewPanel||help||profile.open||drag||diplomacy.open||(game.winner>=0&&!strategy.custom()))return;
     restCamera();
     v.wheelPixel=mouse;
     if(!clearField()&&v.mini().has(mouse))
@@ -1664,8 +1696,9 @@ void App::combatFeedback(int before,NukeStage previous){
     }
 }
 void App::advance(float seconds){
-    if(paused||menu||game.winner>=0)directives={};
-    if(directives.open)return;
+    if(advanceStrategy(seconds))return;
+    if(paused||menu||game.winner>=0){directives={};diplomacy={};}
+    if(directives.open||diplomacy.open)return;
     if(link.open){link.update(seconds);return;}
     if(paused||game.winner>=0)spacePanel.open=false;
     if(!testing){
@@ -1733,7 +1766,11 @@ void App::advance(float seconds){
         int count=int(game.beacons.size());
         for(int i=0;i<count;++i)owners[i]=game.beacons[i].owner;
         int orbitOwner=game.orbit.owner;
+        recordFrame();
         game.step();acc-=dt;fieldOfficer();
+        if(strategy.drill&&strategy.kit)masteryStep(game,strategy.kit,strategy.rank(commander(),strategy.kit));
+        strategy.objective(game);
+        if(game.winner>=0)recordFrame(true);
         if(game.recovery.eventTick==game.ticks){message=game.recovery.message;notice=3;}
         if(school.active()){
             updateExercise();
@@ -1806,6 +1843,7 @@ void App::advance(float seconds){
         if(!school.active()&&!game.practice&&!game.bots[0])timeline.sample(game);
         combatFeedback(before,project);feedback(before,oldCache);
         directiveReport(*this,before);
+        diplomacyReport(*this,before);
         constexpr int cadence=120*ticksPerSecond;
         if(before/cadence!=game.ticks/cadence&&game.winner<0)suspendBattle(-1,true);
     }
@@ -1849,7 +1887,7 @@ static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_GETMINMAXINFO:reinterpret_cast<MINMAXINFO*>(lp)->ptMinTrackSize={960,624};return 0;
     case WM_KILLFOCUS:
         if(!testing)a->soundtrack.update(a->menu,true,0,0,0);
-        if(!testing&&!a->menu&&a->game.winner<0&&!a->passengers.open())a->paused=true;
+        if(!testing&&!a->menu&&a->game.winner<0&&!a->passengers.open()&&!a->strategy.custom()&&!a->strategy.ally.wire)a->paused=true;
         a->drag=App::None;return 0;
     case WM_MOUSEMOVE:pointer();a->trackDrag();return 0;
     case WM_CAPTURECHANGED:a->drag=App::None;return 0;
@@ -1866,10 +1904,15 @@ static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         pointer();a->mouseUp(msg==WM_LBUTTONUP?1:msg==WM_RBUTTONUP?2:3);
         if(GetCapture()==hwnd)ReleaseCapture();
         return 0;
-    case WM_CHAR:if(a->profile.renaming){a->profileChar(int(wp));return 0;}break;
+    case WM_CHAR:
+        if(a->battalion.renaming){
+            if(a->battalion.edit.size()<20&&BattalionPlan::printable(int(wp)))a->battalion.edit+=char(wp);
+            return 0;
+        }
+        if(a->profile.renaming){a->profileChar(int(wp));return 0;}break;
     case WM_KEYDOWN:if(!(lp&(1LL<<30)))a->key(int(wp));return 0;
     case WM_CLOSE:
-        if(!testing&&!a->menu&&!a->game.practice&&a->game.winner<0&&!a->school.modal()){
+        if(!testing&&!a->menu&&!a->game.practice&&a->game.winner<0&&!a->school.modal()&&!a->strategy.custom()&&!a->strategy.drill){
             a->conditions=false;a->passengers={};
             a->frontAction(AskQuit);return 0;
         }
@@ -1925,7 +1968,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
                 TranslateMessage(&msg);DispatchMessageW(&msg);
             }
             if(IsIconic(window)){
-                if(app.link.open){
+                if(app.link.open||app.strategy.ally.wire){
                     auto now=Timer::now();
                     app.advance(min(.15f,std::chrono::duration<float>(now-before).count()));before=now;
                     MsgWaitForMultipleObjects(0,nullptr,FALSE,30,QS_ALLINPUT);
@@ -1937,8 +1980,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
             auto now=Timer::now();
             app.advance(min(.15f,std::chrono::duration<float>(now-before).count()));before=now;app.draw();
             if(app.paused||app.help||app.celebration>3||GetForegroundWindow()!=window){
-                MsgWaitForMultipleObjects(0,nullptr,FALSE,app.link.open?30:80,QS_ALLINPUT);
-                if(!app.link.open)before=Timer::now();
+                MsgWaitForMultipleObjects(0,nullptr,FALSE,(app.link.open||app.strategy.ally.wire)?30:80,QS_ALLINPUT);
+                if(!app.link.open&&!app.strategy.ally.wire)before=Timer::now();
             }
         }
     }catch(const std::exception& ex){

@@ -3,7 +3,7 @@
 namespace riven {
 namespace {
 bool canTake(const Game& g,const Entity& worker,const Entity& target){
-    if(worker.k!=Engineer||worker.tier<2||target.side==worker.side||!target.up()||
+    if(worker.k!=Engineer||worker.tier<2||target.side==worker.side||g.ceasefire(worker.side,target.side)||!target.up()||
        !trainedUnit(target.k)||target.plane()||submarine(target.k)||flagship(target.k)||
        target.k==Engineer||target.hp>.30f*target.type().hp||g.seen(target,worker.side)!=2||
        target.boarding()||target.loading||target.fetch||target.reboot)return false;

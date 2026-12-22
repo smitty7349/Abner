@@ -125,7 +125,7 @@ void App::feedback(int before,int oldCache){
     }
     if(game.winner>=0&&!logged){
         logged=true;
-        if(!game.practice&&!game.bots[0]){recordMatch();book().finish(game);storePrefs();}
+        if(!strategy.drill&&!game.practice&&!game.bots[0]){recordMatch();book().finish(game);storePrefs();}
         audio(game.winner==0?Soundtrack::Victory:game.winner>=game.players?Soundtrack::Objective:Soundtrack::Defeat);
     }
 }

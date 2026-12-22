@@ -114,6 +114,7 @@ void App::startProfile(){
 }
 
 void App::rememberOpening(bool automatic){
+    if(strategy.drill||strategy.custom())return;
     if(school.active())return;
     auto& p=openingSettings();
     if(menu||profile.recorded||game.practice||game.voyage.active()||game.bots[0]||(automatic&&(!p.remember||profile.checked)))return;

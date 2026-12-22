@@ -1,6 +1,7 @@
 #include "route.h"
 #include "crew.h"
 #include "terrain_ops.h"
+#include "living_sim.h"
 
 namespace riven {
 string Game::pairUnits(Entity& lead,Entity& escort){
@@ -88,6 +89,7 @@ static float travelSpeed(const Game& game,const Entity& e){
         bool water=tile==Surface::Water||tile==Surface::Shoal;
         if((e.type().domain==Sea)==water)speed*=rule(tile).speed;
         if(tile==Surface::Shoal&&game.convoy.enabled)speed*=coast::shoalSpeed(e,game.ticks);
+        if(e.type().domain==Land&&game.cover[nav.cell(e.p)].craters)speed*=.7f;
     }
     return speed;
 }
@@ -98,16 +100,13 @@ static V aroundBuildings(Game& g,const Entity& e,V dest,V step){
     V heading=norm(step);
     float nearest=1e8f;
     V result=step;
-    for(int index:g.nearby.query(g.all,e.p,8,false)){
-        const auto& b=g.all[index];
-        if(b.mobile()||!b.active())continue;
-        V delta=b.p-e.p;
+    auto avoid=[&](V p,float radius){
+        V delta=p-e.p;
         float d2=sq(delta);
-        float radius=b.type().size+min(2.f,e.type().size)+.45f;
         if(d2>=nearest||d2>(radius+2)*(radius+2)||d2<.001f||
-           dot(delta,heading)<=0||sq(dest-b.p)<(radius+1)*(radius+1))continue;
+           dot(delta,heading)<=0||sq(dest-p)<(radius+1)*(radius+1))return;
         float lateral=dot(delta,perp(heading));
-        if(fabsf(lateral)>=radius)continue;
+        if(fabsf(lateral)>=radius)return;
         V forward=norm(delta);
         float sine=min(1.f,radius/sqrtf(d2));
         V direct=forward*sqrtf(max(0.f,1-sine*sine));
@@ -119,7 +118,14 @@ static V aroundBuildings(Game& g,const Entity& e,V dest,V step){
             if(!open(.25f)||!open(.5f)||!open(1.f))continue;
             result=candidate;nearest=d2;break;
         }
+    };
+    for(int index:g.nearby.query(g.all,e.p,8,false)){
+        const auto& b=g.all[index];
+        if(!b.mobile()&&b.active())avoid(b.p,b.type().size+min(2.f,e.type().size)+.45f);
     }
+    if(e.type().domain==Land&&e.k!=Salvager&&fieldEnabled(g))
+        for(auto& w:g.recovery.wrecks)if(sq(w.p-e.p)<36&&spec[w.k].domain==Land)
+            avoid(w.p,min(3.f,.76f*spec[w.k].size+.65f*e.type().size));
     return result;
 }
 void Game::steer(Entity& e,V dest,float stop){
@@ -349,6 +355,7 @@ void Game::shuttle(Entity& e){
     e.fetch=0;
 }
 bool Game::idle(const Entity& e)const{
+    if(e.duty.slot)return false;
     if(mode==MatchMode::Flags&&flags[!e.side].carrier==e.id)return false;
     if(e.landCd>0||e.waterCd>0||e.airCd>0)return false;
     if(e.wave||e.loading||e.escort||!e.mobile()||!e.up()||e.reboot||e.moving||e.fetch||e.returning||e.cd>0||
@@ -462,7 +469,7 @@ void Game::updatePulses(){
     pulses.erase(std::remove_if(pulses.begin(),pulses.end(),[&](const PulseTile& tile){
         bool spent=false;
         for(auto& e:all){
-            if(e.side==tile.side||!e.up()||!trainedUnit(e.k)||e.plane()||e.reboot||
+            if(e.side==tile.side||ceasefire(e.side,tile.side)||!e.up()||!trainedUnit(e.k)||e.plane()||e.reboot||
                sq(e.p-tile.p)>pulseRadius*pulseRadius)continue;
             if(tile.water!=(targetClass(e)!=OnLand))continue;
             if(tile.stasis)e.slowedUntil=ticks+8*ticksPerSecond;
@@ -478,6 +485,26 @@ static void repairAlly(const Game& g,Entity& engineer,Entity& ally){
         ally.hp=min(ally.type().hp,ally.hp+dt*repairRate(g,engineer));
         ally.repairFlash=engineer.repairFlash=.24f;
     }
+}
+static bool battalionMove(Game& g,Entity& e){
+    auto& d=e.duty;
+    if(!d.slot||d.move==Maneuver::None||d.move==Maneuver::Blocked||e.wave||e.partner)return false;
+    float stop=1;
+    if(d.move==Maneuver::Engage||d.move==Maneuver::Repair){
+        auto* target=g.get(d.target);
+        if(!target)return false;
+        if(d.move==Maneuver::Repair){
+            if(e.k!=Engineer||target->side||!target->up())return false;
+            repairAlly(g,e,*target);
+            stop=3.8f;
+        }else{
+            if(g.seen(*target,0)!=2||!g.canHit(e,*target))return false;
+            if(dist(e.p,target->p)<=e.type().range)return true;
+            stop=.1f;
+        }
+    }else if(d.move==Maneuver::Withdraw||d.move==Maneuver::NoService)stop=.5f;
+    g.steer(e,d.destination,stop);
+    return true;
 }
 void Game::walk(Entity& e){
     e.moving=false;
@@ -526,6 +553,7 @@ void Game::walk(Entity& e){
         if(canFollow(nav,e,lead->p))steer(e,lead->p,spacing(e,*lead));
         return;
     }
+    if(e.duty.slot&&battalionMove(*this,e))return;
     if(e.orders.empty())return;
     auto& o=e.orders.front();
     // Disarming needs a deliberate move onto a public mine marker.
@@ -533,7 +561,7 @@ void Game::walk(Entity& e){
     if(e.k==Engineer&&!o.focus&&o.pulse<0&&!o.construction&&!o.patrol&&o.beacon<0&&
        !pulses.empty()&&sq(o.p-e.p)<49){
         for(auto it=pulses.begin();it!=pulses.end();++it){
-            if(it->side==e.side||sq(it->p-o.p)>1.5f*1.5f||sq(it->p-e.p)>25)continue;
+            if(it->side==e.side||ceasefire(e.side,it->side)||sq(it->p-o.p)>1.5f*1.5f||sq(it->p-e.p)>25)continue;
             if(e.abilityReady>ticks)return;
             if(!e.side||e.sight==2)fx.push_back({e.p,it->p,2,.2f,.35f,.35f,e.side,false});
             pulses.erase(it);e.abilityReady=ticks+4*ticksPerSecond;e.repairFlash=.5f;
@@ -624,7 +652,7 @@ TargetClass Game::targetClass(const Entity& e)const{
     return OnLand;
 }
 bool Game::canHit(const Entity& a,const Entity& b) const {
-    return a.side!=b.side&&a.up()&&b.active()&&b.reboot<=0&&a.reboot<=0&&
+    return a.side!=b.side&&!ceasefire(a.side,b.side)&&a.up()&&b.active()&&b.reboot<=0&&a.reboot<=0&&
         (targets(a.k,a.wet)&targetClass(b))!=0;
 }
 Entity* Game::protector(const Entity& b){
@@ -637,14 +665,14 @@ Entity* Game::protector(const Entity& b){
     return best;
 }
 void Game::hit(Entity& b,float amount,int source){
-    if(b.hp<=0||b.reboot>0||(b.carrier&&b.plane()))return;
+    if(b.hp<=0||b.reboot>0||(b.carrier&&b.plane())||ceasefire(source,b.side))return;
     if(b.mobile()&&!b.plane()&&b.type().domain!=Sea)amount*=nav.terrain(b.p).damage;
     if(space.protectedAt(*this,b.side,b.p)){amount*=.75f;b.absorbed=.44f;}
-    if(auto* field=protector(b)){
-        float stopped=min(amount,field->shield);
-        field->shield-=stopped;amount-=stopped;
-        field->shieldDelay=6;
-        field->absorbed=b.absorbed=.44f;
+    if(auto* emitter=protector(b)){
+        float stopped=min(amount,emitter->shield);
+        emitter->shield-=stopped;amount-=stopped;
+        emitter->shieldDelay=6;
+        emitter->absorbed=b.absorbed=.44f;
         if(amount<=0)return;
     }
     amount*=b.protection();
@@ -679,6 +707,7 @@ void Game::hit(Entity& b,float amount,int source){
         return;
     }
     if(trainedUnit(b.k)){
+        if(b.k==Truck&&!b.side&&b.suppliedBy)fieldNotice(*this,"Supply truck lost. Check links with Ctrl+J.");
         awardKill(source,b);
         ++armies[b.side].lost[b.k];
         if(!b.side)++career.losses;
@@ -823,6 +852,7 @@ void Game::fight(Entity& e){
             e.returning=true;
             for(auto& b:all)if(b.id!=a.id&&sq(a.p-b.p)<20&&canHit(e,b))strike(b,dmg*.52f);
         }
+        if(e.k==Arty)field.blast(*this,a.p,e.side);
         strike(a,dmg);
 
     };
@@ -860,6 +890,7 @@ static void updateBarrages(Game& g){
             if(left>0)g.fx.push_back({g.nav.bounds(p-ray*3),p,20,.3f,.6f,.6f,shot.side,false});
             else{
                 float ttl=i?1.1f:1.7f;
+                g.field.blast(g,p,shot.side);
                 g.fx.push_back({p,p,0,i?1.55f:3.6f,ttl,ttl,shot.side,true});
             }
         }
@@ -900,7 +931,7 @@ void Game::updateAreas(){
         }
         // Overlapping zones deal one tick. Credit the first active source.
         auto zone=std::find_if(fallout.begin(),fallout.end(),[&](const Fallout& area){
-            return area.until>=ticks&&sq(e.p-area.p)<=nukeRadius*nukeRadius;
+            return area.until>=ticks&&!ceasefire(area.side,e.side)&&sq(e.p-area.p)<=nukeRadius*nukeRadius;
         });
         if(zone!=fallout.end())exposed.emplace_back(&e,zone->side);
     }
@@ -927,6 +958,7 @@ void Game::updateNukes(){
         }
         fx.push_back({n.target,n.target,0,nukeRadius,5,5,s,true,true});
         fallout.push_back({n.target,ticks+falloutSeconds*ticksPerSecond,s});
+        field.blast(*this,n.target,s,true);
         // Collect targets first. Destroying a carrier releases its planes,
         // which were still on deck at impact regardless of their spawn order.
         vector<std::pair<Entity*,float>> victims;
@@ -941,6 +973,7 @@ void Game::updateNukes(){
 void Game::step(){
     if(winner>=0)return;
     time=(++ticks)*dt;
+    if(hasDiplomacy())updatePact(*this);
     combatNotices.erase(std::remove_if(combatNotices.begin(),combatNotices.end(),
         [&](const auto& n){return n.until<=time;}),combatNotices.end());
     pickups.erase(std::remove_if(pickups.begin(),pickups.end(),[&](auto& p){return p.until<=time;}),pickups.end());
@@ -953,6 +986,7 @@ void Game::step(){
     if(planning||ticks%3==1||std::any_of(team,team+players,[&](const Side& s){
         return s.satellites[int(Satellite::Recon)].until==ticks;
     }))scan();
+    field.step(*this);
     specialists();
     economy();
     shareProduction();
@@ -974,6 +1008,8 @@ void Game::step(){
     }
     size_t start=all.size();
     nearby.build(all,nav.W,nav.H);
+    if(ticks%ticksPerSecond==1)reinforceBattalions();
+    if(ticks%(ticksPerSecond/2)==1)drillBattalions();
     for(size_t i=0;i<start;++i){
         Entity& e=all[i];
         if(e.partner&&(e.hp<=0||e.reboot||e.progress<1||!get(e.partner)))unpair(e);

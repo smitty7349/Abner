@@ -1299,8 +1299,16 @@ static void checkFlagships(){
 #include "rare_earths.h"
 #include "patrol_line.h"
 #include "build_relief.h"
+#include "living.h"
+#include "battalions.h"
+#include "mastery.h"
+#include "diplomacy.h"
 int main(){
     checkBuildRelief();
+    checkLiving();
+    checkBattalions();
+    checkMastery();
+    checkDiplomacy();
     checkRareEarths();
     checkPatrolLine();
     checkLearnedStyle();

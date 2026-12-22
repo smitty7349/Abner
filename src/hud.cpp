@@ -363,12 +363,15 @@ struct Paint {
         text(x+31,y+489,a.careerNote.empty()?"Completing a battle retires its other saves.":a.careerNote,15,a.careerNote.empty()?muted:gold,1,604);
     }
 #include "front_paint.h"
+    #include "strategy_paint.h"
     #include "dominion_paint.h"
     #include "career_paint.h"
     #include "challenge_paint.h"
     #include "session_paint.h"
     #include "command_paint.h"
+    #include "battalion_paint.h"
     #include "directive_paint.h"
+    #include "diplomacy_paint.h"
     #include "space_paint.h"
     #include "link_paint.h"
     #include "army_paint.h"
@@ -377,6 +380,7 @@ struct Paint {
     #include "convoy_paint.h"
     #include "climate_paint.h"
     #include "route_paint.h"
+    #include "living_paint.h"
     void menu(){
         if(a.page==FrontPage::Career){careerPage();return;}
         if(a.page==FrontPage::Conquest){conquest();return;}
@@ -500,6 +504,7 @@ struct Paint {
     void battlefield(){
         auto& g=a.game;auto& v=a.v;
         coverage(false);
+        logisticsMarks();
         convoyMarkers(false);
         spaceFields();
         float k=v.scale(),pitch=v.pitch;
@@ -979,6 +984,11 @@ struct Paint {
         auto& t=g.team[0];auto& foe=g.team[1];
         box({0,0,w,62},deep,.96f);box({0,61,w,1},edge);
         mark({25,30},13,gold);
+        if(!g.practice&&!a.school.active()){
+            Rect command{5,7,41,47};
+            outline(command,command.has(a.mouse)?gold:edge);
+            a.buttons.push_back({command,StrategyOpen,"Strategic command   Ctrl+F2   /   Battalions, supply, diplomacy and co-op"});
+        }
         auto stat=[&](float x,float width,string title,string value,Color color){
             text(x,17,title,11,muted,2,width);
             text(x,39,value,float(value.size())*10>width?13:17,color,3,width);
@@ -1399,6 +1409,10 @@ struct Paint {
         auto& n=g.team[0].nuke;
         float x=a.v.w-259,y=g.practice?324.f:g.career.enabled?139.f:99.f;
         if(g.career.enabled)y=orbitPanel(y);
+        if(g.pact.active(g.ticks)){
+            btn({x,y,244,32},DiplomacyOpen,"Ceasefire    "+playerName(g.pact.side)+"    "+duration(ceilf((g.pact.until-g.ticks)*dt)),
+                "Ctrl+D    Open diplomacy",true);y+=39;
+        }
         if(g.relay>=0){cacheStatus(x,y);y+=48;}
         if(g.convoy.enabled){
             y=convoyCard(x,y);
@@ -3109,12 +3123,16 @@ void App::hud(){
     highContrast=r.contrast;
     auto dc=r.ui.Get();dc->BeginDraw();buttons.clear();
     Paint p{*this,r,dc,clearField()};
+    if(strategy.panel||strategy.custom()){
+        p.strategyHud();check(dc->EndDraw());return;
+    }
     if(school.modal()){
         if(school.phase==Academy::Directory)p.academyDirectory();else p.academyCard();
         p.focusKeys();check(dc->EndDraw());return;
     }
     if(link.open)p.linkScreen();else if(menu)p.menu();else{
         p.battlefield();p.routePreview();p.fieldTools();
+        if(!game.practice&&!school.active()&&!p.openField&&!paused&&!help&&game.winner<0)p.strategyStrip();
         if(p.openField)p.groupBar();
         else{
             p.overview();
@@ -3123,6 +3141,7 @@ void App::hud(){
             if(game.career.enabled)p.supplies();
         }
         p.liftDispatch();
+        if(logisticsVisible())p.logisticsCard();
         if(school.active()&&!paused&&!help&&!spacePanel.open&&!regiments&&!worksOpen&&!crewPanel)p.academyCoach();
     }
     if(impactReplay>0)buttons.clear();
@@ -3132,9 +3151,10 @@ void App::hud(){
     if(browsing){buttons.clear();p.savedGames();}
     else if(sharing.open){buttons.clear();p.challengeCard();}
     else if(directives.open){buttons.clear();p.alliedOrders();}
+    else if(diplomacy.open){buttons.clear();p.diplomacyDesk();}
     else if(passengers.open()){buttons.clear();p.passengerPicker();}
     else if(spacePanel.open&&!menu&&!paused&&game.winner<0){buttons.clear();p.spaceMap();}
-    else if(regiments){buttons.clear();p.commandDesk();}
+    else if(regiments){buttons.clear();if(battalion.open)p.battalionDesk();else p.commandDesk();}
     else if(worksOpen){buttons.clear();p.defenseWorks();}
     else if(combined){buttons.clear();p.allArmies();}
     else if(showArmy){buttons.clear();p.armyReport();}
@@ -3156,6 +3176,7 @@ void App::hud(){
                 tip=string(domainLabel(game.targetClass(*e)))+"    /    "+e->title()+
                     "    /    "+std::to_string(able)+" of "+std::to_string(selected.size())+" can engage";
             }
+            if(game.ceasefire(e->side,0))tip=string(e->title())+"    /    Ceasefire    "+duration(ceilf((game.pact.until-game.ticks)*dt));
             if(!e->side&&e->up()){
                 if(e->formation)tip+="    /    "+string(formationNames[e->formation]);
                 if(e->cohesion)tip+="    /    Cohesion -6%";

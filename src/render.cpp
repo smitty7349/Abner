@@ -14,6 +14,7 @@ struct FrameParams {
     struct Impact {float x,z,radius,life;} impacts[maxSides]{};
     float paint[4]{},weather[4]{},sunlight[4]{},livery[4]{};
     float lightRay[4]{.57f,.39f,0,0},fieldOptions[4]{};
+    float lamps[10][4]{};
 };
 static_assert(sizeof(FrameParams)%16==0);
 // Give the visible ground the full resolution of the existing light map.
@@ -226,6 +227,7 @@ static Instance derelict(Kind k,V p,float y,float scale,float yaw,float damage){
     o.value=damage;
     return o;
 }
+#include "living_render.h"
 static void outpostDebris(vector<Instance>& scene,const Game& g){
     float yaw=.34f;
     for(auto& b:g.beacons){
@@ -291,6 +293,7 @@ void Renderer::bake(Game& g){
     variant(Factory,&flagship_mesh::ExperimentalKit::foundry);
     variant(Tank,&flagship_mesh::ExperimentalKit::bastion);
     variant(Arty,&flagship_mesh::ExperimentalKit::skyfall);
+    fieldMeshes(data,piece);
     data.reserve(data.size()+native.vertices.size()+landCount+56*16*6);
     for(int k=Behemoth;k<MeshCount;++k)piece[k].start+=UINT(data.size());
     data.insert(data.end(),native.vertices.begin(),native.vertices.end());
@@ -510,6 +513,8 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
         constants.impacts[n++]={f.a.x,f.a.z,f.y2,1-f.age(partial)};
     }
     constants.orbit[3]=float(n);
+    if(!menu&&!overview&&constants.sunlight[0]>0)
+        fieldLighting(constants,g,v,observer,reducedMotion,partial);
     ctx->UpdateSubresource(params.Get(),0,nullptr,&constants,0,0);
     if(overview&&overviewTerrain&&terrainTime>=0&&t>=terrainTime&&t-terrainTime<.6f){
         ctx->CopyResource(frame.Get(),overviewTerrain.Get());
@@ -580,6 +585,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
             add(derelict(w.k,w.p,g.nav.height(w.p),flagship(w.k)?.48f:.81f,w.id*2.4f,.55f));
     }
     if(!menu&&!overview){
+        fieldEffects(add,particles,g,v,observer,reducedMotion,partial);
         for(const auto& scar:g.space.scars){
             float age=(g.ticks-scar.born)*dt;
             V p=scar.p;
@@ -609,10 +615,11 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
             }
         }
     }
-    if(!overview)for(auto& e:g.all)if(e.active()&&(e.side==0||e.sight==2)){
+    if(!overview)for(auto& e:g.all)if(e.active()&&(observer<0||e.side==observer||g.seen(e,observer)==2)){
         if(!menu&&!detail&&trainedUnit(e.k)&&!flagship(e.k)&&!e.experimental)continue;
         if(!menu&&!e.side&&deckPlane(e.k)&&e.inbound())continue; // Draw with the flagship below.
         float y=modelHeight(g.nav,e,animation);
+        if(e.type().domain==Land&&!g.nav.deck.empty()&&g.nav.deck[g.nav.cell(e.p)])y=max(y,.51f);
         bool ability=e.abilityUntil>g.ticks;
         if(ability&&e.k==Mole)y-=.93f;
         if(ability&&e.k==Vanguard&&!reducedMotion){
@@ -644,6 +651,8 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
         float response=reducedMotion?.26f:1.f;
         float hullScale=e.experimental&&e.k!=Factory?1.6f:modelScale(model);
         auto unitMesh=instance(modelSlot(model,e.experimental),e.p,y,hullScale,a,e.side,response*e.hit/.13f,e.progress,e.moving&&!reducedMotion);
+        if(!menu&&!e.mobile()&&e.up()&&e.hp<.72f*e.type().hp)
+            unitMesh.moving=-1+e.hp/e.type().hp;
         // Beyond the moving flag, INFO.z 2 and 3 signal cloak and deployment.
         if(ability&&e.k==Phantom)unitMesh.moving=2;
         if((e.k==Fortress&&e.deployed)||(e.k==LandingShip&&!e.moving))unitMesh.moving=3;
@@ -676,13 +685,13 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
             }
         }
         if(visible&&detail&&e.up()&&!e.reboot&&constants.sunlight[0]>0&&
-           (e.fixed||e.k==Factory||e.k==Yard||e.k==Field)){
+           (!e.mobile()||e.k==HQ)&&e.disabledUntil<=g.ticks){
             // Pairs of warm entrance lights only on visible, working facilities.
             // The additive halo sits on the apron, below the roof depth.
             bursts::Burst lamp{particles,e.p,y,1,0,0};
             float intensity=constants.sunlight[0];
             for(int hand:{-1,1}){
-                V corner=V{hand*1.55f,e.type().size+.55f};
+                V corner=V{hand*min(1.55f,e.type().size*.78f),e.type().size+.55f};
                 lamp.add(bursts::Glow,corner,.36f,1.9f,1.9f*v.pitch,bursts::gold,.40f*intensity);
                 lamp.add(bursts::Glow,corner,.59f,.26f,.21f,bursts::hot,.90f*intensity);
             }
@@ -760,7 +769,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     reserveInstances(needed);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     check(ctx->Map(instances.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped));
-    std::array<UINT,Experimental+3> offset{};
+    std::array<UINT,meshSlots> offset{};
     UINT total=0;
     for(size_t k=0;k<batches.size();++k){
         const auto& a=batches[k];
@@ -776,7 +785,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     };
     auto drawSolids=[&](){
         for(int k=0;k<MeshCount;++k)drawBatch(k);
-        for(int k=Experimental;k<Experimental+3;++k)drawBatch(k);
+        for(int k=Experimental;k<meshSlots;++k)drawBatch(k);
     };
     D3D11_VIEWPORT vp{0,0,2048,2048,0,1};
     ctx->RSSetViewports(1,&vp);

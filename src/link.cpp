@@ -687,3 +687,5 @@ void Link::key(int keyCode){
     }
 }
 }
+
+#include "partner_wire.h"

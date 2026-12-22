@@ -1,0 +1,34 @@
+{
+    auto originalProfiles=profiles;
+    auto originalMap=game.nav.id;
+    int originalSeed=game.nav.seed;
+    bool giant=game.nav.colossal;
+    auto originalMode=game.mode;
+    profiles.current().autoStart=false;
+    game.nav.load(MapId::Sound);reset(MatchMode::Classic);
+    r.bake(game);r.bakeMap(v.area);
+    menu=v.intro=false;
+    v.span=48;v.center={96,82};v.adjust();
+    game.team[0].metal=520;game.career.lightMode=2;
+    auto& engineer=game.add(0,Engineer,{96.5f,73.5f});
+    selected={engineer.id};
+    game.add(0,Power,{30,87});
+    game.add(0,Depot,{91,85});
+    game.add(0,Truck,{86,84});
+    game.add(0,Factory,{105,89}).hp=150;
+    game.field.blast(game,{99,86},0);
+    game.field.blast(game,{89,90},0);
+    game.field.supply(game);game.economy();game.scan();
+    action(StrategyOpen);draw();click(7200);
+    ensure(logisticsVisible()&&!strategy.panel);
+    key('1');ensure(game.field.spans.size()==1&&game.field.spans[0].until>0);
+    draw();click(7202);
+    ensure(!game.field.spans[0].until&&game.team[0].metal==280);
+    game.add(0,Tank,{96,77});
+    record="build/living-night.bmp";draw();
+    key(VK_ESCAPE);ensure(!logisticsVisible()&&!paused);
+    menu=true;profiles=originalProfiles;
+    game.nav.load(originalMap,originalSeed,giant);reset(originalMode);
+    r.bake(game);r.bakeMap(v.area);action(SkirmishScreen);draw();
+    log<<"Field logistics, pontoon reinforcement and night rendering passed\n";
+}

@@ -5,6 +5,8 @@
 #include "crew.h"
 #include "game.h"
 #include <cstring>
+#include <compressapi.h>
+#pragma comment(lib,"cabinet.lib")
 #include <filesystem>
 #include <fstream>
 #include <type_traits>
@@ -15,7 +17,7 @@ namespace fs=std::filesystem;
 
 // Native Windows little-endian data. Bump this for changes to the record
 // order, enum values, simulation constants or generated map geometry.
-constexpr uint32_t legacyFormat=3,format=16;
+constexpr uint32_t legacyFormat=3,format=17;
 constexpr size_t maxBytes=32u<<20,maxExtra=4u<<20;
 constexpr int maxEntities=32768,maxCounter=100000000;
 constexpr char magic[]="ABNERCHK";
@@ -30,6 +32,8 @@ struct Archive {
     string& bytes;
     size_t at=0;
     uint32_t version=format;
+    bool movie=false;
+    std::shared_ptr<const Game>* baseline=nullptr;
     template<class T>
     void field(T& v){
         using U=std::remove_cv_t<T>;
@@ -320,21 +324,45 @@ void record(Archive<Read>& io,G& g,S& extra){
     // Regenerate the deterministic landscape, scenery, ports and seams with
     // the original HQs first. Erase the new entities only after terrain setup.
     if constexpr(Read){
-        g.nav.load(MapId(map),seed,colossal);
-        bool active=g.allyAuto;
-        g.reset(mode,rules);g.allyAuto=active;
-        g.all.clear();
+        if(io.baseline&&*io.baseline){
+            // A film cannot switch map, rules or seats. Start from a pristine
+            // copy of the generated map, never from a previous damaged field.
+            const Game& base=**io.baseline;
+            require(map==int(base.nav.id)&&seed==base.nav.seed&&colossal==base.nav.colossal&&
+                    mode==base.mode&&base.players==g.players&&g.eight==base.eight&&g.teams==base.teams&&
+                    rules.outposts==base.rules.outposts&&rules.metal==base.rules.metal&&
+                    rules.pace==base.rules.pace&&rules.points==base.rules.points&&
+                    rules.minutes==base.rules.minutes&&rules.recovery==base.rules.recovery);
+        }else{
+            g.nav.load(MapId(map),seed,colossal);
+            bool active=g.allyAuto;
+            g.reset(mode,rules);g.allyAuto=active;
+            g.all.clear();
+            if(io.baseline)*io.baseline=std::make_shared<Game>(g);
+        }
     }
     io(g.serial,g.ticks,g.nextTicket,g.nextWave,g.dispatched,g.sent,g.sharedOrders,g.blockedSites);
     require(g.serial>=g.players&&g.ticks>=0&&g.nextTicket>=0&&g.nextWave>=0);
-    require(!rules.minutes||g.ticks<rules.minutes*60*ticksPerSecond);
+    require(!rules.minutes||g.ticks<rules.minutes*60*ticksPerSecond||(io.movie&&g.ticks==rules.minutes*60*ticksPerSecond));
     if constexpr(Read)g.time=g.ticks*dt;
     recordCareer(io,g);
     recordOpening(io,g);
     recordEntities(io,g);
     recordBattle(io,g);
     require(int(g.cover.size())==g.nav.N);
-    for(auto& tile:g.cover)io(tile.spent,tile.cleared);
+    if(io.movie){
+        // Four cells per byte. Colossal terrain can cover 1.3 million cells.
+        for(int i=0;i<g.nav.N;i+=4){
+            unsigned char bits=0;
+            if constexpr(!Read)for(int j=0;j<4&&i+j<g.nav.N;++j){
+                auto& t=g.cover[i+j];bits|=static_cast<unsigned char>((int(t.spent)+2*int(t.cleared))<<(2*j));
+            }
+            io(bits);
+            if constexpr(Read)for(int j=0;j<4&&i+j<g.nav.N;++j){
+                auto& t=g.cover[i+j];t.spent=(bits>>(2*j))&1;t.cleared=(bits>>(2*j+1))&1;
+            }
+        }
+    }else for(auto& tile:g.cover)io(tile.spent,tile.cleared);
     io.list(g.unseenClearings,g.nav.N,[&](auto& i){io(i);require(between(i,0,g.nav.N-1));});
     io.list(g.pickups,g.nav.N,[&](auto& p){
         io(p.p,p.amount,p.until,p.crystals,p.biomass);
@@ -594,6 +622,15 @@ uint64_t checksum(const string& bytes){
     return h;
 }
 
+#include "battalion_save.h"
+#include "living_save.h"
+#include "diplomacy_save.h"
+template<class IO,class G>void recordStrategy(IO& io,G& g){
+    recordBattalions(io,g);
+    recordLiving(io,g);
+    recordDiplomacy(io,g);
+}
+
 fs::path fileFor(int slot,int bank){
     require(between(bank,0,saveBanks-1));
     require(between(slot,0,2));
@@ -649,6 +686,47 @@ Snapshot readFile(const fs::path& path,int slot){
     return snap;
 }
 
+void writeBody(Archive<false>& out,const Game& game,const string& extra,uint32_t version){
+        record(out,game,extra);
+        recordDeployment(out,game);
+        recordCommand(out,game);
+        if(version>=6)recordClimate(out,game);
+        if(version>=7)recordPods(out,game);
+        if(version>=8)require(game.recovery.archive(out,game));
+        if(version>=10)recordCombat(out,game);
+        if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
+        if(version>=13)recordAdaptation(out,game);
+        if(version>=15)recordRare(out,game);
+        if(version>=16)recordBuildRecovery(out,game);
+        if(version>=17)recordStrategy(out,game);
+}
+
+void readBody(Archive<true>& in,Game& restored,string& session,const Snapshot& snap){
+        record(in,restored,session);
+        if(snap.version>=4)recordDeployment(in,restored);
+        else restored.completeRecords=false; // Pre-upgrade activity cannot be reconstructed.
+        if(snap.version>=5)recordCommand(in,restored);
+        if(snap.version>=6)recordClimate(in,restored);
+        else require(!expandedSettings(restored));
+        if(snap.version>=7)recordPods(in,restored);
+        if(snap.version>=8)require(restored.recovery.archive(in,restored));
+        if(snap.version>=10)recordCombat(in,restored);
+        else if(restored.ticks>0||!restored.completeRecords){
+            // Start counting from resume. Never replay kills for old defeats.
+            for(auto& army:restored.armies)army.combat.partial=true;
+        }
+        if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
+        if(snap.version>=13)recordAdaptation(in,restored);
+        if(snap.version>=15)recordRare(in,restored);
+        if(snap.version>=16)recordBuildRecovery(in,restored);
+        if(snap.version>=17)recordStrategy(in,restored);
+        require(in.at==snap.bytes.size());
+        // All waiting foundations could have expired during the saved tick.
+        if(snap.version>=16&&restored.buildReserve.empty())restored.stopBuildRecovery();
+        // A full economy() would also schedule and pay for queued orders.
+        for(const auto& e:restored.all)if(restored.rareExtractor(e))++restored.team[e.side].rareMines;
+}
+
 // Don't remove a newer match if another process replaced the profile's save
 // while this game was running.
 struct Stamp {bool known=false;uint64_t sum=0;};
@@ -697,21 +775,12 @@ bool saveCheckpoint(const Game& game,int slot,const string& extra,int bank){
         const bool rebuilding=!game.buildReserve.empty()||std::any_of(game.all.begin(),game.all.end(),[](auto& e){
             return std::any_of(e.queue.begin(),e.queue.end(),[](auto& t){return t.replacement;});
         });
-        const uint32_t version=rebuilding?format:rare?15:game.botStyle.hasLessons()?14:adaptiveMatch(game)?13:command?12:
+        const bool strategic=game.hasBattalions()||game.hasLiving()||game.hasDiplomacy();
+        const uint32_t version=strategic?format:rebuilding?16:rare?15:game.botStyle.hasLessons()?14:adaptiveMatch(game)?13:command?12:
             large?11:combat?10:manifests?9:expanded?8:game.space.drops.enabled?7:expandedSettings(game)?6:5;
         out.version=version;
         out(version,slot);
-        record(out,game,extra);
-        recordDeployment(out,game);
-        recordCommand(out,game);
-        if(version>=6)recordClimate(out,game);
-        if(version>=7)recordPods(out,game);
-        if(version>=8)require(game.recovery.archive(out,game));
-        if(version>=10)recordCombat(out,game);
-        if(version>=12){require(recordDirectives(out,game));require(recordConvoy(out,game));}
-        if(version>=13)recordAdaptation(out,game);
-        if(version>=15)recordRare(out,game);
-        if(version>=16)recordBuildRecovery(out,game);
+        writeBody(out,game,extra,version);
         uint64_t sum=checksum(bytes);
         bytes.append(reinterpret_cast<const char*>(&sum),sizeof(sum));
         if(!replaceFile(path,bytes))return false;
@@ -726,32 +795,60 @@ bool loadCheckpoint(Game& game,int slot,string& extra,int bank){
         Archive<true> in{snap.bytes,snap.start,snap.version};
         Game restored;
         string session;
-        record(in,restored,session);
-        if(snap.version>=4)recordDeployment(in,restored);
-        else restored.completeRecords=false; // Pre-upgrade activity cannot be reconstructed.
-        if(snap.version>=5)recordCommand(in,restored);
-        if(snap.version>=6)recordClimate(in,restored);
-        else require(!expandedSettings(restored));
-        if(snap.version>=7)recordPods(in,restored);
-        if(snap.version>=8)require(restored.recovery.archive(in,restored));
-        if(snap.version>=10)recordCombat(in,restored);
-        else if(restored.ticks>0||!restored.completeRecords){
-            // Start counting from resume. Never replay kills for old defeats.
-            for(auto& army:restored.armies)army.combat.partial=true;
-        }
-        if(snap.version>=12){require(recordDirectives(in,restored));require(recordConvoy(in,restored));}
-        if(snap.version>=13)recordAdaptation(in,restored);
-        if(snap.version>=15)recordRare(in,restored);
-        if(snap.version>=16)recordBuildRecovery(in,restored);
-        require(in.at==snap.bytes.size());
-        // All waiting foundations could have expired during the saved tick.
-        if(snap.version>=16&&restored.buildReserve.empty())restored.stopBuildRecovery();
-        // A full economy() would also schedule and pay for queued orders.
-        for(const auto& e:restored.all)if(restored.rareExtractor(e))++restored.team[e.side].rareMines;
+        readBody(in,restored,session,snap);
         game=std::move(restored);
         extra=std::move(session);
         lastSeen[slot][bank]={true,snap.sum};
         return true;
+    }catch(...){return false;}
+}
+
+// Only local battle films and the local scenario editor use this block.
+// These files never participate in profile migration or retire a save slot.
+string battleFrame(const Game& g){
+    try{
+        string raw;
+        Archive<false> out{raw,0,format,true};
+        out(g.winner);out.blob(g.result,4096);
+        writeBody(out,g,"",format);
+        COMPRESSOR_HANDLE c=nullptr;
+        string packed(raw.size()+1024,'\0');
+        if(!CreateCompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&c))return {};
+        SIZE_T n=0;
+        bool ok=Compress(c,raw.data(),raw.size(),packed.data()+8,packed.size()-8,&n)!=0;
+        CloseCompressor(c);
+        if(!ok)return {};
+        auto sum=checksum(raw);
+        std::memcpy(packed.data(),&sum,8);
+        packed.resize(n+8);
+        return packed;
+    }catch(...){return {};}
+}
+
+bool restoreFrame(Game& g,const string& packed,std::shared_ptr<const Game>* baseline){
+    try{
+        if(packed.size()<=8||packed.size()>maxBytes+1024)return false;
+        Snapshot snap;snap.version=format;
+        std::memcpy(&snap.sum,packed.data(),8);
+        DECOMPRESSOR_HANDLE d=nullptr;
+        if(!CreateDecompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&d))return false;
+        auto p=const_cast<char*>(packed.data()+8);
+        SIZE_T n=0;
+        Decompress(d,p,packed.size()-8,nullptr,0,&n);
+        if(!n||n>maxBytes){CloseDecompressor(d);return false;}
+        try{snap.bytes.resize(n);}catch(...){CloseDecompressor(d);return false;}
+        bool ok=Decompress(d,p,packed.size()-8,snap.bytes.data(),n,&n)!=0;
+        CloseDecompressor(d);
+        require(ok&&n==snap.bytes.size()&&checksum(snap.bytes)==snap.sum);
+        Archive<true> in{snap.bytes,0,format,true,baseline};
+        Game restored=baseline&&*baseline?**baseline:Game{};
+        string session,result;
+        int winner=-1;
+        in(winner);in.blob(result,4096);
+        readBody(in,restored,session,snap);
+        require(between(winner,-1,restored.players-1)||winner==restored.drawCode());
+        restored.winner=winner;restored.result=std::move(result);
+        g=std::move(restored);return true;
     }catch(...){return false;}
 }
 

@@ -1,8 +1,11 @@
 #pragma once
 #include <string>
+#include <memory>
 
 namespace riven {
 struct Game;
+std::string battleFrame(const Game& game);
+bool restoreFrame(Game& game,const std::string& packed,std::shared_ptr<const Game>* baseline=nullptr);
 
 // Banks 0..2 are manual. The other three hold a rolling recovery history.
 inline constexpr int manualBanks=3,saveBanks=6;

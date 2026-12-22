@@ -8,6 +8,7 @@ struct RouteChart {
     MapId map=MapId::Count;
     int seed=0;
     bool colossal=false;
+    uint64_t crossings=0;
     std::array<Navigation::RouteGraph,Reef+1> routes;
     vector<V> trace(const Navigation& nav,Domain domain,V from,V goal);
 };

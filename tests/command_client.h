@@ -48,6 +48,34 @@
     key(VK_F12);ensure(keysOn);key(VK_TAB);draw();key(VK_ESCAPE);ensure(!keysOn&&help);key(VK_F1);
     key('E');key('J');key('3');ensure(crewPanel&&nearestPosts==3);key('N');ensure(!crewPanel);
     key('F');draw();key(VK_F12);key(VK_RETURN);ensure(!regiments&&!keysOn);
+    {
+        auto& commanderTank=game.add(0,Tank,home+V{24,0});
+        game.cancel(*game.find(0,HQ)); // Release the opening shortcut test's trainee.
+        selected={commanderTank.id};commandKey('3',true,false);
+        ensure(commandKey('G',true,true)&&regiments&&battalion.open);
+        int before=game.ticks;advance(.2f);ensure(game.ticks==before);
+        key('3');draw();click(BattalionCopy);
+        ensure(battalion.draft.goal[Tank]==1&&battalion.draft.total()==1);
+        draw();click(BattalionSample);
+        draw();click(BattalionIncrease);ensure(battalion.draft.goal[Tank]==16);
+        draw();click(BattalionDecrease);
+        ensure(battalion.draft.total()==23&&battalion.draft.goal[Truck]==5&&battalion.draft.goal[Engineer]==3);
+        draw();click(BattalionApply);ensure(game.hasBattalions()&&commanderTank.duty.slot==3);
+        draw();click(BattalionClose);ensure(!regiments&&!battalion.open);
+        game.team[0].metal=1195;game.economy();game.reinforceBattalions();game.drillBattalions();
+        ensure(game.team[0].metal==1000&&commanderTank.duty.move==Maneuver::Patrol);
+        int jobs=0;
+        for(auto& building:game.all)for(auto& job:building.queue)jobs+=job.squad==3;
+        ensure(jobs==2);
+        key('F');draw();click(BattalionSlot+3);
+        ensure(battalion.open&&battalion.slot==3&&battalion.draft.name=="North guard");
+        r.resize(960,624,v);record="build/battalions-small.bmp";draw();
+        for(auto& b:buttons)ensure(b.rect.x>=0&&b.rect.y>=0&&b.rect.x+b.rect.w<=v.w&&b.rect.y+b.rect.h<=v.h);
+        r.resize(1440,850,v);record="build/battalions.bmp";draw();
+        click(BattalionStop);ensure(!game.hasBattalions()&&!commanderTank.duty.slot);
+        key(VK_ESCAPE);ensure(!regiments&&!battalion.open);
+        log<<"Battalions passed, paused editor, counts, paid jobs, metal reserve, north patrol and stand down\n";
+    }
     action(Start);game.bots[1]=false;
     action(SpaceOpen);key('9');ensure(spacePanel.open&&!spacePanel.feedback.empty());key(VK_ESCAPE);
     game.ticks=SupplyDrops::first-1;advance(.06f);

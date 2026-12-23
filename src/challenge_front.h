@@ -18,8 +18,8 @@ static bool copyChallenge(HWND window,const string& code){
     if(!copied)GlobalFree(memory);
     return copied;
 }
-static bool pasteChallenge(HWND window,Challenge& setup){
-    if(testing)return Challenge::decode(testCode,setup);
+static bool readInviteText(HWND window,string& text){
+    if(testing){text=testCode;return true;}
     if(!OpenClipboard(window))return false;
     char buffer[Challenge::maxLength+1]{};
     bool complete=false;
@@ -35,7 +35,12 @@ static bool pasteChallenge(HWND window,Challenge& setup){
         }
     }
     CloseClipboard();
-    return complete&&Challenge::decode(buffer,setup);
+    if(complete)text=buffer;
+    return complete;
+}
+static bool pasteChallenge(HWND window,Challenge& setup){
+    string text;
+    return readInviteText(window,text)&&Challenge::decode(text,setup);
 }
 
 static void deployChallenge(App& a,Challenge setup){

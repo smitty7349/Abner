@@ -72,15 +72,19 @@ void App::studioPlace(V p){
 void App::strategyAction(int id){
     auto& d=strategy;auto& f=d.film;auto& a=d.ally;int profileId=profiles.active;
     buttons.clear();drag=None;
+    if((id>=DuelSetup&&id<=DuelPage)||(d.commanding()&&id>=CoopProduce)){
+        roomAction(id);return;
+    }
     if(id==StrategyOpen){
         d.panel=true;d.connecting=false;d.note.clear();return;
     }
     if(id==StrategyClose){
-        if(d.connecting){d.connecting=false;a.close("");return;}
+        if(d.room.configuring){d.room.configuring=false;d.note.clear();return;}
+        if(d.connecting){d.connecting=false;a.close("");d.note.clear();d.code.clear();d.address.clear();return;}
         d.panel=false;return;
     }
     if(id==FilmHome){
-        menu=true;reset(game.mode);page=FrontPage::Title;r.bake(game);r.bakeMap(v.area);return;
+        roomExit();return;
     }
     if(id==CoopAdapter){
         auto ips=Partner::adapters();
@@ -95,11 +99,13 @@ void App::strategyAction(int id){
         return;
     }
     if(id==CoopStop){a.close("");d.note="Room closed. Your army stays under your control.";return;}
-    if(id==CoopJoin){
+    if(id==CoopJoin&&menu&&!a.wire){
+        d.panel=true;d.room.configuring=false;
         d.address.clear();d.code.clear();d.connecting=true;d.editCode=false;d.note.clear();return;
     }
     if(id==CoopAddress||id==CoopCode){d.editCode=id==CoopCode;return;}
-    if(id==CoopStart){
+    if(id==CoopStart&&d.connecting&&!a.wire){
+        d.room.remember(game);
         if(!a.open(false,d.address,d.code))d.note="Check the private address and eight-digit code.";
         else d.note="Connecting to "+d.address;
         return;
@@ -207,17 +213,18 @@ void App::strategyAction(int id){
         }
         return;
     }
-    if(d.guest){
-        if(id>=CoopPlace&&id<=CoopPlace+ShieldHub-Mine)d.placing=id-CoopPlace;
-        else if(id>=CoopProduce&&id<CoopProduce+MeshCount)a.send(selected,100+id-CoopProduce);
-    }
 }
 
 bool App::studioKey(int key){
     auto& d=strategy;
     if(d.panel){
         if(key==VK_ESCAPE)strategyAction(StrategyClose);
-        else if(d.connecting){
+        else if(d.room.configuring){
+            if(key==VK_LEFT||key==VK_RIGHT)roomAction(key==VK_LEFT?DuelPrev:DuelNext);
+            if(key==VK_RETURN)roomAction(DuelHost);
+        }
+        else if(d.connecting&&!d.ally.wire){
+            if(key=='V'&&held(VK_CONTROL)){roomAction(DuelPaste);return true;}
             if(key==VK_TAB)d.editCode=!d.editCode;
             else if(key==VK_RETURN)strategyAction(CoopStart);
             else{
@@ -232,6 +239,7 @@ bool App::studioKey(int key){
         }
         return true;
     }
+    if(d.commanding()){roomKey(key);return true;}
     if(d.custom()){
         if(key==VK_ESCAPE&&d.placing>=0){d.placing=-1;return true;}
         if(key==VK_ESCAPE)strategyAction(FilmHome);
@@ -262,7 +270,9 @@ bool App::studioMouse(int button,bool released){
             else strategyAction(b.id);
             return true;
         }
-        if(d.panel)return true;
+        if(d.panel||(d.commanding()&&roomBlocked()))return true;
+        if(button==1&&d.commanding()&&(mouse.z<60||(!d.room.compact&&mouse.z>v.h-
+            (first()&&(first()->k==Engineer||producer(first()->k))?122.f:84.f))))return true;
         if(button==2&&d.placing>=0){d.placing=-1;return true;}
         d.moved=false;d.anchor=mouse;d.pan=button==2;d.box=button==1;
         return true;
@@ -273,20 +283,25 @@ bool App::studioMouse(int button,bool released){
     if(d.panel||(!left&&!right))return true;
     V p=game.nav.bounds(v.world(mouse),1.6f);
     if(d.editing&&left){studioPlace(p);return true;}
-    if(d.guest&&left&&d.placing>=0){d.ally.send(selected,10+d.placing,p);d.placing=-1;return true;}
-    if(!d.guest)return true;
+    if(!d.commanding()||roomBlocked())return true;
+    if(left&&d.placing>=0){
+        roomOrder(10+d.placing,p);
+        if(!held(VK_SHIFT))d.placing=-1;
+        return true;
+    }
+    int seat=d.ally.seat();
     Entity* hit=nullptr;
     float best=25.f;
-    if(left)selected.clear();
-    for(auto& u:game.all)if(u.active()){
+    if(left){selected.clear();d.room.page=0;}
+    for(auto& u:game.all)if(u.active()&&(u.side==seat||game.seen(u,seat)==2)){
         auto at=v.screen(u.p,game.nav.height(u.p)+airY(u.k));
         float delta=dist(mouse,at);
         if(tap&&delta<best){hit=&u;best=delta;}
-        if(left&&!tap&&!u.side&&u.mobile()&&selected.size()<128&&
+        if(left&&!tap&&u.side==seat&&u.mobile()&&selected.size()<128&&
             (at.x-mouse.x)*(at.x-d.anchor.x)<=0&&(at.z-mouse.z)*(at.z-d.anchor.z)<=0)selected.push_back(u.id);
     }
-    if(left&&tap&&hit&&!hit->side)selected.push_back(hit->id);
-    if(right&&tap)d.ally.send(selected,held('P')?1:held(VK_CONTROL)?2:0,p,hit&&hit->side?hit->id:0);
+    if(left&&tap&&hit&&hit->side==seat)selected.push_back(hit->id);
+    if(right&&tap)roomOrder(held('P')?1:held(VK_CONTROL)?2:0,p,hit&&!chosen(hit->id)?hit->id:0);
     return true;
 }
 bool App::advanceStrategy(float seconds){
@@ -298,29 +313,27 @@ bool App::advanceStrategy(float seconds){
         if(!guest&&a.issued!=previous)d.film.dirty=true;
         if(guest){
             if(!a.wire){
-                string why=a.notice;
-                if(d.guest)strategyAction(FilmHome);
-                d.panel=d.connecting=true;d.note=why;return true;
+                string why=a.notice,ip=d.address,code=d.code;
+                bool rejoin=d.guest&&game.winner<0;
+                if(d.guest&&game.winner>=0){
+                    // Keep the final result visible if the host leaves first.
+                    a.duel=d.room.duel;return true;
+                }
+                if(d.room.restore)roomExit();
+                d.address=ip;d.code=code;d.panel=d.connecting=true;
+                d.note=why+(rejoin?" Press Enter to rejoin the same room.":"");return true;
             }
             if(a.received&&!was){
-                d.guest=true;d.connecting=false;resetControls();studioRestore(true);
+                d.guest=true;d.connecting=false;d.room.duel=a.duel;d.note.clear();
+                resetControls();planner={};studioRestore(true);roomFocus();
             }
         }
     }
     if(d.panel)return true;
     if(!d.custom())return false;
     clock+=seconds;
-    if(d.pan&&(d.moved||dist(d.anchor,mouse)>=5)){
-        d.moved=true;
-        V change=d.anchor-mouse;
-        v.center+=(v.right*change.x+perp(v.right)*(change.z/v.pitch))*(1.f/v.scale());
-        d.anchor=mouse;
-    }
-    if(!testing&&GetForegroundWindow()==window){
-        float movement=min(230.f,v.span)*seconds*.65f;
-        v.center+=(v.right*float(held('D')-held('A'))+perp(v.right)*float(held('S')-held('W')))*movement;
-    }
-    v.zoomStep(seconds);v.adjust();
+    if(d.commanding()){roomAdvance(seconds);return true;}
+    roomCamera(seconds);
     auto& f=d.film;
     if(d.watching&&f.play){
         f.elapsed+=seconds*f.rate;

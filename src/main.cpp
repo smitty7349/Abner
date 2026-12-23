@@ -23,6 +23,7 @@ static bool held(int code){return !testing&&(GetKeyState(code)&0x8000)!=0;}
 #include "academy_front.h"
 #include "challenge_front.h"
 #include "film_io.h"
+#include "duel_front.h"
 #include "strategy_front.h"
 void App::audio(int index){
     if(sound&&!testing)soundtrack.cue(index);
@@ -1600,7 +1601,7 @@ void App::zoom(float factor){
     if(menu||paused||crewPanel||help||profile.open||drag||diplomacy.open||(game.winner>=0&&!strategy.custom()))return;
     restCamera();
     v.wheelPixel=mouse;
-    if(!clearField()&&v.mini().has(mouse))
+    if(!strategy.custom()&&!clearField()&&v.mini().has(mouse))
         v.wheelPixel={v.w*.5f,View::top+v.playHeight()*.5f};
     v.targetSpan=clamp((v.targetSpan?v.targetSpan:v.span)*factor,View::minSpan,v.maxSpan());
     if(factor>1&&v.span<100){

@@ -1303,7 +1303,9 @@ static void checkFlagships(){
 #include "battalions.h"
 #include "mastery.h"
 #include "diplomacy.h"
+#include "duel.h"
 int main(){
+    checkDuel();
     checkBuildRelief();
     checkLiving();
     checkBattalions();

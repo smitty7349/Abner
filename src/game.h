@@ -499,7 +499,7 @@ struct Game {
     bool openingLayoutSent=false;
     vector<OpeningChoice> observed;
     OpeningLesson lesson;
-    bool teaching()const{return !practice&&!bots[0]&&time<=300;}
+    bool teaching()const{return !practice&&!privateDuel&&!bots[0]&&time<=300;}
     bool saveOpening(OpeningProfile& profile,bool automatic)const;
     void recordTier(const Entity& e);
     void recordRally(int beacon);
@@ -591,7 +591,7 @@ struct Game {
     int frontierLeader=-1,leadTick=-1,clinchedTick=-1;
     vector<std::array<int,maxSides>> frontierHistory;
     float time=0;
-    bool stationary=false,practice=false;
+    bool stationary=false,practice=false,privateDuel=false;
     bool bots[maxSides]={false,true,true,true,true,true,true,true};
     string result;
     Game(){reset(false);}
@@ -601,6 +601,7 @@ struct Game {
     }
     void reset(MatchMode choice);
     void reset(MatchMode choice,const MatchRules& settings);
+    void configureDuel();
     void updateFlags();
     void resetTerrain();
     void clearGround(const Entity& e);

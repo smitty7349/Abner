@@ -7,12 +7,12 @@ Use the Windows x64 portable ZIP. Keep the original ZIP, its matching `.zip.sha2
 Close every copy of the game. In Windows PowerShell 5.1 or later, open the folder holding the package and script. Substitute the filename of the release you have.
 
 ```powershell
-.\Abner-Setup.ps1 Install -Package .\Abner-v3.5.0-Windows-x64.zip
+.\Abner-Setup.ps1 Install -Package .\Abner-v3.6.0-Windows-x64.zip
 ```
 
 Run the same command with a newer ZIP to update. Save the **Snapshot** ID printed by setup. Start `%LOCALAPPDATA%\Programs\Abner\Abner.exe` in File Explorer. Setup runs offline as your Windows user. It changes no machine settings and does not start the game. It checks the SHA-256 sidecar, ZIP entries, x64 executable and version labels. It copies and verifies a recovery point before replacing game files. An update leaves live player data in place.
 
-If your computer blocks scripts, leave its security settings intact. With the game closed, copy `%LOCALAPPDATA%\Abner` somewhere safe, compare `Get-FileHash -Algorithm SHA256 -LiteralPath .\Abner-v3.5.0-Windows-x64.zip` with the trusted release checksum, and use **Extract All** in a new folder. Keep the previous folder for rollback. Run the extracted executable. Portable and managed copies share the same player files.
+If your computer blocks scripts, leave its security settings intact. With the game closed, copy `%LOCALAPPDATA%\Abner` somewhere safe, compare `Get-FileHash -Algorithm SHA256 -LiteralPath .\Abner-v3.6.0-Windows-x64.zip` with the trusted release checksum, and use **Extract All** in a new folder. Keep the previous folder for rollback. Run the extracted executable. Portable and managed copies share the same player files.
 
 ## Recover a battle
 
@@ -56,7 +56,7 @@ Setup expects ordinary files in each game and player folder. It rejects nested f
 From the source tree, run the checks with the previous known working package and the actual candidate. Each ZIP needs its sidecar.
 
 ```powershell
-.\tools\test_setup.ps1 -Previous .\out\Abner-v3.0.4-Windows-x64.zip -Current .\out\Abner-v3.5.0-Windows-x64.zip
+.\tools\test_setup.ps1 -Previous .\out\Abner-v3.5.0-Windows-x64.zip -Current .\out\Abner-v3.6.0-Windows-x64.zip
 ```
 
 The test uses a unique temporary player folder, synthetic profiles and checkpoint bytes. It covers installation, update, backup, restore, undo, rollback, a simulated interrupted switch, a missing player folder and damaged input. It never starts the executable.

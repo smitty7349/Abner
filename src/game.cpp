@@ -117,7 +117,17 @@ static vector<Beacon> objectives(const Navigation& nav,int count){
 void Game::reset(MatchMode choice){
     reset(choice,nav.colossal?colossalDefaults:defaultMatches()[int(mapMode(choice))]);
 }
+// Set only after the local profile has finished configuring a fresh match.
+// Both humans use the same training, combat and victory rules.
+void Game::configureDuel(){
+    privateDuel=true;
+    bots[0]=bots[1]=false;
+    botStyle={};space.drops={};
+}
 void Game::reset(MatchMode choice,const MatchRules& settings){
+    // Bot seats normally survive reset. A guest owns its seat only for this room.
+    if(privateDuel)bots[1]=true;
+    privateDuel=false;
     field={};
     if(!nav.deck.empty()){nav.cache.clear();field.routes(*this,true);}
     nearby.clear();buildReserve.clear();

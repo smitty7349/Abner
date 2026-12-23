@@ -1,11 +1,28 @@
-ABNER  /  BREAKWATER                                       VERSION 3.5.0
-Windows x64  |  Offline single-player, private 3D co-op and LAN Fronts
+ABNER  /  BREAKWATER                                       VERSION 3.6.0
+Windows x64  |  Offline single-player, private 3D duels, co-op and Fronts
 
-STRATEGIC COMMAND    /    LOCAL WINDOWS CANDIDATE
+PRIVATE DUELS    /    LOCAL WINDOWS CANDIDATE
+
+NEW IN 3.6.0
+
+Challenge a friend from Home. Each player starts with a fixed HQ,
+their own fog of war, metal and power. Train engineers and build up
+from scratch. Press Space to clear the command bar for a big move.
+
+Pick Blitz or King of the hill on a standard battlefield. On Frontier
+maps choose 10 posts or 20 on Colossal. Pick 10, 20, 30 or 40 minutes.
+Both players must be ready. If the guest disconnects, the host can
+keep the match open for a rejoin. Both see the score and reason at
+the end. Duels use a focused set of commands and award no career XP.
+
+Use the same build on a trusted private LAN. No public servers,
+matchmaking or internet relay. The host controls the simulation.
+Network checks used two endpoints on one PC. Play across separate
+PCs still needs verification. See PLAY.txt for the steps.
 
 NEW IN 3.5.0
 
-This build combines five milestones in one update from 3.0.4.
+This earlier update combined five milestones in one update from 3.0.4.
 
 3.1  Name battalions, set reserves and automatically send replacements.
 3.2  Build and shell bridges. Navigate craters, fires and supply lines.
@@ -85,7 +102,7 @@ shortcut and diagnostic options. Keep a separate backup of your player
 folder before upgrading. Older builds may not read new saves.
 
 This local candidate is unsigned. Test performance on your PC before
-starting a long game. Full 3D battles are offline. Fronts remains a
+starting a long game. Skirmish can run offline. Fronts remains a
 separate private LAN board. See PLAY.txt for controls and recovery.
 
 NEW IN 2.3.0
@@ -300,7 +317,7 @@ a window and borderless fullscreen.
 
 LOCAL DATA AND SUPPORT
 
-Offline play requires no account or connection. Fronts uses unencrypted
+Offline play requires no account or connection. LAN modes use unencrypted
 private IPv4 connections. There is no cloud sync.
 To back up your progress, close the game and copy %LOCALAPPDATA%\Abner
 to a safe place. Keep the whole folder together, including profiles.txt,

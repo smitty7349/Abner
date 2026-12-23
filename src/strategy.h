@@ -7,7 +7,10 @@ enum StrategyAction {StrategyOpen=7400,StrategyClose,FilmPlay,FilmPause,FilmNext
     FilmSide,FilmHeat,FilmFork,FilmTrack,FilmHome,FilmNextLoss,StudioCreate,StudioLoad,StudioSave,
     StudioSide,StudioStart,StudioUndo,StudioStages,StudioSlot,StudioTools,StudioPreset,StudioMastery,
     CoopHost,CoopJoin,CoopCode,CoopAddress,CoopAdapter,CoopStart,CoopLeave,CoopStop,CoopStandard,FilmReport,
-    StudioBrush=7460,CoopProduce=7500,CoopPlace=7570};
+    DuelSetup,DuelPrev,DuelNext,DuelMode,DuelSize,DuelTime,DuelSky,DuelLight,DuelHost,
+    DuelReady,DuelCopy,DuelPaste,DuelExit,DuelBack,DuelHQ,DuelEngineer,DuelStop,DuelUpgrade,DuelCancel,DuelHide,DuelPage,
+    StudioBrush=7460,CoopProduce=7500,CoopPlace=7570,CoopLoaded=7610};
+#include "duel.h"
 struct BattleFilm {
     struct Key {
         int tick=0,losses=0;
@@ -57,6 +60,7 @@ struct BattleFilm {
 struct StrategicDesk {
     BattleFilm film;
     Partner ally;
+    RoomState room;
     bool panel=false,watching=false,guest=false,drill=false,editing=false,tools=true;
     bool connecting=false,editCode=false;
     int adapter=0,slot=1,brush=0,side=0,kit=0,placing=-1;
@@ -66,7 +70,8 @@ struct StrategicDesk {
     int phase=0,hold=0;
     vector<int> stages;
     vector<string> undo;
-    bool custom()const{return watching||guest||editing;}
+    bool custom()const{return watching||guest||editing||room.duel;}
+    bool commanding()const{return guest||room.duel;}
     static constexpr Kind brushes[]={Tank,Truck,Arty,Engineer,Boat,Cruiser,Jet,Gunship,Power,Factory,Depot,Turret,Flak,ShieldHub};
     static constexpr const char* branches[]={"None","Logistics","Engineering","Naval","Aerospace","Intelligence","Experimental","Command"};
     static constexpr const char* options[]={"Standard start","Recovery team","Field crew","Patrol screen","Air cover","Forward scout","Siege group","Combined arms"};

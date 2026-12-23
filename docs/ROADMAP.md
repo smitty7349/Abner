@@ -1,6 +1,6 @@
 # Abner 3.0 through 4.0 | Release plan
 
-**Current local candidate** | [3.5.0 Strategic Command](features/strategic-command.md) combines 3.1 battalions, 3.2 terrain, 3.3 commanders, 3.4 battle review and 3.5 scenarios and two-person shared control. [Test record](validation/strategic-command.md). Independent human factions, public matchmaking and an internet service remain outside this release.
+**Current local candidate** | [3.6.0 Private duels](features/private-duels.md) adds two independent human HQs to the [3.5.0 shared-army game](features/strategic-command.md). [Test record](validation/private-duels.md). Before widening the player count, test long games on separate PCs, loss and latency, end-to-end recovery and reconnect fairness. Public matchmaking and internet hosting remain future work.
 
 ## Historical proposal
 

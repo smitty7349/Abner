@@ -57,7 +57,9 @@
         btn({w-461,76,194,39},Practice,"Guided practice   P","Learn the basic controls without opposition");
         if(a.hasSave())btn({x+282,y+604,160,36},App::BrowseSaves,"Saved games    F9","Choose a slot or restore an autosave.");
         if(!a.hasSave()||a.saveError)text(x+277,y+622+(a.hasSave()?34:0),a.saveError?"Saving paused":ABNER_BUILD,12,a.saveError?red:muted,4,165,2);
-        btn({w-323,131,260,44},StrategyOpen,"Strategic command    F2","3D replay, scenario editor and private co-op",false,16);
+        btn({w-323,131,260,44},StrategyOpen,"Strategic command    F2","3D replay, scenario editor and private matches",false,16);
+        btn({w-461,191,194,44},DuelSetup,"Host a 3D duel","One human per HQ on your private network",false,16);
+        btn({w-257,191,194,44},CoopJoin,"Join 3D LAN","Join a duel or shared co-op",false,16);
         float rx=w-66;
         text(rx-376,h-65,a.game.nav.name(),23,white,3,376,2);
         text(rx-376,h-36,"F12    KEYBOARD NAVIGATION    /    F1    MANUAL",13,ice,2,376,2);

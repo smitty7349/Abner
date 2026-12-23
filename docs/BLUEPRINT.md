@@ -1,12 +1,14 @@
 # Abner | Breakwater
 
-Blueprint v30 | Windows x64 | 2026-12-21 | v3.5.0 candidate
+Blueprint v31 | Windows x64 | 2026-12-22 | v3.6.0 candidate
 
 ## 1. Overview
 
 A single player commands a 3D force across a coastline. From one HQ, decide which deposits to claim, where to build and how many units the grid can sustain. Follow an engineer on the shore or zoom out and direct several groups across the map.
 
 Breakwater offers ten linked operations and 25 skirmish maps. All 12 Frontier maps offer Colossal variants with up to eight HQs. Commander Academy teaches the standard roster in live exercises. Career adds persistent ranks and three worlds to conquer. After a match, compare your army with each rival's and choose one change to try next time. [Strategic Command](features/strategic-command.md) adds optional private co-op in the 3D battle. Fronts remains a separate private LAN game.
+
+The [3.6 duel](features/private-duels.md) gives each of two people an independent fixed HQ. The host runs the same simulation at normal speed with private per-seat orders. [ADR 0020](decisions/0020-private-duels.md) covers private views, link loss and profile isolation.
 
 The 3.5.0 build includes battalion plans, supply chains, destructible bridges, fires and diplomacy. Review a finished battle in 3D or branch into practice. Custom scenarios support a chain of objectives and mastery detachments. [ADR 0019](decisions/0019-strategic.md) defines ownership, progress and file boundaries.
 
@@ -29,6 +31,8 @@ The 3.5.0 build includes battalion plans, supply chains, destructible bridges, f
 **M4** | Let players command allied armies and issue orders at the edges of 1,152 x 1,152 maps. Support long-range siege with warning time for defenders.
 
 **M5** | Move a mixed army to an island, call for transport and assign an allied escort. Resume that battle and review a sampled turning point. Share a versioned challenge without sharing profile data.
+
+**M7** | Let a friend join a separate 3D army on the same private network and reconnect to an interrupted match.
 
 ## 3. Strategy and architecture review
 

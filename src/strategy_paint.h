@@ -1,3 +1,4 @@
+    #include "duel_paint.h"
     void strategyStrip(){
         auto& d=a.strategy;
         if(!d.drill&&!d.ally.wire)return;
@@ -24,21 +25,27 @@
         if(d.connecting){
             row(0,CoopAddress,d.address.empty()?"Host IPv4":d.address,"Type the host's private IPv4 address.",!d.editCode);
             row(1,CoopCode,d.code.empty()?"Invite code":d.code,"Enter the eight digits. Tab switches fields.",d.editCode);
-            row(2,CoopStart,"Join     Enter","Shared army and economy. Match the host's build.");
-            text(x+30,y+355,"Use a trusted private network. Match traffic is unencrypted.",15,gold,2);
+            if(!room.wire){
+                row(2,CoopStart,"Join     Enter","Join a duel or shared army. Match the host's build.");
+                btn({x+28,y+319,245,42},DuelPaste,"Paste invite    Ctrl+V");
+            }
+            text(x+295,y+340,"Trusted private network only. Traffic is unencrypted.",15,gold,2);
         }else if(a.menu){
             row(0,FilmPlay,"Watch last battle","Review the 3D battle, inspect losses or take command in practice.",true);
             row(1,StudioCreate,"Scenario editor","Use "+string(a.game.nav.name())+". Choose another map and rules in Skirmish, then press Ctrl+F2.");
             row(2,StudioLoad,"Load operation    "+num(d.slot),"Open a saved deployment. Practice games leave your career and XP unchanged.");
             btn({x+28,y+320,117,44},StudioSlot,"Slot  "+num(d.slot)+"  /  3");
             btn({x+152,y+320,121,44},CoopJoin,"Join 3D LAN");
-            text(x+295,y+341,"To host, start a skirmish and press Ctrl+F2.",15,muted,1,451);
+            btn({x+280,y+320,146,44},DuelSetup,"Host 3D duel");
+            text(x+449,y+341,"Co-op host? Ctrl+F2 in a skirmish.",14,muted,1,310);
         }else{
             row(0,7100,"Battalions","Save a squad, maintain strength and set retreat rules.");
             row(1,7200,"Field logistics","Check supply lines. Build or demolish a crossing.");
             row(2,7300,"Diplomacy","Choose a rival to negotiate with or call your allies.");
             if(room.wire){
-                row(3,CoopStop,"Close LAN room",room.ip+"     /     "+room.code+"     /     "+room.notice);
+                btn({x+28,y+320,117,44},CoopStop,"Close room");
+                btn({x+152,y+320,121,44},DuelCopy,"Copy invite");
+                text(x+295,y+340,room.ip+"    /    "+room.code+"    /    "+room.notice,15,muted,1,443,0,true,48);
             }else if(!d.drill&&a.game.winner<0){
                 btn({x+28,y+320,117,44},CoopAdapter,"Network");
                 btn({x+152,y+320,121,44},CoopHost,"Host 3D LAN");
@@ -53,9 +60,16 @@
     void strategyHud(){
         auto& d=a.strategy;auto& f=d.film;auto& g=a.game;auto& v=a.v;
         float h=v.h,w=v.w;
+        if(d.room.configuring){roomLobby();return;}
         if(d.panel){strategyHub();return;}
+        if(d.commanding()&&(d.room.leave||g.winner>=0)){roomExitCard();return;}
+        if(d.room.duel&&!d.ally.live()){roomLobby();return;}
         auto at=[&](V p){return v.screen(p,g.nav.height(p));};
-        float base=h-(d.editing&&d.tools?201.f:d.guest?88.f:119.f);
+        float base=h-(d.editing&&d.tools?201.f:d.commanding()&&d.room.compact?0.f:119.f);
+        if(d.commanding())for(V p:g.seams){
+            V pos=at(p);if(pos.x<0||pos.x>w||pos.z<0||pos.z>h)continue;
+            oreMarker(pos,g.rareDeposit(p),v.span>130?3.f:6.f);
+        }
         if(d.watching&&f.heat){
             // Accumulated unit-seconds per ground cell over the entire film.
             auto& grid=f.density[max(0,f.side)];
@@ -76,16 +90,21 @@
             V p=v.screen(e.p,g.nav.height(e.p)+airY(e.k));
             if(p.x<0||p.x>w||p.z<0||p.z>h)continue;
             if(v.span>76)ring(p,e.mobile()?3.f:5.f,teamColor(e.side),0);
-            if(d.guest&&a.chosen(e.id))ring(p,12,green,2);
+            if(d.commanding()&&a.chosen(e.id)){
+                ring(p,12,green,2);
+                box({p.x-16,p.z-19,32,4},deep);
+                box({p.x-16,p.z-19,32*clamp(e.hp/e.type().hp,0.f,1.f),4},green);
+            }
             if(dist(p,a.mouse)<10&&p.z>80&&p.z<base){
                 box({p.x-90,p.z-40,180,25},deep,.95f);
                 center(p-V{0,28},string(e.title())+"   "+num(e.hp)+" HP",13,teamColor(e.side),2,178);
             }
         }
-        if(d.box&&d.guest)outline({min(d.anchor.x,a.mouse.x),min(d.anchor.z,a.mouse.z),
+        if(d.box&&d.commanding())outline({min(d.anchor.x,a.mouse.x),min(d.anchor.z,a.mouse.z),
             fabsf(a.mouse.x-d.anchor.x),fabsf(a.mouse.z-d.anchor.z)},ice);
+        if(d.commanding()){roomBar();return;}
         box({0,0,w,55},deep,.97f);box({0,base,w,h-base},panel,.97f);
-        text(24,27,d.editing?"SCENARIO EDITOR":d.guest?"CO-OP    /    WING":"BATTLE REVIEW",16,gold,3);
+        text(24,27,d.editing?"SCENARIO EDITOR":"BATTLE REVIEW",16,gold,3);
         text(209,27,g.nav.name(),16,white,3,197);
         text(411,27,d.editing?"Right-drag to pan     /     M for map":duration(g.time)+"     /     WASD    Pan      M    Map",14,muted,2,d.watching?w-718:325);
         btn({w-156,10,135,35},FilmHome,"Home    Esc");
@@ -126,18 +145,6 @@
             tabs(7,8,y,StudioStart,"Play",true);
             center({w/2,h-12},masteryPerk(d.kit),12,ice,2,w-30);
             center({w/2,h-30},string(d.options[d.kit])+(d.kit?"    /    "+string(d.branches[d.kit])+"   "+num(d.rank(a.commander(),d.kit))+"/10    /    Extra troops at 5 and 10":"   /   Cycle Mastery for an optional starting detachment."),13,muted,2,w-30);
-        }else{
-            string status=g.winner>=0?(g.winner==0?"VICTORY":g.winner>=g.players?"DRAW":"DEFEAT"):
-                num(int(a.selected.size()))+" selected     /     "+num(g.team[0].metal)+" metal    /    "+num(g.team[0].freePower())+" power free";
-            text(22,base+19,status,15,ice,2,w-280);
-            if(d.ally.lastOrder>=0)text(w-245,base+19,num(d.ally.lastOrder)+" accepted last order",13,muted,2,221,2);
-            auto* unit=a.first();
-            if(unit&&unit->k==Engineer){
-                for(int i=0;i<7;++i)tabs(i,7,base+37,CoopPlace+i,spec[Mine+i].name,d.placing==i);
-            }else if(unit&&producer(unit->k)){
-                int n=slotsFor(unit->k);
-                for(int i=0;i<n;++i){auto k=product(unit->k,i);tabs(i,n,base+37,CoopProduce+k,spec[k].name);}
-            }else center({w/2,base+54},"Drag to select    /    Right-click to move or attack    /    P patrol    /    Ctrl hold    /    Right-drag to pan",14,muted,2,w-48);
         }
     }
     void filmReport(int side){

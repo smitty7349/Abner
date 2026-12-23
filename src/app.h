@@ -319,6 +319,15 @@ struct App {
     Link link;
     StrategicDesk strategy;
     void strategyAction(int id);
+    void roomAction(int id);
+    void roomSelect(Kind kind);
+    void roomOrder(int op,V point={},int focus=0);
+    void roomCamera(float seconds);
+    void roomAdvance(float seconds);
+    void roomExit();
+    void roomFocus();
+    bool roomBlocked()const;
+    void roomKey(int key);
     void studioRestore(bool reframe);
     void studioPlace(V point);
     bool studioKey(int code);

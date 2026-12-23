@@ -45,6 +45,7 @@ void App::testClient(){
         ensure(fs::create_directory(root)&&SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str()));
         isolatedSaves=true;
         #include "strategic_client.h"
+        #include "duel_client.h"
         auto original=game.nav.id;auto before=game.mode;auto diff=game.difficulty;
         auto optionsBefore=prefs;auto oldChallenge=challenge;
         int slot=profiles.active;auto& c=commander();c=Commander{};

@@ -29,6 +29,8 @@ Pick one of three profile slots and **Save** to replace its deployment and route
 
 ## Play one 3D army together
 
+For rivals with separate HQs in version 3.6, choose [Host a 3D duel](private-duels.md) on Home. The shared-army steps below still apply to co-op.
+
 Use two Windows PCs with the same build on a trusted private LAN. The connection uses TCP 37432. Match traffic is unencrypted. Keep the address and eight-digit invitation private. Do not forward the port to the internet.
 
 1. The host starts a skirmish. Press **Ctrl+F2**, select the private interface with **Network**, then **Host 3D LAN**. Give the displayed IPv4 address and code to one trusted teammate.

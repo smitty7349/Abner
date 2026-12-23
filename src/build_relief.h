@@ -3,7 +3,7 @@
 // A player override (Stop, a new move or a cancelled site) removes orders
 // before this point, so it cannot cause an unwanted replacement.
 void Game::saveBuildOrders(Entity& worker){
-    if(worker.k!=Engineer||worker.side||worker.wing||bots[0]||practice||!combatRewards)return;
+    if(worker.k!=Engineer||worker.side||worker.wing||bots[0]||practice||privateDuel||!combatRewards)return;
     size_t before=buildReserve.size();
     for(const auto& o:worker.orders){
         if(!o.construction||!o.autoBuild||o.pulse>=0)continue;

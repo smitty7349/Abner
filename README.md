@@ -1,8 +1,16 @@
 # Abner | Breakwater
 
-Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Share a 3D skirmish with one trusted LAN teammate. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
+Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Face a friend in a 3D duel or share a skirmish with a teammate on a trusted private LAN. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
+
+## Version 3.6.0 | Private 3D duels
+
+**Home > Host a 3D duel** lets you choose a map, time limit and conditions. Create the room and send **Copy invite** privately. Your opponent opens **Join 3D LAN**, presses **Ctrl+V**, then **Enter**. Both press **Ready** to start with independent HQs. Train an engineer with **H, 1**. Press **E, 1** and click a gold deposit to start mining.
+
+Choose Blitz, King of the hill or Frontier. Play unranked on matching builds. A dropped guest can rejoin while the host keeps the room open. Network traffic is unencrypted. Keep these games on a trusted private LAN.
+
+[Duel controls and limits](docs/features/private-duels.md) | [Windows shortcuts](docs/features/play-abner.md) | [3.6 test record](docs/validation/private-duels.md)
 
 ## Version 3.5.0 | Strategic Command
 
@@ -10,7 +18,7 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 **Press Ctrl+F2 in battle** to manage [battalions](docs/features/battalions.md), [bridges and supply lines](docs/features/living.md) and [diplomacy](docs/features/diplomacy.md). To try the editor, choose a map in Skirmish, then press Ctrl+F2. Add a route and try the same mission with different [mastery branches](docs/features/mastery.md).
 
-This Windows candidate combines the 3.1 through 3.5 milestones. [Validation and limits](docs/validation/strategic-command.md).
+Strategic Command combined the 3.1 through 3.5 milestones. [Validation and limits](docs/validation/strategic-command.md).
 
 ## Field Command
 
@@ -20,7 +28,7 @@ This Windows candidate combines the 3.1 through 3.5 milestones. [Validation and 
 
 [Adaptive commanders](docs/features/adaptive-ai.md) use your opening and their own recent results to plan ahead. Watch for early patrols or a recon pass ahead of an attack. Screen a force with a jammer to deny remote identification. Check **AI difficulty** in Skirmish or **F1 → Field rules** during a battle. No setup required.
 
-This is an unsigned local Windows candidate. Full 3D battles run offline. The separate Fronts LAN board still requires a trusted private network.
+This is an unsigned local Windows candidate. Offline play needs no account. The separate Fronts board also uses a private LAN.
 
 - **R then T** at Home opens [Service tours](docs/features/career.md#continuing-past-level-50). Keep leveling without resetting. Complete three repeating tracks for ribbons, titles and XP. Unlock hull finishes through level 100.
 - **S then X** opens Colossal setup. Choose 4 vs 4, turn on repair convoys with **V**, then give [allies orders](docs/features/directives.md) with **Ctrl+F**. Send your army to an island, check the [routes](docs/features/routes.md) and request lift with **Ctrl+L**.

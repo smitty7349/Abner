@@ -20,7 +20,7 @@ Bounty Game::bountyFor(int side,const Entity& victim)const{
     int percent=rewardPercent(side,victim.side);
     int metal=cost*(100+10*rank+20*upgrades)*percent/100000;
     int xp=0;
-    if(!side&&!bots[0]){
+    if(!side&&!bots[0]&&!privateDuel){
         int base=(cost+49)/50+3*rank+5*upgrades+(flagship(victim.k)?10:0);
         xp=min(1000-armies[0].combat.xp,base*percent/100);
     }

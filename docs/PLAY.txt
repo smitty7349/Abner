@@ -6,9 +6,43 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-STRATEGIC COMMAND    /    VERSION 3.5.0
+PRIVATE 3D DUELS    /    VERSION 3.6.0
 
-F2 on Home opens battle review, scenario editor and Join 3D LAN.
+Two players, two HQs. Each commands a separate army and economy.
+Use matching builds on a trusted private network. Match traffic is
+unencrypted. Keep TCP 37432 private. Do not forward the port.
+
+1. On Home choose Host a 3D duel. Use the arrows to pick a battlefield.
+   Choose the rule or size, time limit, weather and light. Change network
+   if needed. The address 127.0.0.1 works only on this PC.
+2. Create private room. Copy invite. Share privately with one friend.
+3. The guest opens Join 3D LAN on Home, presses Ctrl+V and then Enter.
+   Or type the address, Tab, eight-digit code, Enter.
+4. Check the win condition. Both players press Ready or Enter to start.
+   A disconnect stops the clock once detected. Keep the host open.
+   Rejoin with the original invite and both press Ready again.
+   Closing the host ends the duel. There are no duel saves or XP.
+
+DUEL CONTROLS    /    ALSO FOR THE GUEST IN 3D CO-OP
+
+H then 1    Select HQ and train an engineer. Repeat 1 to queue more.
+E then 1    Select an engineer and click a gold deposit for an extractor.
+E then 2    Place a power reactor. E then 3 places a land factory.
+1 to 6      Pick a build or train option. Tab flips pages. Hover for roles.
+Shift       Hold when placing to keep the same building selected.
+Backspace   Cancel the last production job at the selected producer.
+U / X       Upgrade selection or cancel a pending tier / stop orders.
+Left-drag   Select up to 128 mobile units. Right-click to move or attack.
+P / Ctrl    Hold while right-clicking to patrol / guard a position.
+Right-drag  Pan. WASD also moves the camera. Wheel zooms. M toggles map.
+Space       Hide or restore order controls. Hover the clock for the goal.
+Esc         Cancel placement or review leaving. Play continues during
+            the confirmation. This multiplayer panel has fewer orders
+            than offline Skirmish. Offline shortcuts below apply there.
+
+STRATEGIC COMMAND
+
+F2 on Home opens battle review, the scenario editor and LAN controls.
 Ctrl+F2 in Skirmish setup uses your selected map for the editor.
 Ctrl+F2 in battle opens the command panel and Host 3D LAN.
 

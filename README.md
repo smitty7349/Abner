@@ -1,16 +1,18 @@
 # Abner | Breakwater
 
-Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Face a friend in a 3D duel or share a skirmish with a teammate on a trusted private LAN. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
+Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose from 25 skirmish maps and six match types, or build a career across three conquest worlds. Host a private 3D match with up to four human or AI commanders and one spectator, or share one army in co-op on a trusted LAN. Fronts adds ten-minute multiplayer games on a separate tactical board for trusted private networks.
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
-## Version 3.6.0 | Private 3D duels
+## Version 3.7.0 | Private teams
 
-**Home > Host a 3D duel** lets you choose a map, time limit and conditions. Create the room and send **Copy invite** privately. Your opponent opens **Join 3D LAN**, presses **Ctrl+V**, then **Enter**. Both press **Ready** to start with independent HQs. Train an engineer with **H, 1**. Press **E, 1** and click a gold deposit to start mining.
+For a co-op battle, choose **Home > Host 3D match > 2 vs 2 > Friends vs AI**. You each start with an HQ and share an army, income, vision and score. **Rivals + AI allies** gives each of you an AI partner on opposite teams. You can also play a duel, three or four independent armies, or four human commanders in pairs.
 
-Choose Blitz, King of the hill or Frontier. Play unranked on matching builds. A dropped guest can rejoin while the host keeps the room open. Network traffic is unencrypted. Keep these games on a trusted private LAN.
+Choose **Create private room**. Use **Copy invite** on each person's row and send that invitation privately. Each guest opens **Join 3D LAN** and presses **Ctrl+V**, then **Enter**. Every human commander presses **Ready**. An optional spectator sees all armies and can follow units without giving orders.
 
-[Duel controls and limits](docs/features/private-duels.md) | [Windows shortcuts](docs/features/play-abner.md) | [3.6 test record](docs/validation/private-duels.md)
+Use identical builds on a trusted private network. Traffic is unencrypted. Keep the host open for reconnects. These matches are unranked.
+
+[Match rules and controls](docs/features/private-duels.md) | [Windows shortcuts](docs/features/play-abner.md) | [3.7 test record](docs/validation/private-teams.md) | [3.6 duel checks](docs/validation/private-duels.md)
 
 ## Version 3.5.0 | Strategic Command
 

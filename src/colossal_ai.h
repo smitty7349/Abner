@@ -323,8 +323,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
             a.water=region(Sea,a.sea);
             a.offshore=true;
         }
-        for(int other=0;other<g.players;++other)if(other!=s)
-            a.rivals=max(a.rivals,b.weight[other]);
+        a.rivals=g.rivalPressure(b,s);
     }
     Entity* threat=nullptr;
     for(auto& e:g.all){
@@ -426,7 +425,7 @@ static void playColossal(Game& g,const CommandWing& post,V base){
 static void runFront(Game& g,int s,int wing,int style){
     auto& grid=g.team[s];
     const bool easy=g.difficulty==Difficulty::Easy,hard=g.difficulty==Difficulty::Hard;
-    const bool allied=wing&&!s&&!g.bots[s];
+    const bool allied=wing&&!g.bots[s]&&(!s||g.privateDuel);
     // Budget each headquarters separately. Eight-seat games keep the
     // same total potential force in free-for-all and team formats.
     int budget=g.nav.colossal?(easy?96:hard?224:160):frontierLimitFor(g.difficulty);
@@ -435,18 +434,18 @@ static void runFront(Game& g,int s,int wing,int style){
     // then a growing stockpile as the base develops. Protect expensive orders.
     auto& assignment=g.directives.orders[wing];
     bool project=allied&&assignment.active()&&assignment.project();
-    auto budgetFloor=allied?allyBudget(g):AllyBudget{};
+    auto budgetFloor=allied?wingBudget(g,s):AllyBudget{};
     float bank=float(budgetFloor.metal);
     int reserve=budgetFloor.power;
     // Construction becomes a live load on completion. Count all unfinished
     // allied sites before buying more units. New reactors count only once up.
-    if(allied)for(auto& e:g.all)if(!e.side&&e.wing&&e.hp>0&&e.progress<1)reserve+=drain(e.k);
+    if(allied)for(auto& e:g.all)if(e.side==s&&e.wing&&e.hp>0&&e.progress<1)reserve+=drain(e.k);
     if(allied&&!project)for(auto& a:g.directives.orders)if(a.active()&&a.project()&&a.reply!=Reply::Training){
         bank+=conversionCost+prototype(a.task==Directive::Skyfall?Arty:Tank).cost;
         reserve+=conversionPower+prototypePower(a.task==Directive::Skyfall?Arty:Tank);
         break;
     }
-    bool research=g.nav.colossal&&!wing&&g.bots[s]&&!easy&&g.time>=600&&
+    bool research=!g.privateDuel&&g.nav.colossal&&!wing&&g.bots[s]&&!easy&&g.time>=600&&
         (!g.rules.minutes||g.time+120<g.rules.minutes*60)&&grid.units>=36&&grid.core&&
         grid.income>=48*g.rate()&&grid.metal>=1800&&!grid.powerWait;
     // Include units in transit and jobs in progress. A disabled lab still
@@ -518,5 +517,6 @@ static void runFront(Game& g,int s,int wing,int style){
 
 void Game::supportWing(int s,int wing){
     if(!teams||mode!=MatchMode::Frontier||s<0||s>=players||wing<1||wing>=teamSize()||(!bots[s]&&!allyAuto))return;
+    if(humanWing(s,wing))return;
     runFront(*this,s,wing,strategy(*this,s,wing));
 }

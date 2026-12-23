@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v31 | Windows x64 | 2026-12-22 | v3.6.0 candidate
+Blueprint v32 | Windows x64 | 2026-12-23 | v3.7.0 candidate
 
 ## 1. Overview
 
@@ -33,6 +33,8 @@ The 3.5.0 build includes battalion plans, supply chains, destructible bridges, f
 **M5** | Move a mixed army to an island, call for transport and assign an allied escort. Resume that battle and review a sampled turning point. Share a versioned challenge without sharing profile data.
 
 **M7** | Let a friend join a separate 3D army on the same private network and reconnect to an interrupted match.
+
+**M8** | Run [private 3D matches](features/private-duels.md) with two to four command seats, allied pairs, AI and an optional spectator. [ADR 0021](decisions/0021-private-teams.md) defines the seat, team and visibility boundaries.
 
 ## 3. Strategy and architecture review
 

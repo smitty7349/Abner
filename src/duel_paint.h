@@ -1,143 +1,116 @@
-    // Draw the same battlefield, objective and clock in setup and in the
-    // ready room. Only the creator can choose settings, before opening a port.
-    void roomLobby(){
-        auto& d=a.strategy;auto& room=d.room;auto& peer=d.ally;
-        bool setup=room.configuring;
-        auto& g=a.game;
-        Landscape area=setup?room.preview():Landscape(g.nav.id,g.nav.seed,g.nav.colossal);
-        auto rules=setup?room.rules():g.rules;
-        auto mode=setup?room.mode():g.mode;
-        int sky=setup?room.sky:g.career.weatherMode(),light=setup?room.light:g.career.lightMode;
-        float w=a.v.w,h=a.v.h,x=w/2-470,y=h/2-272;
-        box({0,0,w,h},deep,.78f);
-        box({x,y,940,544},panel,1,5);
-        box({x,y,940,3},gold);
-        text(x+30,y+34,"PRIVATE LAN     /     1 VS 1     /     "+string(ABNER_BUILD),14,ice,3);
-        text(x+30,y+72,setup?"Set up a duel":g.ticks?"Resume duel":"Ready room",30,white,3);
-        btn({x+780,y+30,130,40},setup?StrategyClose:g.ticks?DuelExit:FilmHome,setup?"Back    Esc":"Leave room");
-        line({x+30,y+104},{x+910,y+104},edge);
-        auto chart=area.colossal?Rect{x+106,y+177,250,250}:Rect{x+30,y+177,400,250};
-        if(setup){
-            btn({x+30,y+121,42,39},DuelPrev,"<","Previous map",false,21);
-            btn({x+388,y+121,42,39},DuelNext,">","Next map",false,21);
-        }
-        center({x+230,y+140},string(area.name())+"    /    "+num(int(area.id)+1)+" of "+num(mapCount),19,white,3,310);
-        box({x+30,y+177,400,250},deep);
-        dc->DrawBitmap(r.mapPreview(area.id,true,area.colossal),chart.box());
-        outline(chart,edge);
-        for(int i=0;i<2;++i){
-            V p=area.home(i),at{chart.x+chart.w*p.x/area.W,chart.y+chart.h*p.z/area.H};
-            ring(at,15,deep,0);ring(at,14,teamColor(i),1.5f);
-            mark(at,9,teamColor(i));
-        }
-        text(x+30,y+448,num(area.W)+" x "+num(area.H)+"   /   "+num(rules.outposts)+" posts   /   "+num(rules.metal)+" metal each",15,muted,1,400);
-        text(x+30,y+491,area.route(),15,white,1,400,0,true,52);
-        line({x+454,y+126},{x+454,y+515},edge);
-        float l=x+480;
-        if(setup){
-            text(l,y+135,"VICTORY RULE",13,muted,3);
-            if(area.frontier())btn({l,y+154,207,41},DuelSize,area.colossal?"Frontier   /   Colossal":"Frontier   /   Standard");
-            else btn({l,y+154,207,41},DuelMode,room.title(mode));
-            btn({l+218,y+154,212,41},DuelTime,num(rules.minutes)+" minutes");
-            text(l,y+225,room.goal(mode),15,ice,1,425,0,true,48);
-            text(l,y+269,"CONDITIONS",13,muted,3);
-            btn({l,y+286,207,40},DuelSky,"Weather    /    "+string(skyPresetNames[sky]));
-            btn({l+218,y+286,212,40},DuelLight,"Light    /    "+string(lightPresetNames[light]));
-            text(l,y+353,"HOST ADDRESS",13,muted,3);
-            btn({l,y+370,430,40},CoopAdapter,"Change network     /     "+d.address);
-            bool local=d.address=="127.0.0.1";
-            string warn=local?"This PC only. Switch to a LAN address for a second PC.":"Trusted network only. Game traffic is unencrypted.";
-            text(l,y+435,d.note.empty()?warn:d.note,14,local||!d.note.empty()?gold:muted,1,430,0,true,43);
-            btn({l,y+468,430,48},DuelHost,"Create private room     Enter","",true,17);
-            return;
-        }
-        text(l,y+136,string(room.title(mode))+"    /    "+num(rules.minutes)+" min    /    "+skyPresetNames[sky]+" weather    /    "+lightPresetNames[light]+" light",16,white,3,425);
-        text(l,y+181,room.goal(mode),15,ice,1,425,0,true,54);
-        if(peer.hosting){
-            text(l,y+228,"ADDRESS                       INVITE",13,muted,3);
-            text(l,y+253,peer.ip,16,white,4,151);text(l+156,y+253,peer.code,18,gold,4,119);
-            btn({l+285,y+217,145,45},DuelCopy,"Copy invite");
-        }else text(l,y+243,"Connected to "+peer.ip+"    /    Unranked",15,green,2,420);
-        for(int i=0;i<2;++i){
-            float top=y+286+i*53.f;bool me=i==peer.seat();
-            box({l,top,430,46},deep);box({l,top,3,46},teamColor(i));
-            mark({l+27,top+23},10,teamColor(i));
-            text(l+53,top+24,string(i?"Guest HQ":"Host HQ")+(me?"    /    You":""),16,teamColor(i),2,230);
-            string status=i&&!peer.joined?"Open seat":peer.ready[i]?"Ready":"Waiting";
-            text(l+260,top+24,status,15,peer.ready[i]?green:muted,2,150,2);
-        }
-        string hint=!peer.joined?(g.ticks?"Clock stopped. Your guest can rejoin with the original invitation.":"Guest opens Join 3D LAN and pastes the invite."):
-            "Both players must be ready. No career bonuses or rewards.";
-        text(l,y+425,!peer.joined&&!d.note.empty()?d.note:hint,15,muted,1,430,0,true,55);
-        if(peer.joined)btn({l,y+468,430,48},DuelReady,peer.ready[peer.seat()]?"Waiting for rival    /    Undo ready":"Ready     Enter","",true,17);
-        else center({l+215,y+491},"Waiting for guest",17,gold,3,408);
-    }
-
+    #include "room_lobby.h"
     string roomScore(int side){
         auto& g=a.game;auto& t=g.team[side];
         if(g.mode==MatchMode::Frontier)return decimal(t.outpostTicks*dt,2);
         if(g.mode==MatchMode::Hill)return duration(t.hillTicks*dt);
         return decimal(t.points,2);
     }
+    string roomSide(int side){
+        auto& peer=a.strategy.ally;
+        if(peer.pairs)return string(side?"Bravo":"Alpha")+(side==peer.seat()?" (you)":"");
+        if(side==peer.seat())return "You";
+        return string(peer.humans&(1<<side)?"Player ":"AI ")+num(side+1);
+    }
     void roomExitCard(){
         auto& d=a.strategy;auto& peer=d.ally;auto& g=a.game;
         bool finished=g.winner>=0,draw=g.winner>=g.players;
-        float w=a.v.w,h=a.v.h,x=w*.5f-290,y=h*.5f-149;
-        box({0,0,w,h},deep,.72f);box({x,y,580,298},panel,1,4);
-        box({x,y,580,4},gold);
-        text(x+26,y+35,d.room.duel?"PRIVATE DUEL    /    UNRANKED":"SHARED ARMY    /    LAN",14,ice,3);
-        bool win=g.winner==peer.seat();
-        string title=finished?(draw?"Draw":win?"Victory":"Defeat"):peer.hosting?"Close the room?":"Leave this match?";
+        int rows=finished&&d.room.duel?g.players:1;
+        float w=a.v.w,h=a.v.h,x=w*.5f-304,height=246+rows*47.f,y=(h-height)/2;
+        box({0,0,w,h},deep,.72f);box({x,y,608,height},panel,1,4);box({x,y,608,4},gold);
+        text(x+26,y+35,peer.spectator()?"SPECTATOR    /    PRIVATE LAN":d.room.duel?
+             "PRIVATE MATCH    /    UNRANKED":"SHARED ARMY    /    LAN",14,ice,3);
+        string title=peer.hosting?"Close the room?":peer.spectator()?"Stop watching?":"Leave this match?";
+        if(finished)title=draw?"Draw":peer.spectator()?roomSide(g.winner)+" wins":
+            g.winner==peer.seat()?"Victory":"Defeat";
         text(x+25,y+79,title,33,white,3);
         if(finished&&d.room.duel){
-            for(int i=0;i<2;++i){
-                string label=i==peer.seat()?"You":"Rival";
-                text(x+27+i*274,y+130,label+"    "+roomScore(i),23,teamColor(i),3,257);
+            for(int i=0;i<g.players;++i){
+                float top=y+114+47*i;
+                auto tint=teamColor(i);
+                box({x+26,top,556,41},deep);box({x+26,top,4,41},tint);
+                text(x+42,top+20,roomSide(i),17,tint,2,214);
+                if(g.winner==i)text(x+254,top+20,"WINNER",13,gold,3,100);
+                text(x+365,top+20,roomScore(i),19,tint,2,195,2);
             }
-            string reason=!g.result.empty()?g.result:g.mode==MatchMode::Hill?"Time holding C":g.mode==MatchMode::Frontier?"Cumulative outpost score":
-                g.team[0].points==g.team[1].points?"Tied points. More posts held breaks a tie.":"Points remaining";
-            text(x+27,y+179,reason+"    /    "+duration(g.time),16,muted,1,531);
+            text(x+27,y+height-105,g.result+"    /    "+duration(g.time),16,muted,1,550);
         }else{
             string detail=finished?"Battle complete. The host keeps the result.":peer.hosting?
-                "Closing this room ends the duel for both players.":d.room.duel?
-                "Leaving pauses the duel. You can rejoin while the host keeps the room open.":
+                "Closing this room ends the match for everyone.":peer.spectator()?
+                "The commanders will keep playing. You can rejoin with your spectator invitation.":d.room.duel?
+                "Leaving pauses the match. Rejoin using your own invite while the host keeps the room open.":
                 "Your teammate can continue commanding the army without you.";
-            text(x+27,y+151,detail,16,muted,1,517,0,true,81);
+            text(x+27,y+151,detail,16,muted,1,545,0,true,81);
         }
-        if(finished)btn({x+26,y+222,528,49},FilmHome,"Back to Home    Esc","",true,16);
+        if(finished)btn({x+26,y+height-76,556,49},FilmHome,"Back to Home    Esc","",true,16);
         else{
-            btn({x+26,y+222,252,49},DuelBack,peer.live()?"Keep playing    Esc":"Back to room    Esc","",true,16);
-            btn({x+292,y+222,262,49},FilmHome,peer.hosting?"End duel":"Leave");
+            btn({x+26,y+height-76,265,49},DuelBack,peer.spectator()?"Keep watching    Esc":
+                peer.live()?"Keep playing    Esc":"Back to room    Esc","",true,16);
+            btn({x+304,y+height-76,278,49},FilmHome,peer.hosting?"End match":"Leave");
         }
+    }
+    void watchBar(){
+        auto& d=a.strategy;auto& room=d.room;auto& peer=d.ally;auto& g=a.game;
+        if(room.compact)return;
+        float w=a.v.w,top=a.v.h-57;
+        box({0,top,w,57},panel,.96f);
+        text(19,top+28,"HQ",14,muted,3);
+        for(int i=0;i<peer.seats;++i){
+            float x=60+i*58.f;
+            btn({x,top+10,49,35},WatchHQ+i,num(i+1));
+            box({x,top+43,49,3},teamColor(peer.pairs?i%2:i));
+        }
+        float left=64+peer.seats*58.f;
+        btn({left,top+10,183,35},WatchPost,"Next outpost    Tab");
+        auto* tracked=room.following?g.get(room.following):nullptr;
+        if(tracked){
+            btn({left+196,top+10,153,35},WatchFree,"Free camera    F","",true);
+            text(left+365,top+28,"Following    /    "+roomSide(tracked->side)+"    /    "+tracked->title(),16,
+                 teamColor(tracked->side),2,w-left-385);
+        }else text(left+202,top+28,"Click a unit to follow    /    Click terrain to focus    /    Right-drag to pan    /    M map",15,muted,1,w-left-222);
     }
     void roomBar(){
         auto& d=a.strategy;auto& room=d.room;auto& peer=d.ally;auto& g=a.game;
-        int seat=peer.seat();auto& t=g.team[seat];
+        int seat=peer.seat();
         float w=a.v.w,h=a.v.h,cx=w/2;
         auto tint=teamColor(seat);
-        box({0,0,w,60},deep,.97f);box({0,0,4,60},tint);
-        mark({26,29},12,tint);
-        text(51,17,"METAL",12,muted,3);
-        text(51,40,num(t.metal)+"  +"+decimal(t.income,1),16,gold,2,150);
-        text(208,17,"POWER FREE",12,muted,3);
-        text(208,40,num(t.freePower()),16,t.freePower()>0?green:gold,2);
+        box({0,0,w,60},deep,.97f);box({0,0,4,60},tint);mark({26,29},12,tint);
+        if(peer.spectator()){
+            text(51,18,"SPECTATOR    /    LIVE",14,gold,3);
+            text(51,40,"Full vision    /    Read only",14,muted,1);
+        }else{
+            auto& t=g.team[seat];
+            text(51,17,peer.pairs?"TEAM METAL":"METAL",12,muted,3);
+            text(51,40,num(t.metal)+"  +"+decimal(t.income,1),16,gold,2,150);
+            text(198,17,"POWER FREE",12,muted,3);
+            text(198,40,num(t.freePower()),16,t.freePower()>0?green:gold,2);
+        }
         if(room.duel){
-            for(int i=0;i<2;++i){
-                float at=cx+(i?122:-122);
-                center({at,17},i==seat?"YOU":"RIVAL",12,teamColor(i),3,133);
-                center({at,40},roomScore(i),21,teamColor(i),3,154);
+            for(int i=0;i<g.players;++i){
+                float at=cx+(g.players==2?(i?138.f:-138.f):i==0?-254.f:i==1?-138.f:i==2?138.f:254.f);
+                center({at,17},roomSide(i),13,teamColor(i),3,111);
+                center({at,40},roomScore(i),19,teamColor(i),3,111);
             }
             center({cx,17},room.title(g.mode),13,white,2,128);
             center({cx,40},duration(max(0.f,g.rules.minutes*60.f-g.time)),19,gold,4,125);
             if((a.v.overview()||(fabsf(a.mouse.x-cx)<90&&a.mouse.z<60))&&!room.compact&&
-               !(room.feedbackTime>0&&!peer.feedback.empty())){
+               !(room.feedbackTime>0&&!peer.feedback.empty())&&room.copyTime<=0){
                 box({cx-327,67,654,31},deep,.93f,3);
                 center({cx,82},room.goal(g.mode),14,ice,2,640);
             }
         }else center({cx,30},"CO-OP    /    "+string(g.nav.name())+"    /    "+duration(g.time),17,tint,3,390);
-        btn({w-316,11,180,38},DuelHide,room.compact?"Show orders    Space":"Hide orders    Space");
+        if(peer.allowSpectator&&!peer.spectator()){
+            if(peer.connected&16)center({w-277,30},"Watching",13,gold,3,83);
+            else if(peer.hosting)btn({w-320,11,86,38},RoomInvite+4,"Viewer   F4","Copy spectator invite",false,13);
+            btn({w-224,11,90,38},DuelHide,room.compact?"Show   Space":"Hide   Space","",false,12);
+        }else btn({w-309,11,172,38},DuelHide,peer.spectator()?(room.compact?"Camera    Space":"Hide bar    Space"):
+            room.compact?"Show orders    Space":"Hide orders    Space");
         btn({w-124,11,108,38},DuelExit,"Leave    Esc");
-        if(room.feedbackTime>0&&!peer.feedback.empty()){
+        if(peer.spectator()){watchBar();return;}
+        auto& t=g.team[seat];
+        if(room.copyTime>0){
+            box({cx-232,67,464,29},deep,.93f,3);
+            center({cx,81},d.note,14,ice,2,450);
+        }else if(room.feedbackTime>0&&!peer.feedback.empty()){
             box({cx-232,67,464,29},deep,.93f,3);
             center({cx,81},peer.feedback,14,ice,2,450);
         }

@@ -8,8 +8,8 @@ const char* wingStyle(const Game& g,int side,int wing){
     return doctrines[int(commanderStrategy(g,side,wing))].name;
 }
 
-AllyBudget allyBudget(const Game& g){
-    const auto& grid=g.team[0];
+static AllyBudget wingBudget(const Game& g,int side){
+    const auto& grid=g.team[side];
     auto& d=g.directives;
     int metal=d.reserve<0?max(g.rules.metal,min(nukeCost,int(grid.income*36))):d.reserve;
     int power=d.power<0?clamp(grid.cap/12,6,nukePower):d.power;
@@ -19,6 +19,7 @@ AllyBudget allyBudget(const Game& g){
     }
     return {metal,power};
 }
+AllyBudget allyBudget(const Game& g){return wingBudget(g,0);}
 static void signal(Game& g,Assignment& a,Reply reply){
     if(a.reply==reply)return;
     a.reply=reply;a.since=g.ticks;
@@ -28,7 +29,14 @@ static bool responsive(const Game& g,const Entity& u){
         !u.fetch&&!u.boarding()&&!u.inbound()&&!u.returning&&!u.loading&&u.disabledUntil<=g.ticks;
 }
 static void takeOne(Game& g,Entity& u){
-    if(u.side||!u.wing||!trainedUnit(u.k))return;
+    if(!u.wing||!trainedUnit(u.k))return;
+    if(g.privateDuel){
+        // Take a bot's unit out of its next dispatch without changing the
+        // home assignment of a human teammate's unit.
+        if(!g.bots[u.side]&&!g.humanWing(u.side,u.wing))u.wing=0;
+        return;
+    }
+    if(u.side)return;
     auto& a=g.directives.orders[u.wing];
     if(a.contains(u.id)){
         for(auto& id:a.members)if(id==u.id)id=0;
@@ -37,7 +45,7 @@ static void takeOne(Game& g,Entity& u){
     u.wing=0;
 }
 void takeCommand(Game& g,Entity& u){
-    if(!g.teams||u.side)return;
+    if(!g.teams||(u.side&&!g.privateDuel))return;
     takeOne(g,u);
     if(auto* partner=g.get(u.partner))takeOne(g,*partner);
     if(transport(u.k))for(auto& rider:g.all)if(rider.carrier==u.id)takeOne(g,rider);

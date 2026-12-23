@@ -118,16 +118,18 @@ void Game::reset(MatchMode choice){
     reset(choice,nav.colossal?colossalDefaults:defaultMatches()[int(mapMode(choice))]);
 }
 // Set only after the local profile has finished configuring a fresh match.
-// Both humans use the same training, combat and victory rules.
-void Game::configureDuel(){
+// Only an AI lead commands a whole side. Support HQs plan independently.
+void Game::configureDuel(int humans){
+    if(!privateDuel)std::copy_n(bots,maxSides,offlineBots.begin());
     privateDuel=true;
-    bots[0]=bots[1]=false;
+    humanSeats=humans;
+    for(int side=0;side<players;++side)bots[side]=!humanWing(side,0);
     botStyle={};space.drops={};
 }
 void Game::reset(MatchMode choice,const MatchRules& settings){
-    // Bot seats normally survive reset. A guest owns its seat only for this room.
-    if(privateDuel)bots[1]=true;
-    privateDuel=false;
+    // Private invitations cannot change bot assignments in the next skirmish.
+    if(privateDuel)std::copy(offlineBots.begin(),offlineBots.end(),bots);
+    privateDuel=false;humanSeats=0;
     field={};
     if(!nav.deck.empty()){nav.cache.clear();field.routes(*this,true);}
     nearby.clear();buildReserve.clear();
@@ -460,7 +462,8 @@ void Game::score(){
     }
     if(teams&&!bots[0])updateDirectives(*this);
     if(career.enabled)orbit.step(*this);
-    space.step(*this);
+    // The private command bar has no orbital purchases for either player.
+    if(!privateDuel)space.step(*this);
     economy();
     if(practice)return;
     // Respect any power just claimed by a factory or an orbital delivery.

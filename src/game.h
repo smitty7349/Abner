@@ -556,7 +556,7 @@ struct Game {
     vector<V> seams;
     vector<V> rareSeams;
     void markRareDeposits();
-    bool rareEnabled()const{return combatRewards&&!practice;}
+    bool rareEnabled()const{return combatRewards&&!practice&&!privateDuel;}
     bool rareDeposit(V p)const;
     bool rareExtractor(const Entity& e)const;
     int rareSources(int side)const{return rareEnabled()?team[side].rareMines:0;}
@@ -601,7 +601,14 @@ struct Game {
     }
     void reset(MatchMode choice);
     void reset(MatchMode choice,const MatchRules& settings);
-    void configureDuel();
+    // Private slots list lead HQs first, then the second HQ of each pair.
+    int humanSeats=0;
+    std::array<bool,maxSides> offlineBots{};
+    bool humanWing(int side,int wing)const{
+        return privateDuel&&(humanSeats&(1<<(wing*players+side)));
+    }
+    void configureDuel(int humans=3);
+    int rivalPressure(const Beacon& b,int side)const;
     void updateFlags();
     void resetTerrain();
     void clearGround(const Entity& e);

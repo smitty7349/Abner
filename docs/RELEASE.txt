@@ -1,11 +1,27 @@
-ABNER  /  BREAKWATER                                       VERSION 3.6.0
-Windows x64  |  Offline single-player, private 3D duels, co-op and Fronts
+ABNER  /  BREAKWATER                                       VERSION 3.7.0
+Windows x64  |  Offline single-player, private 3D matches, co-op and Fronts
 
-PRIVATE DUELS    /    LOCAL WINDOWS CANDIDATE
+PRIVATE TEAMS    /    LOCAL WINDOWS CANDIDATE
+
+NEW IN 3.7.0
+
+Choose Host 3D match on Home. Play a duel, three or four independent
+armies, or 2 vs 2 with shared control. Fill open seats with AI on
+Easy, Medium or Hard. Allies share their metal, power, vision and score.
+
+Each guest gets a seat invitation. A disconnected commander can come
+back to the same army. The optional fifth connection watches with full
+vision, follows units and visits contested points without stopping play.
+
+These are unranked matches on a trusted private LAN. Every participant
+needs this build. Traffic is unencrypted. There is no internet relay or
+host migration. See PLAY.txt for controls and the setup sequence.
+Network checks used loopback on one Windows PC. Separate-machine
+playtests remain outstanding.
 
 NEW IN 3.6.0
 
-Challenge a friend from Home. Each player starts with a fixed HQ,
+This version introduced duels. Each player starts with a fixed HQ,
 their own fog of war, metal and power. Train engineers and build up
 from scratch. Press Space to clear the command bar for a big move.
 

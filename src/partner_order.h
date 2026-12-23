@@ -71,7 +71,8 @@ static string partnerAction(Game& g,Entity& u,const PartnerRequest& o,Entity* ta
     return target?"Cannot engage that target":"No route to that position";
 }
 static PartnerReply partnerApply(Game& g,const PartnerRequest& o,const Partner& room,int seat){
-    if(!room.live())return {0,"Waiting for both players"};
+    if(seat<0||seat>=g.players)return {0,"Observer only"};
+    if(!room.live())return {0,"Waiting for commanders"};
     if(g.winner>=0)return {0,"Battle complete"};
     Entity* target=g.get(o.focus);
     if(o.focus&&(!target||!target->active()||(target->side!=seat&&g.seen(*target,seat)!=2)))
@@ -85,6 +86,7 @@ static PartnerReply partnerApply(Game& g,const PartnerRequest& o,const Partner& 
         if(!u||u->side!=seat||!u->active())continue;
         string why=partnerAction(g,*u,o,target,beacon,room.duel);
         if(!why.empty()){if(reply.feedback.empty())reply.feedback=why;continue;}
+        if(room.duel)takeCommand(g,*u);
         ++reply.accepted;
         if(o.op>=10&&o.op<100)break; // One footprint per requested site.
     }

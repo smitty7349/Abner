@@ -90,6 +90,7 @@
         ensure(game.nav.id==oldMap&&game.mode==oldMode&&game.bots[1]==oldBot&&game.stationary==oldFixed);
         ensure(commander().xp==oldXP);
         key(VK_ESCAPE);key(VK_ESCAPE);draw();
+        #include "team_client.h"
         log<<"Private 3D dual-seat UI, join, production, pause, reconnect, results and isolation passed\n";
     }
 }

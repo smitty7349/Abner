@@ -72,7 +72,7 @@ void App::studioPlace(V p){
 void App::strategyAction(int id){
     auto& d=strategy;auto& f=d.film;auto& a=d.ally;int profileId=profiles.active;
     buttons.clear();drag=None;
-    if((id>=DuelSetup&&id<=DuelPage)||(d.commanding()&&id>=CoopProduce)){
+    if((id>=DuelSetup&&id<=DuelPage)||(id>=RoomFormat&&id<=RoomRivals)||(d.commanding()&&id>=CoopProduce)){
         roomAction(id);return;
     }
     if(id==StrategyOpen){
@@ -221,6 +221,7 @@ bool App::studioKey(int key){
         if(key==VK_ESCAPE)strategyAction(StrategyClose);
         else if(d.room.configuring){
             if(key==VK_LEFT||key==VK_RIGHT)roomAction(key==VK_LEFT?DuelPrev:DuelNext);
+            if(key>='1'&&key<='4')roomAction(RoomFormat+key-'1');
             if(key==VK_RETURN)roomAction(DuelHost);
         }
         else if(d.connecting&&!d.ally.wire){
@@ -272,7 +273,7 @@ bool App::studioMouse(int button,bool released){
         }
         if(d.panel||(d.commanding()&&roomBlocked()))return true;
         if(button==1&&d.commanding()&&(mouse.z<60||(!d.room.compact&&mouse.z>v.h-
-            (first()&&(first()->k==Engineer||producer(first()->k))?122.f:84.f))))return true;
+            (d.ally.spectator()?60.f:first()&&(first()->k==Engineer||producer(first()->k))?122.f:84.f))))return true;
         if(button==2&&d.placing>=0){d.placing=-1;return true;}
         d.moved=false;d.anchor=mouse;d.pan=button==2;d.box=button==1;
         return true;
@@ -284,6 +285,18 @@ bool App::studioMouse(int button,bool released){
     V p=game.nav.bounds(v.world(mouse),1.6f);
     if(d.editing&&left){studioPlace(p);return true;}
     if(!d.commanding()||roomBlocked())return true;
+    if(d.ally.spectator()){
+        if(left&&tap){
+            float best=24;
+            d.room.following=0;
+            for(auto& unit:game.all)if(unit.active()){
+                float delta=dist(mouse,v.screen(unit.p,game.nav.height(unit.p)+airY(unit.k)));
+                if(delta<best){best=delta;d.room.following=unit.id;p=unit.p;}
+            }
+            v.focus(p);
+        }
+        return true;
+    }
     if(left&&d.placing>=0){
         roomOrder(10+d.placing,p);
         if(!held(VK_SHIFT))d.placing=-1;

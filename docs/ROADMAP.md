@@ -1,6 +1,6 @@
 # Abner 3.0 through 4.0 | Release plan
 
-**Current local candidate** | [3.6.0 Private duels](features/private-duels.md) adds two independent human HQs to the [3.5.0 shared-army game](features/strategic-command.md). [Test record](validation/private-duels.md). Before widening the player count, test long games on separate PCs, loss and latency, end-to-end recovery and reconnect fairness. Public matchmaking and internet hosting remain future work.
+**Current local candidate** | [3.7.0 Private teams](features/private-duels.md) adds mixed human and AI lineups, up to four commanders and one invited spectator. [Test record](validation/private-teams.md). Next, test simultaneous play and reconnects across separate Windows PCs, including long matches, packet loss and latency. Public matchmaking, protected internet traffic and host migration remain future work.
 
 ## Historical proposal
 

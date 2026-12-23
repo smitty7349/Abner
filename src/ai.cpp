@@ -430,6 +430,18 @@ static bool exploring(const Entity& e){
     return (e.k==Jet||e.k==Sweeper)&&e.orders.size()==1&&!e.orders.front().focus&&
            e.orders.front().beacon<0&&!e.orders.front().patrol;
 }
+int Game::rivalPressure(const Beacon& b,int side)const{
+    // The private score strip publishes ownership and contest status,
+    // but a remote commander's exact capture strength stays under fog.
+    auto weight=b.weight;
+    if(privateDuel){
+        weight={};
+        for(const auto& e:all)if(e.side!=side&&e.up()&&!e.reboot&&seen(e,side)==2&&
+            sq(e.p-b.p)<=Beacon::radius*Beacon::radius)weight[e.side]+=captureWeight(e.k,e.fixed);
+    }
+    weight[side]=0;
+    return *std::max_element(weight.begin(),weight.begin()+players);
+}
 static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
     Strategy plan=commanderStrategy(g,s);
     // The strongest opposing side sets the strength needed to take each
@@ -451,8 +463,7 @@ static void playFrontier(Game& g,int s,V base,int style,const Entity* scout){
             for(int j=0;j<g.players;++j)
                 if(dist(g.nav.home(j),b.p)/g.nav.scale<48)remote[i]=false;
         }
-        for(int side=0;side<g.players;++side)if(side!=s)
-            rival[i]=max(rival[i],b.weight[side]);
+        rival[i]=g.rivalPressure(b,s);
     }
     Entity* threat=nullptr;
     for(auto& a:g.all)if(a.side!=s&&!g.ceasefire(s,a.side)&&a.up()&&a.type().damage&&g.seen(a,s)==2&&dist(a.p,base)<18&&
@@ -721,7 +732,7 @@ void Game::bot(int s){
         if(damaged)if(auto* eng=idleEngineer(*damaged,true))command(*eng,damaged->p,false,damaged->id);
         // Orin spends surplus metal on a few public field markers. Use the
         // same queue, slots and costs as the human, with no hidden contacts.
-        if(style==Orin&&!damaged&&t.metal>=pulseCost+500&&turn%10==0&&pulseCount(s)<4){
+        if(!privateDuel&&style==Orin&&!damaged&&t.metal>=pulseCost+500&&turn%10==0&&pulseCount(s)<4){
             for(auto& e:all)if(e.k==Engineer&&e.side==s&&idle(e)&&!e.partner){
                 for(auto local:{V{43,91},V{37,81},V{53,95},V{29,77}}){
                     if(placePulse(e,nav.local(local,s),true).empty())break;
@@ -776,6 +787,8 @@ void Game::bot(int s){
     }
     auto* scout=army.investigate(*this,s,0);
     int wave=turn/5;
+    std::array<int,5> rivals{};
+    for(int i=0;i<5;++i)rivals[i]=rivalPressure(beacons[i],s);
     // A campaign cache merits a small detachment, including anyone already
     // en route. Never send the whole team out of position for the bonus.
     int cacheNeed=0;
@@ -803,10 +816,10 @@ void Game::bot(int s){
         if(style==Ibis&&e.type().domain==Sea&&beacons[s?3:1].owner!=s)target=1;
         if(turn>=9&&e.type().domain==Land&&e.id%3==1)target=0;
         if(strategyPlan==Strategy::Aggressor&&e.type().domain==Land&&turn>=5)target=0;
-        if(strategyPlan==Strategy::Fortress&&e.type().domain==Land&&beacons[s?0:4].weight[!s])target=4;
+        if(strategyPlan==Strategy::Fortress&&e.type().domain==Land&&rivals[s?0:4])target=4;
         if(strategyPlan==Strategy::AirMarshal&&e.plane())target=2;
         if(strategyPlan==Strategy::Admiral&&e.type().domain==Sea)target=3;
-        if(strategyPlan==Strategy::Opportunist&&e.k==Raider&&beacons[2].owner!=s&&!beacons[2].weight[!s])target=2;
+        if(strategyPlan==Strategy::Opportunist&&e.k==Raider&&beacons[2].owner!=s&&!rivals[2])target=2;
         if(strategyPlan==Strategy::Strategist&&e.k==Arty)target=0;
         V p=point(target);
         if(hard){
@@ -817,8 +830,8 @@ void Game::bot(int s){
                 if(e.type().domain==Sea&&i!=1&&i!=3)continue;
                 if(e.type().domain==Land&&i!=0&&i!=4)continue;
                 int score=int(dist(e.p,b.p))+(b.owner==s?125:0)-(b.contested?75:0)-rallyBias(*this,e,b.p,base);
-                score-=priorityAt(*this,strategyPlan,e,b,b.weight[!s],base);
-                if(b.contested)score+=clamp(b.weight[s]-b.weight[!s],-4,4)*13;
+                score-=priorityAt(*this,strategyPlan,e,b,rivals[s?4-i:i],base);
+                if(b.contested)score+=clamp(b.weight[s]-rivals[s?4-i:i],-4,4)*13;
                 for(auto& ally:all)if(ally.side==s&&ally.up()&&ally.id!=e.id&&
                     !ally.orders.empty()&&sq(ally.orders.front().p-b.p)<81)score+=29;
                 if(score<best){best=score;p=b.p;}

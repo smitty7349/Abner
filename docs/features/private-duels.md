@@ -1,13 +1,21 @@
-# Private 3D duels | Abner 3.6.0
+# Private 3D matches | Abner 3.7.0
 
-Each player starts with a fixed HQ, a separate power grid and the same metal budget. You control your own army. The host runs the simulation. On both screens, the host is blue and the guest is orange. Look for **YOU** above your score.
+Each command seat starts with a fixed HQ. The host runs one battle. Use the numbered map to check where everyone starts. In 2 vs 2, Alpha has seats 1 and 3, Bravo has 2 and 4. Allies share metal, power, sight, score and control of both armies. You can take over units from an AI partner. Coordinate with a human ally before replacing their orders.
 
 ## Get into a match
 
-1. Run the same build on both Windows PCs. Use a trusted private IPv4 network. Traffic is unencrypted. Share the invitation with one trusted opponent and keep TCP 37432 off the public internet.
-2. On Home, select **Host a 3D duel**. Choose a map with the arrows. Set the mode or size, 10 to 40 minutes, weather and light. **Change network** cycles the available addresses. The loopback address 127.0.0.1 only connects on the same PC.
-3. Select **Create private room**, then **Copy invite**. Send the invitation privately. The guest selects **Join 3D LAN** on Home and presses **Ctrl+V** and **Enter**. Manual entry works too. Type the address, Tab, then the eight digits and Enter.
-4. Both players check the map and objective. Each presses **Ready** or **Enter**. The clock starts when the second player is ready.
+1. Run the same build on each Windows PC. Use a trusted private IPv4 network. Traffic is unencrypted. Keep TCP 37432 off the public internet.
+2. On Home, select **Host 3D match**. Select **1 vs 1**, **3 solo**, **4 solo** or **2 vs 2**. Solo means every commander scores independently. For three or four HQs, the map arrows cycle through the 12 Frontier maps.
+3. Click a guest seat to switch between Human and AI. The host always plays. Choose Easy, Medium or Hard for the AI. For two friends on one team, choose **Friends vs AI**. To face one another with a computer partner each, choose **Rivals + AI allies**. To practice alone, set the other seats to AI.
+4. Choose the mode or map size, 10 to 40 minutes, weather and light. **Spectator** starts off. Enable it only for a trusted observer who can see every army. Select a network address. The loopback address 127.0.0.1 works only on the same PC.
+5. Select **Create private room**. Use **Copy invite** separately on each guest's row. Send each privately to its intended recipient. Guests choose **Join 3D LAN** on Home and press **Ctrl+V** and **Enter**. For manual entry type the address, Tab, then the eight digits and Enter.
+6. Each human commander presses **Ready** or **Enter**. A spectator can arrive later. AI seats are ready automatically.
+
+## Watch a match
+
+The host can copy the optional spectator invite during play with **F4**. A spectator has full battlefield vision but receives no private metal balance or production queues. They cannot give orders, start or pause the match. Spectators should keep scouting information to themselves.
+
+Click a unit to follow it, press **F** to release or click terrain to focus there. Use **1-4** to jump to starting HQs. **Tab** cycles contested outposts, or every post when none is contested. Pan with **WASD** or right-drag. Use the wheel to zoom, **M** for the map and **Space** to hide the camera bar.
 
 ## Pick a fight
 
@@ -17,11 +25,11 @@ Each player starts with a fixed HQ, a separate power grid and the same metal bud
 | King of the hill | Hold C for more time. A rival with equal or greater capture weight on the point stops your clock. |
 | Frontier | Accumulate one point per scoring outpost every second. Controlling all of them doubles the rate. The final total decides the winner. |
 
-Choose Blitz or King of the hill on the 13 regular maps. The 12 Frontier maps use 10 posts at standard size or 20 on Colossal. Start with 700 metal each, or 1,200 on Colossal. Blitz uses double build pace. Hover the clock to review the objective during play.
+Choose Blitz or King of the hill on the 13 regular maps. The 12 Frontier maps use 10 posts at standard size or 20 on Colossal. Start with 700 metal per HQ, or 1,200 on Colossal. Blitz uses double build pace. Hover the clock to review the objective during play.
 
 ## First orders
 
-- **H, 1** selects the HQ and trains an engineer. Press **1** again to queue another. **E** cycles available engineers.
+- **H** cycles friendly HQs. **H, 1** selects an HQ and trains an engineer. Press **1** again to queue another. **E** cycles available engineers.
 - Press **E, 1** and click a gold deposit. Press **2** and place a reactor. Press **3** for a land factory. Hold **Shift** to place several sites in a row. **Esc** cancels placement.
 - Select a factory. Hover to check roles, **Tab** to change pages and **1-6** to train. The queue shows progress or what it needs. **Backspace** cancels the last job. **U** requests an upgrade or cancels a pending one. Raise the HQ first.
 - Drag a selection box over up to 128 mobile units. Right-click a destination, post or identified enemy. Hold **P** for patrol or **Ctrl** to guard a point. **X** stops orders.
@@ -30,6 +38,6 @@ Choose Blitz or King of the hill on the 13 regular maps. The 12 Frontier maps us
 
 ## An interrupted match
 
-Keep the host open. Once it detects a disconnect, the host stops the simulation and retains both armies. The guest can rejoin with the same invite. Both players press Ready again. Asking to leave while connected keeps the clock running until you confirm. Closing the host ends the match. No host migration, mid-duel saves, separate spectator seats or public matchmaking.
+Keep the host open. When it detects a disconnected commander, the host pauses the battle and retains all armies. Rejoin with the same invitation, then every human commander presses Ready again. Spectators can come and go without interrupting play. Closing the host ends the match. There is no migration to another host, private match save or public matchmaking.
 
-Duels are unranked. They use the same limited orders for each seat. Career bonuses, XP, learned openings, automatic engineer replacement and random supply pods are off. For shared control instead, see [3D co-op](strategic-command.md#play-one-3d-army-together). **M on Home** opens the separate [Fronts board](link.md).
+Private matches are unranked. All players use the same limited orders. Career bonuses, XP, learned openings, automatic engineer replacement and random supply pods are off. To share a single starting army in a skirmish, see [3D co-op](strategic-command.md#play-one-3d-army-together). **M on Home** opens the separate [Fronts board](link.md).

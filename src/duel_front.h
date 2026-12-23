@@ -1,5 +1,5 @@
-// Shared inputs for a guest and for both independent duel seats. No host-only
-// skirmish controls run in a duel, even when the guest is disconnected.
+// All private commanders use the same order checks. The spectator only
+// controls a local camera. The host owns the simulation and each invitation.
 void App::roomExit(){
     auto& room=strategy.room;
     strategy.ally.close("");
@@ -17,9 +17,14 @@ void App::roomExit(){
 void App::roomSelect(Kind kind){
     auto& d=strategy;
     const int side=d.ally.seat();
+    if(side<0)return;
     auto* firstMatch=game.find(side,kind,false);
+    if(d.ally.pairs)for(auto& u:game.all){
+        if(u.side==side&&u.k==kind&&u.active()&&u.wing==d.ally.slot/2){firstMatch=&u;break;}
+    }
     if(!firstMatch)return;
     if(auto* current=first();current&&current->k==kind){
+        if(d.ally.pairs)for(auto& u:game.all)if(u.side==side&&u.k==kind&&u.active()){firstMatch=&u;break;}
         for(auto& unit:game.all)if(unit.side==side&&unit.active()&&unit.k==kind&&unit.id>current->id){
             firstMatch=&unit;break;
         }
@@ -30,7 +35,10 @@ void App::roomSelect(Kind kind){
 void App::roomFocus(){
     int side=strategy.ally.seat();
     r.observer=side;
-    v.savedCenter=v.center=game.nav.home(side);
+    if(strategy.ally.spectator()){
+        v.savedCenter=game.nav.middle;v.savedSpan=60;v.center=game.nav.middle;v.span=v.maxSpan();v.adjust();return;
+    }
+    v.savedCenter=v.center=game.nav.home(strategy.ally.pairs?game.seat(side,strategy.ally.slot/2):side);
     v.span=v.savedSpan=48;
     v.adjust();roomSelect(HQ);
 }
@@ -40,7 +48,7 @@ bool App::roomBlocked()const{
 }
 void App::roomOrder(int op,V point,int focus){
     auto& d=strategy;
-    if(!d.commanding()||roomBlocked()||selected.empty())return;
+    if(!d.commanding()||d.ally.spectator()||roomBlocked()||selected.empty())return;
     d.ally.order(game,selected,op,point,focus);
     if(op<=2||(op>=10&&op<100)){d.room.marker=point;d.room.markerTime=.9f;}
     audio(1);
@@ -48,6 +56,7 @@ void App::roomOrder(int op,V point,int focus){
 void App::roomAction(int id){
     auto& d=strategy;auto& a=d.ally;auto& room=d.room;
     if(id==DuelSetup&&menu&&!a.wire){
+        room=RoomState{};
         d.panel=room.configuring=true;d.connecting=false;
         d.note.clear();d.address.clear();
         room.map=int(game.nav.id);room.giant=game.nav.colossal;
@@ -56,9 +65,14 @@ void App::roomAction(int id){
         strategyAction(CoopAdapter);
         return;
     }
-    if(id==DuelCopy&&a.hosting&&a.wire){
-        d.note=copyChallenge(window,"ABNER-LAN "+a.ip+" "+a.code)?
-            "Invite copied. Share it privately with one player.":"Copy failed. Share the address and code manually.";
+    if((id==DuelCopy||(id>RoomInvite&&id<=RoomInvite+4))&&a.hosting&&a.wire){
+        int slot=id==DuelCopy?1:id-RoomInvite;
+        string code=a.duel?a.inviteFor(slot):a.code;
+        if(code.empty())return;
+        string who=a.duel?room.label(slot,a.pairs):"Co-op";
+        d.note=copyChallenge(window,"ABNER-LAN "+a.ip+" "+code)?
+            who+" invite copied. Share privately.":"Copy failed. Share the address and code manually.";
+        room.copyTime=3;
         return;
     }
     if(id==DuelPaste&&d.connecting&&!a.wire){
@@ -74,10 +88,13 @@ void App::roomAction(int id){
         d.note="Copy a complete Abner LAN invite or type the address and eight digits.";return;
     }
     if(room.configuring){
-        if(id==DuelPrev||id==DuelNext){
-            room.map=(room.map+mapCount+(id==DuelNext?1:-1))%mapCount;
-            if(!battlefields[room.map].frontier)room.giant=false;
-        }
+        if(id==DuelPrev||id==DuelNext)room.shiftMap(id==DuelNext?1:-1);
+        if(id>=RoomFormat&&id<RoomFormat+4)room.selectFormat(id-RoomFormat);
+        if(id>=RoomController&&id<RoomController+4)room.changeSeat(id-RoomController);
+        if(id==RoomFriends&&room.format==3)room.humans=5;
+        if(id==RoomRivals&&room.format==3)room.humans=3;
+        if(id==RoomObserver)room.allowSpectator=!room.allowSpectator;
+        if(id==RoomAI)room.difficulty=Difficulty((int(room.difficulty)+1)%3);
         if(id==DuelMode)room.hill=!room.hill;
         if(id==DuelSize&&battlefields[room.map].frontier)room.giant=!room.giant;
         if(id==DuelTime)room.minutes=room.minutes==10?20:room.minutes==20?30:room.minutes==30?40:10;
@@ -85,17 +102,16 @@ void App::roomAction(int id){
         if(id==DuelLight)room.light=(room.light+1)%(cycling+1);
         if(id!=DuelHost)return;
         Partner host;
-        if(!host.open(true,d.address,"",true)){
+        if(!host.open(true,d.address,"",true,room.count(),room.humans,room.format==3,room.allowSpectator)){
             d.note="Could not host here. Change network or close an existing room and retry.";return;
         }
         RoomState setup=room;
         setup.remember(game);setup.configuring=false;setup.duel=true;
         game.nav.load(MapId(setup.map),1,setup.giant);
-        game.lineup(0);game.stationary=true;game.difficulty=Difficulty::Medium;
-        game.bots[0]=game.bots[1]=false;
+        game.lineup(setup.format);game.stationary=true;game.difficulty=setup.difficulty;
         auto rules=setup.rules();
         reset(setup.mode(),false,&rules);
-        game.configureDuel();
+        game.configureDuel(setup.humans);
         game.career.setClimate(setup.sky,setup.light);
         d.room=setup;d.ally=std::move(host);
         studioRestore(true);roomFocus();
@@ -107,10 +123,31 @@ void App::roomAction(int id){
         room.leave=true;d.box=d.pan=false;return;
     }
     if(id==DuelBack){room.leave=false;return;}
-    if(id==DuelReady&&room.duel&&a.joined&&!a.live()&&!room.leave){
-        a.setReady(!a.ready[a.seat()]);return;
+    if(id==DuelReady&&room.duel&&!a.spectator()&&!a.live()&&!room.leave){
+        a.setReady(!a.ready[a.slot]);return;
     }
     if(roomBlocked())return;
+    if(a.spectator()){
+        if(id==DuelHide)room.compact=!room.compact;
+        if(id==WatchFree)room.following=0;
+        if(id>=WatchHQ&&id<WatchHQ+a.seats){
+            room.following=0;
+            v.focus(game.nav.home(room.start(id-WatchHQ,a.pairs)));
+        }
+        if(id==WatchPost&&!game.beacons.empty()){
+            room.following=0;
+            int count=int(game.beacons.size());
+            // Visit contested points first, or cycle all posts in peacetime.
+            int next=(room.post+1)%count;
+            room.post=next;
+            for(int i=0;i<count;++i){
+                int j=(next+i)%count;
+                if(game.beacons[j].contested){room.post=j;break;}
+            }
+            v.focus(game.beacons[room.post].p);
+        }
+        return;
+    }
     switch(id){
     case DuelHQ:roomSelect(HQ);break;
     case DuelEngineer:roomSelect(Engineer);break;
@@ -137,7 +174,14 @@ void App::roomKey(int key){
     if(key==VK_RETURN&&game.winner<0&&room.duel&&!d.ally.live()){roomAction(DuelReady);return;}
     if(roomBlocked())return;
     if(key==VK_SPACE)roomAction(DuelHide);
-    if(key=='M')v.toggleMap();
+    if(key=='M'){room.following=0;v.toggleMap();}
+    if(d.ally.spectator()){
+        if(key>='1'&&key<='4')roomAction(WatchHQ+key-'1');
+        if(key==VK_TAB)roomAction(WatchPost);
+        if(key=='F')roomAction(WatchFree);
+        return;
+    }
+    if(key==VK_F4&&d.ally.hosting&&d.ally.allowSpectator)roomAction(RoomInvite+4);
     if(key=='H')roomSelect(HQ);
     if(key=='E')roomSelect(Engineer);
     if(key=='X')roomOrder(3);
@@ -160,15 +204,23 @@ void App::roomKey(int key){
 void App::roomCamera(float seconds){
     auto& d=strategy;
     if(d.pan&&(d.moved||dist(d.anchor,mouse)>=5)){
-        d.moved=true;V change=d.anchor-mouse;
+        d.room.following=0;d.moved=true;V change=d.anchor-mouse;
         v.center+=(v.right*change.x+perp(v.right)*(change.z/v.pitch))*(1.f/v.scale());
         d.anchor=mouse;
     }
     if(!testing&&GetForegroundWindow()==window){
         float movement=min(230.f,v.span)*seconds*.65f;
-        v.center+=(v.right*float(held('D')-held('A'))+perp(v.right)*float(held('S')-held('W')))*movement;
+        V delta=v.right*float(held('D')-held('A'))+perp(v.right)*float(held('S')-held('W'));
+        if(delta.x||delta.z)d.room.following=0;
+        v.center+=delta*movement;
     }
-    v.zoomStep(seconds);v.adjust();
+    v.zoomStep(seconds);
+    if(d.room.following){
+        auto* tracked=game.get(d.room.following);
+        if(tracked&&tracked->active())v.center+=(tracked->p-v.center)*(1-expf(-14*seconds));
+        else d.room.following=0;
+    }
+    v.adjust();
 }
 void App::roomAdvance(float seconds){
     auto& d=strategy;auto& room=d.room;auto& a=d.ally;
@@ -177,6 +229,7 @@ void App::roomAdvance(float seconds){
     }
     room.feedbackTime=max(0.f,room.feedbackTime-seconds);
     room.markerTime=max(0.f,room.markerTime-seconds);
+    room.copyTime=max(0.f,room.copyTime-seconds);
     // A confirmation dialog never pauses the other player's battle.
     if(room.duel&&a.hosting&&a.live()&&game.winner<0){
         int before=game.ticks;

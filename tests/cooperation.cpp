@@ -3,6 +3,7 @@
 #include <iostream>
 #include <thread>
 using namespace riven;
+#include "multi_room.h"
 int main(){
     Game g,client;
     Partner room,wing;
@@ -174,4 +175,11 @@ int main(){
         assert(client.winner==g.winner);
     }
     std::cout<<"Hill and Colossal Frontier duel maps, deposits, scores, contacts and draws passed.\n";
+    wing.close("");room.close("");
+    checkPrivateRoom(2,15);
+    checkPrivateRoom(3,15);
+    checkPrivateRoom(3,5);
+    checkPrivateRoom(3,3);
+    checkPrivateRoom(1,5);
+    checkPrivateRoom(2,1);
 }

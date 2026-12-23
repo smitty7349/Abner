@@ -572,7 +572,7 @@ void Renderer::draw(Game& g,const View& v,float t,bool menu,const Layout& previe
     }
     if(!overview)for(V p:g.seams){
         bool free=true;
-        for(const auto& e:g.all)if(e.k==Mine&&sq(e.p-p)<1&&(!e.side||g.seen(e,0)==2)){
+        for(const auto& e:g.all)if(e.k==Mine&&e.active()&&sq(e.p-p)<1&&(observer<0||e.side==observer||g.seen(e,observer)==2)){
             free=false;break;
         }
         if(free)add(instance(Ore,p,g.nav.height(p)));

@@ -6,26 +6,44 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-PRIVATE 3D DUELS    /    VERSION 3.6.0
+PRIVATE 3D MATCHES    /    VERSION 3.7.0
 
-Two players, two HQs. Each commands a separate army and economy.
-Use matching builds on a trusted private network. Match traffic is
+Use matching builds on a trusted private IPv4 network. Traffic is
 unencrypted. Keep TCP 37432 private. Do not forward the port.
 
-1. On Home choose Host a 3D duel. Use the arrows to pick a battlefield.
-   Choose the rule or size, time limit, weather and light. Change network
-   if needed. The address 127.0.0.1 works only on this PC.
-2. Create private room. Copy invite. Share privately with one friend.
-3. The guest opens Join 3D LAN on Home, presses Ctrl+V and then Enter.
-   Or type the address, Tab, eight-digit code, Enter.
-4. Check the win condition. Both players press Ready or Enter to start.
-   A disconnect stops the clock once detected. Keep the host open.
-   Rejoin with the original invite and both press Ready again.
-   Closing the host ends the duel. There are no duel saves or XP.
+1. Home > Host 3D match. Choose a format at the top right.
+   1 vs 1       Independent HQs. Play Blitz, Hill or Frontier.
+   3 or 4 solo  Free-for-all. Each player owns one army and economy.
+   2 vs 2       Alpha vs Bravo. Allies start at separate HQs and share
+                units, metal, power, vision and a single team score.
+2. Click Human or AI beside each seat. In 2 vs 2, Friends vs AI pairs
+   you with one guest. Rivals + AI allies gives each human an AI ally.
+   Choose AI skill when any seat uses AI. To try it alone, set every
+   other seat to AI. Turn Spectator on to allow one full-vision viewer.
+3. Use the map arrows and choose the match length, light and weather.
+   Three or four seats use Frontier. Hold outposts to score each second.
+   Control all for double points. Highest cumulative total wins.
+4. Select a network. The address 127.0.0.1 works only on this PC.
+   Create private room. Copy a DIFFERENT invite for each guest.
+   Send each privately. Keep the spectator invite separate.
+5. Guests open Join 3D LAN on Home, press Ctrl+V and then Enter.
+   Manual entry works too. Type the address, Tab, eight-digit code, Enter.
+6. Every human commander presses Ready. If one disconnects, the match
+   pauses once the host detects the loss. Rejoin with the original seat
+   invite and everyone readies again. Closing the host ends the match.
+   There are no private match checkpoints, career bonuses or XP.
 
-DUEL CONTROLS    /    ALSO FOR THE GUEST IN 3D CO-OP
+WATCH A MATCH
 
-H then 1    Select HQ and train an engineer. Repeat 1 to queue more.
+Spectators see all active armies. They cannot issue orders or pause.
+Click a unit to follow. F releases it. Click terrain to focus there.
+1-4 jump to starting HQs. Tab cycles contested posts or all posts if
+none are contested. M toggles the map. Space hides the camera bar.
+A host who enabled Spectator can copy its invite during play with F4.
+
+PRIVATE MATCH CONTROLS    /    ALSO FOR THE GUEST IN 3D CO-OP
+
+H then 1    Cycle HQs and train an engineer. Repeat 1 to queue more.
 E then 1    Select an engineer and click a gold deposit for an extractor.
 E then 2    Place a power reactor. E then 3 places a land factory.
 1 to 6      Pick a build or train option. Tab flips pages. Hover for roles.

@@ -9,7 +9,9 @@ enum StrategyAction {StrategyOpen=7400,StrategyClose,FilmPlay,FilmPause,FilmNext
     CoopHost,CoopJoin,CoopCode,CoopAddress,CoopAdapter,CoopStart,CoopLeave,CoopStop,CoopStandard,FilmReport,
     DuelSetup,DuelPrev,DuelNext,DuelMode,DuelSize,DuelTime,DuelSky,DuelLight,DuelHost,
     DuelReady,DuelCopy,DuelPaste,DuelExit,DuelBack,DuelHQ,DuelEngineer,DuelStop,DuelUpgrade,DuelCancel,DuelHide,DuelPage,
-    StudioBrush=7460,CoopProduce=7500,CoopPlace=7570,CoopLoaded=7610};
+    StudioBrush=7460,CoopProduce=7500,CoopPlace=7570,CoopLoaded=7610,
+    RoomFormat=7650,RoomController=7654,RoomAI=7658,RoomObserver,RoomInvite=7660,
+    WatchHQ=7665,WatchPost=7669,WatchFree,RoomFriends,RoomRivals};
 #include "duel.h"
 struct BattleFilm {
     struct Key {

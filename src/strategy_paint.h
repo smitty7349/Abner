@@ -26,7 +26,7 @@
             row(0,CoopAddress,d.address.empty()?"Host IPv4":d.address,"Type the host's private IPv4 address.",!d.editCode);
             row(1,CoopCode,d.code.empty()?"Invite code":d.code,"Enter the eight digits. Tab switches fields.",d.editCode);
             if(!room.wire){
-                row(2,CoopStart,"Join     Enter","Join a duel or shared army. Match the host's build.");
+                row(2,CoopStart,"Join     Enter","Paste a player or spectator invite. Match the host's build.");
                 btn({x+28,y+319,245,42},DuelPaste,"Paste invite    Ctrl+V");
             }
             text(x+295,y+340,"Trusted private network only. Traffic is unencrypted.",15,gold,2);
@@ -36,7 +36,7 @@
             row(2,StudioLoad,"Load operation    "+num(d.slot),"Open a saved deployment. Practice games leave your career and XP unchanged.");
             btn({x+28,y+320,117,44},StudioSlot,"Slot  "+num(d.slot)+"  /  3");
             btn({x+152,y+320,121,44},CoopJoin,"Join 3D LAN");
-            btn({x+280,y+320,146,44},DuelSetup,"Host 3D duel");
+            btn({x+280,y+320,146,44},DuelSetup,"Host 3D match");
             text(x+449,y+341,"Co-op host? Ctrl+F2 in a skirmish.",14,muted,1,310);
         }else{
             row(0,7100,"Battalions","Save a squad, maintain strength and set retreat rules.");
@@ -68,7 +68,10 @@
         float base=h-(d.editing&&d.tools?201.f:d.commanding()&&d.room.compact?0.f:119.f);
         if(d.commanding())for(V p:g.seams){
             V pos=at(p);if(pos.x<0||pos.x>w||pos.z<0||pos.z>h)continue;
-            oreMarker(pos,g.rareDeposit(p),v.span>130?3.f:6.f);
+            bool taken=false;
+            for(auto& u:g.all)if(u.k==Mine&&u.active()&&sq(u.p-p)<1&&
+                (r.observer<0||u.side==r.observer||g.seen(u,r.observer)==2)){taken=true;break;}
+            if(!taken)oreMarker(pos,g.rareDeposit(p),v.span>130?3.f:6.f);
         }
         if(d.watching&&f.heat){
             // Accumulated unit-seconds per ground cell over the entire film.
@@ -84,13 +87,27 @@
         for(int i=0;i<int(g.beacons.size());++i){
             auto& b=g.beacons[i];V p=at(b.p);
             auto c=b.owner<0?gold:teamColor(b.owner);
+            if(d.commanding()){
+                if(v.span<160)ring(p,Beacon::radius*v.scale(),b.contested?gold:c,1.6f,.67f,v.pitch);
+                if(b.contested)ring(p,17,gold,2);
+                float progress=fabsf(b.claim);
+                if(progress>.001f&&progress<.999f){
+                    int side=g.mode==MatchMode::Frontier?b.claimant:int(b.claim<0);
+                    box({p.x-16,p.z+19,32,4},deep);
+                    box({p.x-16,p.z+19,32*progress,4},teamColor(side));
+                }
+            }
             ring(p,13,deep,0);ring(p,13,c,2);center(p,string(1,char('A'+i)),14,c,3);
         }
         for(auto& e:g.all)if(e.active()&&(r.observer<0||e.side==r.observer||g.seen(e,r.observer)==2)){
             V p=v.screen(e.p,g.nav.height(e.p)+airY(e.k));
             if(p.x<0||p.x>w||p.z<0||p.z>h)continue;
-            if(v.span>76)ring(p,e.mobile()?3.f:5.f,teamColor(e.side),0);
-            if(d.commanding()&&a.chosen(e.id)){
+            if(v.span>76&&d.room.duel&&e.k==HQ){
+                int number=1+e.side+e.wing*g.players;
+                ring(p,12,deep,0);ring(p,11,teamColor(e.side),2);
+                center(p,num(number),13,teamColor(e.side),3,22);
+            }else if(v.span>76)ring(p,e.mobile()?3.f:5.f,teamColor(e.side),0);
+            if(d.commanding()&&(a.chosen(e.id)||d.room.following==e.id)){
                 ring(p,12,green,2);
                 box({p.x-16,p.z-19,32,4},deep);
                 box({p.x-16,p.z-19,32*clamp(e.hp/e.type().hp,0.f,1.f),4},green);
@@ -100,7 +117,7 @@
                 center(p-V{0,28},string(e.title())+"   "+num(e.hp)+" HP",13,teamColor(e.side),2,178);
             }
         }
-        if(d.box&&d.commanding())outline({min(d.anchor.x,a.mouse.x),min(d.anchor.z,a.mouse.z),
+        if(d.box&&d.commanding()&&!d.ally.spectator())outline({min(d.anchor.x,a.mouse.x),min(d.anchor.z,a.mouse.z),
             fabsf(a.mouse.x-d.anchor.x),fabsf(a.mouse.z-d.anchor.z)},ice);
         if(d.commanding()){roomBar();return;}
         box({0,0,w,55},deep,.97f);box({0,base,w,h-base},panel,.97f);

@@ -20,21 +20,29 @@ struct Intel {
     std::array<bool, N> seen{};
     std::array<int, N> danger{};
     std::array<int, Players> border{};
-    std::vector<int> own, cities, settlements, rivals;
+    std::array<int, Units> ranks{};
+    std::vector<int> own, cities, settlements, rivals, contacts, crews;
+    int roads = 0;
     bool site = false;
     explicit Intel(const World& w) {
         const int me = w.active;
-        for (int i = 0; i < N; ++i) {
+        for (int y=0; y<w.rows; ++y) for (int i=y*Cols; i<y*Cols+w.cols; ++i) {
             const Tile& t = w.tiles[i];
             if (t.owner == me) {
                 own.push_back(i);
                 if (t.pop) cities.push_back(i);
+                if (t.workers) crews.push_back(i);
+                if (t.improvement == Road) ++roads;
+                for (int k = 0; k < Units; ++k) ranks[k] += troops(t,k);
+                int job = trainedKind(t.project);
+                if (job >= 0) ranks[job] += batch(w,me,job);
             }
             seen[i] = t.owner == me || visible(w, me, i);
-            if (seen[i] && t.pop) {
-                settlements.push_back(i);
-                if (t.owner >= 0 && !w.ally(me,t.owner) && !w.links[me][t.owner].peace)
-                    rivals.push_back(i);
+            if (!seen[i]) continue;
+            if (t.pop) settlements.push_back(i);
+            if (t.owner >= 0 && !w.ally(me,t.owner) && !w.links[me][t.owner].peace) {
+                if (t.pop) rivals.push_back(i);
+                contacts.push_back(i);
             }
         }
         for (int i : own) {
@@ -67,7 +75,8 @@ void research(World& w, Ending aim) {
     const Nation& civ = w.civ[w.active];
     const int key[] = {Steel, Banking, Fusion, Philosophy, Philosophy, Rocketry};
     for (int target : {int(Tools), int(Writing), key[aim], int(Philosophy),
-                       int(Electricity), int(Rocketry), int(Fusion),
+                       int(aim == Domination ? Engines : Electricity),
+                       int(aim == Domination ? Computing : Electricity), int(Rocketry), int(Fusion),
                        int(aim == Space ? Banking : Stars), int(Stars)}) {
         if (civ.knows(target)) continue;
         for (int i = 0; i < TechCount; ++i) {
@@ -83,6 +92,8 @@ void research(World& w, Ending aim) {
 // Keep production moving without erasing progress when threats change.
 // A completed city can keep training soldiers for the frontier.
 void build(World& w, const Intel& info, Ending aim) {
+    const int count = int(info.cities.size());
+    auto ranks = info.ranks; // include orders placed earlier in this pass
     for (int i : info.cities) {
         const Tile& t = w.tiles[i];
         if (t.project != Idle) continue;
@@ -104,12 +115,39 @@ void build(World& w, const Intel& info, Ending aim) {
         consider(House, t.pop >= 5 ? 91 : 33);
         consider(Harbor, aim == Wealth ? 92 : 65);
         consider(Grid, 96);
-        if (t.army < (force ? 24 : 12))
-            consider(Army, t.army < 5 && frontier ? 135 : (force && t.army < 9 ? 90 : 15));
+        if (ranks[Worker] < 1 + count/3) consider(Workers, ranks[Worker] ? 69 : 97);
+        if (t.army < (force ? 24 : 12)) {
+            // Visible local forces matter more than a distant intelligence
+            // contact. Avoid committing every idle city to the same counter.
+            std::array<int, Worker> foe{};
+            for (int j : info.contacts) {
+                const int range = distance(i,j);
+                if (range > 5) continue;
+                const auto& enemy = w.tiles[j];
+                const int weight = range < 3 ? 2 : 1;
+                for (int k=0;k<Worker;++k) foe[k] += weight*troops(enemy,k);
+            }
+            const int urgency = frontier && t.army < 5 ? 123 :
+                force && t.army < 9 ? 83 : t.army <= 2 ? 65 : 15;
+            const bool rough = t.terrain == 1 || t.terrain == 2;
+            auto train = [&](Project project, int priority) {
+                const int kind = trainedKind(project);
+                int excess = std::max(0,ranks[kind]/count-2);
+                consider(project,urgency+priority-std::min(6,excess));
+            };
+            train(Army, 4 + (t.army < 3 ? 2 : 0));
+            train(Rangers, (rough ? 5 : 3) + std::min(9,foe[Infantry]));
+            train(Scouts, (ranks[Scout] < count ? 5 : 1) + std::min(10,foe[Gun]+foe[Ranger]));
+            train(Tanks, (rough ? 3 : 6) + std::min(11,foe[Ranger]));
+            train(Guns, (force && !info.rivals.empty() ? 9 : 2) + std::min(11,foe[Tank]));
+        }
         if (aim == Space || w.civ[w.active].stage) {
             for (Project p : {Colony, Moon, Station}) consider(p, 120);
         }
-        if (best != Idle) act(w, Build, i, best);
+        if (best != Idle && act(w, Build, i, best).empty()) {
+            const int kind = trainedKind(best);
+            if (kind >= 0) ranks[kind] += batch(w,w.active,kind);
+        }
     }
 }
 
@@ -135,7 +173,7 @@ struct Planner {
 
     Planner(const World& world, const Intel& intel, Ending plan, int converts)
         : w(world), info(intel), aim(plan), me(w.active), civ(w.civ[me]),
-          count(int(info.cities.size())), target(aim == Science ? 5 : 4),
+          count(int(info.cities.size())), target((aim == Science ? 5 : 4)+(w.cols>widths[0])+(w.cols>widths[1])),
           saving((aim == Wealth && count >= 3) || (aim == Space && civ.knows(Rocketry))),
           conversions(converts), campaign(aim == Domination && count >= 2) {}
 
@@ -148,25 +186,62 @@ struct Planner {
         const Tile& t = w.tiles[i];
         if (t.damage) offer(105, Repair, i);
         if (t.loyalty < 45) offer(150 - t.loyalty, Festival, i);
-        if (t.project >= Station) offer(139, Rush, i);
-        else if (t.project && t.project != Army && !saving && civ.money >= price(t)+70)
+        if (t.project >= Station && t.project <= Colony) offer(139, Rush, i);
+        else if (t.project && trainedKind(t.project) < 0 && !saving && civ.money >= price(w,t)+70)
             offer(79, Rush, i);
         if (t.army < 5 && (count == 1 || info.danger[i] || aim == Domination))
             offer(info.danger[i] ? 110 : 38, Muster, i);
         if (t.has(Temple) && civ.culture > 45 && aim != Culture && aim != Council &&
             conversions < (w.difficulty == 2 ? 2 : 1)) {
-            for (int j = 0; j < N; ++j) {
-                if (!info.seen[j] || distance(i, j) > 3) continue;
+            for (int j : info.contacts) {
+                if (distance(i, j) > 3) continue;
                 const Tile& dest = w.tiles[j];
-                if (dest.owner >= 0 && !w.ally(me, dest.owner) && !w.links[me][dest.owner].peace &&
-                    !w.links[me][dest.owner].trade)
+                if (!w.links[me][dest.owner].trade)
                     offer(dest.pop ? 76 : 40, Convert, i, j);
             }
         }
     }
 
+    // Send one worker to a safe, useful site. Re-score on arrival, and
+    // preserve settlement money instead of carpeting idle land with roads.
+    void develop(int i) {
+        const auto& t = w.tiles[i];
+        if (t.pop || t.improvement || t.disaster || info.danger[i] || info.crews.empty()) return;
+        if (civ.money < (count < 3 ? 53 : 8)) return;
+        bool city = false, growing = false;
+        for (int j : neighbors(i)) {
+            const auto& b = w.tiles[j];
+            if (b.owner != me || !b.pop) continue;
+            city = true;
+            if (b.pop < capacity(b)) growing = true;
+        }
+        int priority = 0, work = NoWork;
+        if (t.terrain == 1 && city) {
+            work = Sawmill;
+            priority = 84;
+        } else if ((t.terrain == 2 || t.terrain == 3 || t.resource == 2 || t.resource == 4) &&
+                   civ.ore < (aim == Space ? 50 : 15)) {
+            work = Quarry;
+            priority = civ.ore < 5 ? 83 : 49;
+        } else if (growing && (t.terrain == 0 || t.terrain == 4 || t.resource == 1)) {
+            work = Crops;
+            priority = 58;
+        } else if (city && info.roads < count*(aim == Wealth ? 2 : 1)) {
+            work = Road;
+            priority = aim == Wealth ? 67 : 46;
+        }
+        if (!priority) return;
+        // Secure a productive tile before the first expansion drains the treasury.
+        if (w.round == 1 && city && aim != Council) priority += 55;
+        if (t.workers) offer(priority+8,Improve,i,work);
+        else for (int origin : info.crews)
+            offer(priority-distance(origin,i),MoveWorker,origin,i);
+    }
+
     void diplomacy() {
         if (w.round >= 3) {
+            if(campaign && w.cols>widths[0] && civ.tax!=2 && civ.money<100 && count>=3)
+                offer(96,Taxes,2);
             int govt = aim == Culture ? 2 : aim == Domination ? 3 : 1;
             int faith = aim == Wealth || aim == Council ? 3 : aim == Culture ? 1 : 2;
             if (saving && civ.tax != 2 && (civ.money > 300 || aim == Space)) offer(62, Taxes, 2);
@@ -185,12 +260,12 @@ struct Planner {
                 if (!link.trade) offer(aim == Council ? 95 : 58, Trade, side);
                 if (seekPeace && !link.peace && link.trade) offer(91, Peace, side);
             }
-            if (aim == Council && civ.money > 90 && civ.favor < 100 && !link.embargo &&
+            if (aim == Council && civ.money > 90 && civ.favor < w.scaled(100) && !link.embargo &&
                 (link.opinion < 30 || (link.peace && link.trade && civ.money > 200)))
                 offer(55 - link.opinion / 5, Aid, side);
             if (link.peace || w.difficulty == 0 || saving) continue;
             if (!info.border[side] && !(campaign && info.rivals.empty())) continue;
-            if (!link.intel && civ.money > 90 && aim != Council) offer(campaign ? 70 : 42, Spy, side);
+            if (!link.intel && civ.money > 90 && aim != Council) offer(campaign ? 95 : 42, Spy, side);
             if (hostile && civ.money > 120 && w.difficulty == 2 && aim != Council) {
                 if (!link.intel && link.trade) offer(47, Sanction, side);
                 if (link.intel && (w.round+side)%4 == 0) offer(41, Sabotage, side);
@@ -215,8 +290,8 @@ struct Planner {
             offer(120 + landValue(i), Settle, i);
             // A blocked settlement can indicate a city just beyond the fog.
             // Pay the scouting cost before targeting anything in that area.
-            if (civ.money >= 53 && civ.ore >= 5)
-                for (int k = 0; k < N; ++k) if (!info.seen[k] && distance(i,k) == 2) {
+            if (civ.money >= 53 && civ.ore >= 5 && best.priority < 75)
+                for (int k = 0; k < N; ++k) if (w.inside(k) && !info.seen[k] && distance(i,k) == 2) {
                     offer(75, Survey, i);
                     break;
                 }
@@ -230,14 +305,14 @@ struct Planner {
             const Tile& b = w.tiles[j];
             if (b.terrain == 6 || w.ally(me, b.owner)) continue;
             if (b.owner < 0 && !b.army) {
-                if (campaign && info.nearestRival(j) < info.nearestRival(i))
-                    offer(78 - info.nearestRival(j), Claim, i, j);
+                if (campaign && info.nearestRival(j) < info.nearestRival(i) && !threat)
+                    offer(78 - info.nearestRival(j), AdvanceLine, i, j);
                 if (count < target) {
                     int d = std::min(3, info.nearestCity(j));
                     int value = 28 + d * 15 + landValue(j);
                     // Stop buying border tiles once a colony site is in hand.
                     if (info.site && civ.money < 57) continue;
-                    offer(value, Claim, i, j);
+                    offer(value, threat ? Claim : AdvanceLine, i, j);
                     if (t.army < 2 && !t.pop && civ.money >= 26) offer(value-20, Fortify, i);
                 } else if (!saving && (b.resource || info.nearestCity(j) == 1 || aim == Domination))
                     offer(22 + landValue(j), Claim, i, j);
@@ -261,9 +336,102 @@ struct Planner {
             int threshold = (aim == Domination ? 53 : 67) - (b.pop ? 8 : 0);
             if (f.odds < threshold || (t.pop && threat > b.army + 2)) continue;
             int value = f.odds + (b.pop ? 52 : aim == Domination ? 14 : -11);
-            if (campaign && info.nearestRival(j) < info.nearestRival(i)) value += 22;
+            if (campaign && info.nearestRival(j) < info.nearestRival(i)) value += w.cols>widths[0]?50:22;
+            else if (campaign && w.cols > widths[0] && !b.pop && !info.rivals.empty()) value -= 12;
             bool delegate = w.difficulty > 0 && civ.money >= 42 && (b.pop || (!saving && f.odds < 80));
             offer(value, delegate ? Delegate : Assault, i, j);
+        }
+    }
+
+    // On larger maps send an expedition towards the central resource belt.
+    // Route backwards from the objective, treating unexplored land as
+    // passable. Replan after each order as scouts uncover the real terrain.
+    void expedition(const std::array<bool,N>& moved) {
+        if (w.cols == widths[0] || count < 2 || best.priority >= 94 || civ.money < 12) return;
+        if (count < target && info.site && civ.money < 57) return;
+        const bool pursue = campaign && !info.contacts.empty();
+        const int middle = (w.rows/2)*Cols+w.cols/2;
+        std::array<bool,N> visited{};
+        std::array<int,N> queue;
+        int tail = 0;
+        auto enqueue = [&](int i) {
+            if (!visited[i] && (!(w.tiles[i].seen & (1<<me)) || w.tiles[i].terrain != 6)) {
+                visited[i] = true;
+                queue[tail++] = i;
+            }
+        };
+        if (pursue) {
+            for (int i : info.rivals.empty() ? info.contacts : info.rivals) enqueue(i);
+        } else {
+            bool arrived=false;
+            for (int i : info.own) if (distance(middle,i) <= 1) arrived=true;
+            if(arrived){
+                if(!campaign)return;
+                // Keep exploring after contact is lost. Pick a distant
+                // uncharted region, never inspect hidden owners or armies.
+                int goal=-1,furthest=0;
+                for(int i=0;i<N;++i)if(w.inside(i)&&!(w.tiles[i].seen&(1<<me))){
+                    int d=distance(i,w.home(me));
+                    if(d>furthest){goal=i;furthest=d;}
+                }
+                if(goal<0)return;
+                enqueue(goal);
+            }else{
+                enqueue(middle);
+                for (int j : neighbors(middle)) enqueue(j);
+            }
+        }
+        for (int head=0;head<tail;++head) {
+            const int j = queue[head];
+            for (int i : neighbors(j)) {
+                if (visited[i] || !w.inside(i)) continue;
+                const auto& t = w.tiles[i];
+                if (info.seen[i] && t.owner == me) {
+                    if (!info.seen[j] || w.tiles[j].owner >= 0 || info.danger[i]) continue;
+                    if (t.army >= 2) offer(90,AdvanceLine,i,j);
+                    else {
+                        for (int origin : info.own) {
+                            if (moved[origin] || info.danger[origin] || w.tiles[origin].army < 3) continue;
+                            int bonus = troops(w.tiles[origin],Scout) ? 3 : 0;
+                            offer(88+bonus,March,origin,i);
+                        }
+                        offer(86,t.pop ? Muster : Fortify,i);
+                    }
+                    if (best.priority >= 86) return;
+                } else if (info.seen[i] && t.owner >= 0) {
+                    if (pursue && !w.ally(me,t.owner) && !w.links[me][t.owner].peace) enqueue(i);
+                } else enqueue(i);
+            }
+        }
+    }
+
+    // Reinforcements can be several turns behind the front on a vast map.
+    // Trace supply routes through friendly territory, then move the largest
+    // reserve column as many steps as the same player order permits.
+    void reinforce() {
+        if (!campaign || w.cols == widths[0] || info.contacts.empty() || best.priority >= 132) return;
+        std::array<int,N> next;
+        next.fill(-1);
+        std::array<int,N> queue;
+        int tail = 0;
+        for (int i : info.own) if (info.danger[i] && w.tiles[i].army < 24) {
+            next[i] = i;
+            queue[tail++] = i;
+        }
+        for (int n=0;n<tail;++n) {
+            const int i = queue[n];
+            for (int j : neighbors(i)) if (next[j] < 0 && w.tiles[j].owner == me) {
+                next[j] = i;
+                queue[tail++] = j;
+            }
+            const auto& t = w.tiles[i];
+            if (info.danger[i] || t.army < 8) continue;
+            const int priority = 100+std::min(30,t.army+troops(t,Gun));
+            if (priority <= best.priority) continue;
+            int dest = i;
+            for (int k=moveRange(w,i,-1);k>0;--k) dest = next[dest];
+            if (next[dest] != dest && t.army < w.tiles[dest].army/2) continue;
+            offer(priority,March,i,dest);
         }
     }
 
@@ -313,7 +481,10 @@ void computer(World& w) {
         Planner plan(w, info, aim, conversions);
         for (int i : info.own) plan.territory(i);
         plan.diplomacy();
+        for (int i : info.own) plan.develop(i);
         for (int i : info.own) plan.march(i, moved);
+        plan.reinforce();
+        plan.expedition(moved);
         const auto& pick = plan.best;
         if (pick.i < 0 || !act(w, pick.kind, pick.i, pick.j).empty()) break;
         if (pick.kind == March) moved[pick.j] = true;

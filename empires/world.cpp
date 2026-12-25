@@ -20,21 +20,26 @@ const Item projects[Projects]={
     {"Residences","+5 housing, +1 loyalty",30,Irrigation},
     {"Port","+6 credits and +2 food on coast",46,Sailing},
     {"Power grid","+5 work, +3 science",66,Electricity},
-    {"Regiment","Add troops to this garrison",20,-1},
+    {"Infantry","Affordable foot soldiers. Hold the line.",20,-1},
     {"Orbital station","First space step, +8 science",146,Rocketry},
     {"Lunar base","Second space step, +5 ore",204,Fusion},
-    {"Colony ship","Reach a new star and win",360,Fusion}
+    {"Colony ship","Reach a new star and win",360,Fusion},
+    {"Scouts","Fast riders. Reveal 3 hexes. Hunt rangers and guns.",16,-1},
+    {"Rangers","Counter infantry. Strong in forests and hills.",20,-1},
+    {"Tanks","Break open ground. Vulnerable to guns.",34,Engines},
+    {"Artillery","Crush cities and tanks. Keep a defensive escort.",30,Steel},
+    {"Workers","Improve land. Captured if the garrison falls.",15,-1}
 };
 const Item techs[TechCount]={
     {"Irrigation","Residences and +1 food per city",32,-1},
     {"Metallurgy","Foundries and +1 ore per turn",35,-1},
     {"Writing","Academies, beliefs and scouting",42,-1},
     {"Navigation","Ports, remote coastal marches",68,Irrigation},
-    {"Steel","Stronger regiments and attacks",98,Tools},
+    {"Steel","Artillery and stronger infantry",98,Tools},
     {"Philosophy","Councils, sanctuaries and pacts",110,Writing},
     {"Banking","Exchanges and richer trade",130,Writing},
     {"Electricity","Power grids and +1 order",230,Steel},
-    {"Engines","March farther and hit harder",230,Steel},
+    {"Engines","Tanks and longer marches",230,Steel},
     {"Computing","Espionage and +3 science per city",360,Electricity},
     {"Rocketry","Build the orbital station",470,Engines},
     {"Fusion","Unlock the lunar base and colony",650,Computing},
@@ -77,13 +82,17 @@ static void sight(World& w){
     for(int i=0;i<N;++i){
         const auto& t=w.tiles[i];
         if(t.owner<0)continue;
-        int bits=mask(w,t.owner),radius=t.pop?3:1;
-        for(int j=0;j<N;++j)if(distance(i,j)<=radius)w.tiles[j].seen|=bits*17;
+        int bits=mask(w,t.owner),radius=(t.pop||troops(t,Scout))?3:1;
+        for(int y=max(0,i/Cols-radius);y<=min(w.rows-1,i/Cols+radius);++y)
+            for(int x=max(0,i%Cols-radius);x<=min(w.cols-1,i%Cols+radius);++x){
+                int j=y*Cols+x;if(distance(i,j)<=radius)w.tiles[j].seen|=bits*17;
+            }
     }
     for(auto& t:w.tiles)if(t.owner>=0)for(int s=0;s<w.players;++s)
         if(w.links[s][t.owner].intel)t.seen|=mask(w,s);
 }
 bool visible(const World& w,int s,int i){
+    if(!w.inside(i))return false;
     if(s<0)return true;
     auto& t=w.tiles[i];
     return (t.seen&(0x110<<s))||(t.owner>=0&&w.links[s][t.owner].intel>0);
@@ -95,7 +104,7 @@ int land(const World& w,int s){
     int n=0;for(auto& t:w.tiles)n+=t.owner==s;return n;
 }
 int capital(const World& w,int s){
-    if(w.tiles[starts[s]].owner==s&&w.tiles[starts[s]].pop)return starts[s];
+    if(w.tiles[w.home(s)].owner==s&&w.tiles[w.home(s)].pop)return w.home(s);
     int best=-1;
     for(int i=0;i<N;++i)if(w.tiles[i].owner==s&&w.tiles[i].pop&&(best<0||w.tiles[i].pop>w.tiles[best].pop))best=i;
     return best;
@@ -109,7 +118,78 @@ int capacity(const Tile& t){return 5+2*t.has(Farm)+5*t.has(House);}
 int growth(const Tile& t){return 9+4*t.pop;}
 int actionCount(const World& w,int s){return 4+(towns(w,s)>=3)+w.civ[s].knows(Electricity);}
 int recruit(const World& w,int s){auto& c=w.civ[s];return 4+2*c.knows(Steel)+(c.govt==3)+(s==2);}
-int price(const Tile& t){return max(0,(projects[t.project].cost-t.works)*3);}
+int troops(const Tile& t,int kind){
+    if(kind==Worker)return t.workers;
+    if(kind==Infantry){
+        int count=t.army;for(int n:t.specialists)count-=n;return count;
+    }
+    return kind>=Scout&&kind<=Gun?t.specialists[kind-1]:0;
+}
+int batch(const World& w,int s,int kind){
+    constexpr int numbers[]={0,3,3,2,2,1};
+    return kind==Infantry?recruit(w,s):numbers[kind];
+}
+int trainedKind(int p){
+    for(int k=0;k<Units;++k)if(training[k]==p)return k;
+    return -1;
+}
+static bool room(const World& w,const Tile& t,int k){
+    return k==Worker?t.workers<6:t.army+batch(w,t.owner,k)<=99;
+}
+int deployable(const Tile& t,int k){
+    if(k==Worker)return t.workers>0;
+    return min(max(0,t.army-1),k<0?t.army:troops(t,k));
+}
+int moveRange(const World& w,int i,int kind){
+    auto& t=w.tiles[i];
+    int reach=w.civ[w.active].knows(Engines)?7:4;
+    if(t.improvement==Road)reach+=2;
+    if(kind==Scout||(kind<0&&deployable(t,Scout)==deployable(t)))reach+=3;
+    return reach;
+}
+// Split garrisons without converting one troop class into another. Keep an
+// infantry guard when marching all ranks. Losses use largest remainders.
+using Ranks=std::array<int,Worker>;
+static Ranks lineup(const Tile& t){
+    Ranks r{};for(int k=0;k<Worker;++k)r[k]=troops(t,k);return r;
+}
+static int count(const Ranks& r){int n=0;for(int value:r)n+=value;return n;}
+static Ranks portion(Ranks r,int n){
+    int total=count(r);if(total<=n)return r;
+    Ranks rem{};
+    for(int k=0;k<Worker;++k){rem[k]=r[k]*n%total;r[k]=r[k]*n/total;}
+    for(int left=n-count(r);left>0;--left){
+        int best=int(std::max_element(rem.begin(),rem.end())-rem.begin());
+        ++r[best];rem[best]=-1;
+    }
+    return r;
+}
+static Ranks column(const Tile& t,int kind,int limit=99){
+    int n=min(deployable(t,kind),limit);
+    if(kind>=0){
+        Ranks r{};if(kind<Worker)r[kind]=n;return r;
+    }
+    auto r=lineup(t);
+    for(auto& v:r)if(v){--v;break;}
+    return portion(r,n);
+}
+static void applyRanks(Tile& t,const Ranks& r,int direction=1){
+    t.army+=direction*count(r);
+    for(int k=Scout;k<=Gun;++k)t.specialists[k-1]+=direction*r[k];
+}
+static void retain(Tile& t,int n){
+    auto r=portion(lineup(t),n);
+    t.army=0;t.specialists={};applyRanks(t,r);
+}
+static void transfer(Tile& from,Tile& to,int kind,int limit=99){
+    auto r=column(from,kind,min(limit,99-to.army));
+    int n=count(r);if(!n)return;
+    to.veteran=(to.veteran*to.army+from.veteran*n+n/2)/(to.army+n);
+    applyRanks(to,r);applyRanks(from,r,-1);
+    if(from.army==1)from.veteran=0;
+    if(from.ready>=0&&!troops(from,from.ready))from.ready=-1;
+}
+int price(const World& w,const Tile& t){return max(0,(workCost(w,t.project)-t.works)*3);}
 static int routes(const World& w,int s){
     int n=0;for(int i=0;i<w.players;++i)n+=w.links[s][i].trade>0;return n;
 }
@@ -122,17 +202,23 @@ Yield output(const World& w,int i){
     y.ore=(t.resource==2)+(t.terrain==2&&city);
     y.culture=t.resource==3;
     y.science=t.resource==4;
-    if(!city){if(t.disaster)return {};return y;}
-    int fields=0,industry=0,rare=0;
+    if(!city){
+        if(t.disaster)return {};
+        if(t.improvement==Quarry)y.ore+=2;
+        if(t.improvement==Road)y.money+=2;
+        return y;
+    }
+    int fields=0,industry=0,rare=0,farms=0,lumber=0;
     for(int j:nearTiles(i)){
         auto& b=w.tiles[j];if(b.owner!=s||b.disaster)continue;
         fields+=(b.terrain==0)+(b.resource==1)*2;
         industry+=b.terrain==1||b.terrain==2;
         rare+=b.resource==4;
+        farms+=b.improvement==Crops;lumber+=b.improvement==Sawmill;
     }
-    y.food=3+(t.terrain==0)+2*(t.resource==1)+min(3,fields)+(s==1)+(c.faith==1)*2+
+    y.food=3+2*farms+(t.terrain==0)+2*(t.resource==1)+min(3,fields)+(s==1)+(c.faith==1)*2+
         c.knows(Irrigation)+(active?3*t.has(Farm)+2*t.has(Harbor):0)-t.pop/2;
-    y.work=2+t.pop/2+min(3,industry)+(c.govt==1)*2+(s==2)+(active?4*t.has(Mill)+5*t.has(Grid):0);
+    y.work=2+2*lumber+t.pop/2+min(3,industry)+(c.govt==1)*2+(s==2)+(active?4*t.has(Mill)+5*t.has(Grid):0);
     y.money=t.pop*(1+c.tax)/2+1+(s==0)+(c.faith==3)*2+(active?(5+2*routes(w,s))*t.has(Market)+6*t.has(Harbor):0);
     y.science+=2+t.pop/3+(s==3)*2+(c.faith==2)*2+3*c.knows(Computing)+(active?(6+rare)*t.has(School)+3*t.has(Grid):0);
     y.culture+=1+(c.govt==2)*2+(active?5*t.has(Temple):0);
@@ -150,28 +236,29 @@ Yield output(const World& w,int i){
     return y;
 }
 Yield income(const World& w,int s){
-    auto& c=w.civ[s];int troops=0;
+    auto& c=w.civ[s];int upkeep=0;
     Yield y{0,0,4+routes(w,s)*(8+4*c.knows(Banking)),1+int(c.knows(Tools))+5*(c.stage>=2),2+8*(c.stage>=1),0};
     for(int i=0;i<N;++i)if(w.tiles[i].owner==s){
-        auto a=output(w,i);troops+=w.tiles[i].army;
+        auto a=output(w,i);const auto& g=w.tiles[i];
+        upkeep+=g.army+2*troops(g,Tank)+troops(g,Gun);
         y.food+=a.food;y.work+=a.work;y.money+=a.money;y.ore+=a.ore;y.science+=a.science;y.culture+=a.culture;
     }
-    y.money-=troops/6;
+    y.money-=upkeep/6;
     return y;
 }
-void start(World& w,int seed,int climate,int players,int humans,bool teams,int difficulty){
-    w=World{};w.rng=w.seed=max(seed,1);w.climate=clamp(climate,0,2);w.teams=teams;
+void start(World& w,int seed,int climate,int players,int humans,bool teams,int difficulty,int size){
+    w=World{};w.layout(clamp(size,0,2));w.rng=w.seed=max(seed,1);w.climate=clamp(climate,0,2);w.teams=teams;
     w.players=teams?4:clamp(players,2,4);w.humans=clamp(humans,1,w.players);w.difficulty=clamp(difficulty,0,2);
     generate(w);
     for(int s=0;s<w.players;++s){
-        auto& t=w.tiles[starts[s]];
-        t.owner=s;t.pop=3;t.army=10;t.name=s;t.loyalty=83;
-        for(int j:nearTiles(starts[s]))if(w.tiles[j].terrain!=6&&w.tiles[j].owner<0){
+        auto& t=w.tiles[w.home(s)];
+        t.owner=s;t.pop=3;t.army=10;t.specialists={2,2,0,0};t.workers=1;t.name=s;t.loyalty=83;
+        for(int j:nearTiles(w.home(s)))if(w.tiles[j].terrain!=6&&w.tiles[j].owner<0){
             w.tiles[j].owner=s;w.tiles[j].army=1;
         }
-        for(int j=0;j<N;++j)if(distance(starts[s],j)<=5)w.tiles[j].seen|=mask(w,s);
+        for(int j=0;j<N;++j)if(w.inside(j)&&distance(w.home(s),j)<=5)w.tiles[j].seen|=mask(w,s);
         w.civ[s].focus=int(roll(w,6));w.civ[s].research=s==2?Tools:s==3?Writing:Irrigation;
-        notify(w,s,cityName(t)+" founded. Expand, then settle a second city.");
+        notify(w,s,cityName(t)+" founded. Select a worker or a troop type, then right-click a destination.");
     }
     sight(w);
 }
@@ -182,18 +269,24 @@ static string cost(const Nation& c,int cash,int ore=0){
     if(c.ore<ore)return "Need "+to_string(ore)+" ore";
     return "";
 }
-static bool road(const World& w,int a,int b,int range){
-    if(distance(a,b)>range)return false;
-    std::vector<int> layer{a};bool seen[N]{};seen[a]=true;
-    for(int step=0;step<range;++step){
+std::vector<int> marchPath(const World& w,int a,int b,int range){
+    if(distance(a,b)>range)return {};
+    std::vector<int> layer{a};
+    int previous[N]{};previous[a]=a+1; // zero means unvisited
+    for(int step=0;step<range&&!layer.empty();++step){
         std::vector<int> next;
-        for(int from:layer)for(int to:nearTiles(from))if(!seen[to]&&w.tiles[to].owner==w.active){
-            if(to==b)return true;
-            seen[to]=true;next.push_back(to);
+        for(int from:layer)for(int to:nearTiles(from))if(!previous[to]&&w.tiles[to].owner==w.active){
+            previous[to]=from+1;
+            if(to==b){
+                std::vector<int> path{b};
+                for(int i=b;i!=a;i=previous[i]-1)path.push_back(previous[i]-1);
+                std::reverse(path.begin(),path.end());return path;
+            }
+            next.push_back(to);
         }
         layer=std::move(next);
     }
-    return false;
+    return {};
 }
 static int advocates(const World& w,int s){
     int n=0;for(int i=0;i<w.players;++i)if(!w.ally(i,s)&&w.links[s][i].peace&&w.links[s][i].trade)++n;
@@ -211,10 +304,10 @@ int goal(const World& w,int s,int end){
     for(auto& t:w.tiles)labs+=t.owner==s&&t.has(School)&&!t.damage;
     switch(end){
     case Domination:return 100-(living*100/max(1,enemies));
-    case Wealth:return min(towns(w,s)*100/3,min(100,c.money*100/2100));
-    case Science:return min(100,min(labs*25,c.knows(Stars)?100:c.research==Stars?80+min(19,c.studied/80):c.era*16));
-    case Culture:return min(100,c.culture/13);
-    case Council:return min(advocates(w,s)*100/max(1,min(2,living)),min(100,c.favor));
+    case Wealth:return min(towns(w,s)*100/3,min(100,c.money*100/w.scaled(2100)));
+    case Science:return min(100,min(labs*25,c.knows(Stars)?100:c.research==Stars?80+min(19,c.studied/w.scaled(80)):c.era*16));
+    case Culture:return min(100,c.culture*100/w.scaled(1300));
+    case Council:return min(advocates(w,s)*100/max(1,min(2,living)),min(100,c.favor*100/w.scaled(100)));
     case Space:return c.stage*100/3;
     default:return min(100,w.round*100/Limit);
     }
@@ -223,7 +316,7 @@ static void victory(World& w,int s){
     if(w.winner>=0||!towns(w,s))return;
     for(int end=0;end<Legacy;++end)if(goal(w,s,end)>=100){w.winner=s;w.ending=end;return;}
 }
-std::string check(const World& w,Action a,int i,int j){
+std::string check(const World& w,Action a,int i,int j,int kind){
     const int s=w.active;auto& c=w.civ[s];
     if(w.winner!=-1)return "Campaign complete";
     if(i<0||i>=N||j<0||j>=N)return "Choose a target";
@@ -257,20 +350,42 @@ std::string check(const World& w,Action a,int i,int j){
         return !link.intel?"Gather intelligence first":link.peace?"Peace pact active":cost(c,55);
     }
     auto& t=w.tiles[i];auto& b=w.tiles[j];
+    if(!w.inside(i))return "Outside this world";
     if(a==Survey){
         if(!c.knows(Writing))return "Requires Writing";
         if(!(t.seen&(1<<s)))return "Explore closer first";
         return cost(c,8);
     }
     if(t.owner!=s)return "Select your territory first";
-    if(a==Claim||a==March||a==Assault||a==Delegate||a==Convert){
+    if(a==Improve){
+        if(!t.workers)return "Send a worker here";
+        if(t.pop||t.terrain==6)return "Choose land outside a city";
+        if(t.disaster)return "Wait for the storm to end";
+        if(j<Crops||j>Road)return "Choose an improvement";
+        if(t.improvement)return "Land already improved";
+        if(j==Crops&&t.terrain!=0&&t.terrain!=4&&t.resource!=1)return "Needs grass, coast or grain";
+        if(j==Quarry&&t.terrain!=2&&t.terrain!=3&&t.resource!=2&&t.resource!=4)return "Needs hills, dunes or ore";
+        if(j==Sawmill&&t.terrain!=1)return "Needs forest";
+        if(j==Crops||j==Sawmill){
+            bool city=false;
+            for(int h:nearTiles(i))if(w.tiles[h].owner==s&&w.tiles[h].pop)city=true;
+            if(!city)return "Needs an adjacent city";
+        }
+        return cost(c,8);
+    }
+    if(a==Claim||a==AdvanceLine||a==March||a==MoveWorker||a==Assault||a==Delegate||a==Convert){
+        if(!w.inside(j))return "Outside this world";
+        if(a==MoveWorker){
+            if(!t.workers)return "Select a worker";
+            if(b.workers>=6)return "Worker limit reached";
+        }else if(a!=Convert&&(kind< -1||kind>=Worker))return "Select military units";
         if(i==j||b.terrain==6)return "Choose another land hex";
-        if(a==March){
-            if(t.army<2)return "Leave one guard behind";
-            if(b.owner!=s)return "March within your borders";
-            if(b.army>=99)return "Destination full";
+        if(a==March||a==MoveWorker){
+            if(a==March&&!deployable(t,kind))return "Leave one guard behind";
+            if(b.owner!=s)return "Move within your borders";
+            if(a==March&&b.army>=99)return "Destination full";
             if(c.knows(Sailing)&&t.has(Harbor)&&b.has(Harbor))return "";
-            return road(w,i,j,c.knows(Engines)?7:4)?"":"Need a connected road or two ports";
+            return !marchPath(w,i,j,moveRange(w,i,a==MoveWorker?Worker:kind)).empty()?"":"Out of reach. Use friendly land or two ports";
         }
         if(!visible(w,s,j))return "Scout the target first";
         if(a==Convert){
@@ -281,14 +396,14 @@ std::string check(const World& w,Action a,int i,int j){
             return c.culture>=10?"":"Need 10 culture";
         }
         if(distance(i,j)!=1)return "Choose an adjacent tile";
-        if(a==Claim){
+        if(a==Claim||a==AdvanceLine){
             if(b.owner>=0||b.army)return "Territory defended";
-            if(t.army<2)return "Need at least two troops";
+            if(!deployable(t,kind))return "Need troops plus one guard";
             return cost(c,12);
         }
         if(w.ally(s,b.owner)||(!b.army&&b.owner<0))return "Target a defended rival hex";
         if(b.owner>=0&&w.links[s][b.owner].peace)return "Peace pact active";
-        if(t.army<3)return "Need at least three troops";
+        if(deployable(t,kind)<2)return "Send two troops and leave a guard";
         return a==Delegate?cost(c,12):"";
     }
     if(a==Rally){
@@ -308,40 +423,60 @@ std::string check(const World& w,Action a,int i,int j){
         if(j<1||j>=Projects||t.has(j))return "Already built";
         if(t.damage)return "Repair the city first";
         if(j==Harbor&&!coast(w,i))return "Coastal cities only";
-        if(j>=Station){
+        int k=trainedKind(j);
+        if(k>=0&&!room(w,t,k))return k==Worker?"Six workers here already":"Move troops out first";
+        if(j>=Station&&j<=Colony){
             if(c.stage!=j-Station)return "Complete space stages in order";
             for(auto& q:w.tiles)if(&q!=&t&&q.owner==s&&q.project==j)return "In progress elsewhere";
             if(j==Colony&&c.ore<40)return "Reserve 40 ore to start";
         }
         return missing(c,projects[j].need);
     }
-    if(a==Rush)return !t.project||t.damage?"No active project":cost(c,price(t));
-    if(a==Muster)return t.army>=99?"Garrison full":cost(c,24,3);
+    if(a==Rush){
+        int k=trainedKind(t.project);
+        if(k>=0&&!room(w,t,k))return "Make space in this city first";
+        return !t.project||t.damage?"No active project":cost(c,price(w,t));
+    }
+    if(a==Muster)return !room(w,t,Infantry)?"Garrison full":cost(c,24,3);
     if(a==Festival)return t.loyalty>=100?"Loyalty at maximum":cost(c,16);
     if(a==Repair)return t.damage?cost(c,12):"No damage";
     return "Unknown order";
 }
-Fight forecast(const World& w,int from,int to){
+// Tenths of a strength point. A counter bonus is capped by targets present,
+// so one archer cannot make an entire enemy cavalry stack stronger.
+static int power(const Ranks& own,const Ranks& foe,const Tile& field,bool attack){
+    bool rough=field.terrain==1||field.terrain==2;
+    int foot=own[Infantry]*10;
+    int horse=own[Scout]*(attack?9:7)+9*min(own[Scout],foe[Ranger]+foe[Gun]);
+    int bows=own[Ranger]*(rough?16:11)+5*min(own[Ranger],foe[Infantry]);
+    int tanks=own[Tank]*(rough?21:attack?40:32)+6*min(own[Tank],foe[Ranger]);
+    int guns=own[Gun]*(attack?(field.pop?43:16):8)+20*min(own[Gun],foe[Tank]);
+    return foot+horse+bows+tanks+guns;
+}
+Fight forecast(const World& w,int from,int to,int kind){
     auto& a=w.tiles[from];auto& b=w.tiles[to];auto& c=w.civ[w.active];
-    int atk=max(1,(a.army-1)*(10+2*c.knows(Steel)+2*c.knows(Engines)+2*(c.govt==3)+a.veteran)/10);
-    int def=max(1,b.army+b.pop+(b.has(Fort)&&!b.damage?9:0)+(b.terrain==2?3:b.terrain==1?2:0));
-    def=def*(10+b.veteran+(b.owner>=0&&w.civ[b.owner].knows(Steel)?2:0))/10;
-    return {from,to,atk,def,clamp(int(100.*atk*atk/(double(atk)*atk+double(def)*def)),3,97)};
+    auto attackers=column(a,kind),defenders=lineup(b);
+    int atk=max(1,(power(attackers,defenders,b,true)*(10+2*c.knows(Steel)+2*c.knows(Engines)+2*(c.govt==3)+a.veteran)+50)/100);
+    int terrain=b.pop+(b.has(Fort)&&!b.damage?9:0)+(b.terrain==2?3:b.terrain==1?2:0);
+    int def=max(1,((power(defenders,attackers,b,false)+terrain*10)*(10+b.veteran+(b.owner>=0&&w.civ[b.owner].knows(Steel)?2:0))+50)/100);
+    return {from,to,atk,def,clamp(int(100.*atk*atk/(double(atk)*atk+double(def)*def)),3,97),kind};
 }
 static void take(World& w,int i,int s){
-    auto& t=w.tiles[i];int old=t.owner;t.owner=s;t.influence=0;t.pressure=-1;t.veteran=0;
+    auto& t=w.tiles[i];int old=t.owner;t.owner=s;t.ready=-1;t.influence=0;t.pressure=-1;t.veteran=0;
     if(t.pop){t.loyalty=43;t.governor=false;t.project=0;t.works=0;t.damage=2;}
     if(old>=0&&!towns(w,old)){
-        for(auto& b:w.tiles)if(b.owner==old){b.owner=-1;b.army=0;b.veteran=0;}
+        for(auto& b:w.tiles)if(b.owner==old){b.owner=-1;b.army=0;b.specialists={};b.workers=0;b.ready=-1;b.veteran=0;}
         for(int j=0;j<w.players;++j)w.links[old][j]=w.links[j][old]={};
         news(w,string(nations[old])+" has lost its last city.");
     }
     sight(w);
 }
 void battleResult(World& w,Fight f,bool won,int survivors,int damage){
-    if(!check(w,Assault,f.from,f.to).empty())return;
+    if(!check(w,Assault,f.from,f.to,f.kind).empty())return;
     auto& a=w.tiles[f.from];auto& b=w.tiles[f.to];
-    int s=w.active,d=b.owner,forces=a.army-1,remaining=max(won?1:0,forces*clamp(survivors,0,100)/100);
+    auto sent=column(a,f.kind);
+    int s=w.active,d=b.owner,forces=count(sent);
+    int remaining=max(won?1:0,(forces*clamp(survivors,0,100)+(won&&survivors>=90?50:0))/100);
     --w.ap;
     if(d>=0){
         auto& p=w.links[s][d];auto& q=w.links[d][s];
@@ -349,12 +484,18 @@ void battleResult(World& w,Fight f,bool won,int survivors,int damage){
     }
     string place=b.pop?cityName(b):string(terrainNames[b.terrain])+" "+to_string(f.to+1);
     if(b.pop&&(won||damage>=50)){b.pop=max(1,b.pop-1);b.damage=2;b.loyalty=max(5,b.loyalty-10);}
+    applyRanks(a,sent,-1);
     if(won){
-        int rank=min(3,a.veteran+1);a.army=1;a.veteran=0;b.army=remaining;
+        int rank=min(3,a.veteran+1);if(a.army==1)a.veteran=0;
+        retain(b,0);applyRanks(b,portion(sent,remaining));
         take(w,f.to,s);b.veteran=rank;
     }else{
-        a.army=1+remaining;b.army=max(1,b.army*(100-clamp(damage,0,100))/100);b.veteran=min(3,b.veteran+1);
+        applyRanks(a,portion(sent,remaining));
+        retain(b,max(1,b.army*(100-clamp(damage,0,100))/100));
+        b.veteran=min(3,b.veteran+1);sight(w);
     }
+    if(a.ready>=0&&!troops(a,a.ready))a.ready=-1;
+    if(b.ready>=0&&!troops(b,b.ready))b.ready=-1;
     notify(w,s,string(won?"Secured ":"Repelled at ")+place+". "+to_string(forces-remaining)+" troops lost.");
     notify(w,d,string(won?"Lost ":"Held ")+place+" against "+nations[s]+".");
     victory(w,s);
@@ -362,22 +503,41 @@ void battleResult(World& w,Fight f,bool won,int survivors,int damage){
 static void complete(World& w,Tile& t){
     int s=t.owner,id=t.project;auto& c=w.civ[s];
     if(!id)return;
-    if(id==Army)t.army=min(99,t.army+recruit(w,s));
-    else if(id>=Station){
+    int k=trainedKind(id);
+    if(k>=0){
+        if(!room(w,t,k)){
+            t.works=projects[id].cost;
+            notify(w,s,cityName(t)+" training on hold. Move units out.");return;
+        }
+        int n=batch(w,s,k);
+        if(k==Worker)t.workers+=n;
+        else{t.army+=n;if(k>Infantry)t.specialists[k-1]+=n;}
+        t.project=t.works=0;t.ready=k;
+        notify(w,s,cityName(t)+" deployed "+to_string(n)+" "+(k==Worker?"worker":unitNames[k])+".");
+        return;
+    }
+    if(id>=Station){
         ++c.stage;
         news(w,string(nations[s])+" completed "+projects[id].name+".");
     }else t.built|=1<<id;
     t.project=t.works=0;
     notify(w,s,cityName(t)+" completed "+projects[id].name+".");
 }
-string act(World& w,Action a,int i,int j){
-    auto error=check(w,a,i,j);if(!error.empty())return error;
+string act(World& w,Action a,int i,int j,int kind){
+    auto error=check(w,a,i,j,kind);if(!error.empty())return error;
     int s=w.active;auto& c=w.civ[s];auto& t=w.tiles[i];auto& b=w.tiles[j];
     if(a==Assault||a==Delegate){
-        Fight f=forecast(w,i,j);bool paid=a==Delegate;
+        Fight f=forecast(w,i,j,kind);bool paid=a==Delegate;
         if(paid)c.money-=12;
         bool won=int(roll(w,100))<min(98,f.odds+paid*12);
-        battleResult(w,f,won,won?40+f.odds/2+paid*8:10+f.odds/3+paid*10,won?100:15+f.odds/2+paid*8);
+        // A lone sentry cannot inflict a fixed percentage of casualties on a
+        // much larger column in a successful automated breakthrough.
+        int survival=won?40+f.odds/2+paid*8:10+f.odds/3+paid*10;
+        if(won&&f.attack>2*f.defense){
+            int loss=(50*f.defense+f.attack/2)/f.attack;
+            survival=max(survival,100-loss*(paid?2:3)/3);
+        }
+        battleResult(w,f,won,survival,won?100:15+f.odds/2+paid*8);
         return "";
     }
     if(a!=Research&&a!=Build)--w.ap;
@@ -389,14 +549,14 @@ string act(World& w,Action a,int i,int j){
     case Taxes:c.tax=i;break;
     case Survey:
         c.money-=8;
-        for(int k=0;k<N;++k)if(distance(i,k)<=3)w.tiles[k].seen|=mask(w,s)|(1<<(s+8));
+        for(int k=0;k<N;++k)if(w.inside(k)&&distance(i,k)<=3)w.tiles[k].seen|=mask(w,s)|(1<<(s+8));
         break;
     case Trade:case Peace:case Aid:case Sanction:case Spy:case Sabotage:{
         auto& p=w.links[s][i];auto& q=w.links[i][s];
         if(a==Trade||a==Peace){
-            int kind=a==Trade?1:2;
-            if(w.human(i)&&q.offer!=kind){
-                p.offer=kind;
+            int treaty=a==Trade?1:2;
+            if(w.human(i)&&q.offer!=treaty){
+                p.offer=treaty;
                 notify(w,i,string(nations[s])+" proposes "+(kind==1?"trade":"peace")+". Accept in Relations.");
                 notify(w,s,"Proposal sent to "+string(nations[i])+".");
                 break;
@@ -437,11 +597,15 @@ string act(World& w,Action a,int i,int j){
             t.project=j;t.works=0;
         }
         break;
-    case Rush:c.money-=price(t);complete(w,t);break;
-    case Claim:
-        c.money-=12;--t.army;b.army=1;b.owner=s;sight(w);break;
+    case Rush:c.money-=price(w,t);complete(w,t);break;
+    case MoveWorker:--t.workers;++b.workers;if(!t.workers&&t.ready==Worker)t.ready=-1;break;
+    case Improve:
+        c.money-=8;t.improvement=j;
+        notify(w,s,string(workNames[j])+" finished. "+benefits[j]+".");break;
+    case Claim:case AdvanceLine:
+        c.money-=12;transfer(t,b,kind,a==Claim?1:99);b.owner=s;sight(w);break;
     case Settle:{
-        c.money-=45;c.ore-=5;t.pop=1;t.loyalty=72;
+        c.money-=45;c.ore-=5;t.pop=1;t.loyalty=72;t.improvement=NoWork;
         t.name=s;
         for(auto& q:w.tiles)if(&q!=&t&&q.pop&&q.name%4==s)t.name=max(t.name,q.name+4);
         for(int k:nearTiles(i)){
@@ -450,22 +614,11 @@ string act(World& w,Action a,int i,int j){
         }
         notify(w,s,cityName(t)+" joined your nation.");sight(w);break;
     }
-    case March:{
-        int n=min(99-b.army,t.army-1);
-        b.veteran=(b.veteran*b.army+t.veteran*n+n/2)/(b.army+n);
-        b.army+=n;t.army-=n;if(t.army==1)t.veteran=0;
-        break;
-    }
+    case March:transfer(t,b,kind);sight(w);break;
     case Rally:
-        for(int k:nearTiles(i)){
-            auto& n=w.tiles[k];
-            if(n.owner==s&&n.army>1){
-                int troops=min(99-t.army,n.army-1);
-                t.veteran=(t.army*t.veteran+n.veteran*troops)/(t.army+troops);
-                t.army+=troops;n.army-=troops;if(n.army==1)n.veteran=0;
-            }
-        }break;
-    case Muster:c.money-=24;c.ore-=3;t.army=min(99,t.army+recruit(w,s));break;
+        for(int k:nearTiles(i))if(w.tiles[k].owner==s)transfer(w.tiles[k],t,-1);
+        sight(w);break;
+    case Muster:t.ready=Infantry;c.money-=24;c.ore-=3;t.army=min(99,t.army+recruit(w,s));break;
     case Fortify:c.money-=14;c.ore-=2;t.army+=2;break;
     case Festival:c.money-=16;t.loyalty=min(100,t.loyalty+25);break;
     case Repair:c.money-=12;t.damage=0;break;
@@ -486,8 +639,8 @@ static void turn(World& w,int s){
     c.favor+=advocates(w,s);
     if(c.research>=0){
         c.studied+=net.science;
-        if(c.studied>=techs[c.research].cost){
-            int k=c.research;c.studied-=techs[k].cost;c.tech|=1<<k;
+        if(c.studied>=scienceCost(w,c.research)){
+            int k=c.research;c.studied-=scienceCost(w,k);c.tech|=1<<k;
             c.era=max(c.era,k>=Fusion?5:k>=Computing?4:k>=Electricity?3:k>=Steel?2:1);
             notify(w,s,string("Discovered ")+techs[k].name+".");
             c.research=-1;
@@ -498,7 +651,8 @@ static void turn(World& w,int s){
     }
     for(int i=0;i<N;++i){
         auto& t=w.tiles[i];if(t.owner!=s)continue;
-        if(!c.money&&net.money<0&&t.army>1)--t.army;
+        t.ready=-1;
+        if(!c.money&&net.money<0&&t.army>1)retain(t,t.army-1);
         if(!t.disaster&&(t.resource==2||t.resource==4)){
             ++t.mined;
             if(t.mined==37)notify(w,s,string(resourceNames[t.resource])+" on hex "+to_string(i+1)+" runs out in five turns.");
@@ -529,7 +683,7 @@ static void turn(World& w,int s){
         if(t.damage){--t.damage;delta-=3;}
         else if(t.project){
             t.works+=y.work;
-            if(t.works>=projects[t.project].cost)complete(w,t);
+            if(t.works>=workCost(w,t.project))complete(w,t);
         }
         t.loyalty=clamp(t.loyalty+delta,0,100);
         if(t.loyalty<25&&delta<0)notify(w,s,cityName(t)+" risks revolt. Hold a festival.");
@@ -537,12 +691,12 @@ static void turn(World& w,int s){
             if(towns(w,s)>1){
                 notify(w,s,cityName(t)+" broke away.");take(w,i,-1);
             }else{
-                t.loyalty=30;t.army=max(1,t.army/2);c.money/=2;notify(w,s,"Capital unrest halved troops and credits.");
+                t.loyalty=30;retain(t,max(1,t.army/2));c.money/=2;notify(w,s,"Capital unrest halved troops and credits.");
             }
         }
     }
     for(auto& t:w.tiles)t.seen&=~(1<<(8+s));
-    victory(w,s);
+    sight(w);victory(w,s);
 }
 static void season(World& w){
     for(int i=0;i<w.players;++i)for(int j=0;j<w.players;++j){
@@ -563,7 +717,7 @@ static void season(World& w){
             if(w.round%18==0){
                 w.civ[t.owner].money+=38;notify(w,t.owner,"A trade fair in "+cityName(t)+" earned 38 credits.");
             }else{
-                for(int i=0;i<N;++i)if(distance(where,i)<=2)w.tiles[i].disaster=3;
+                for(int i=0;i<N;++i)if(w.inside(i)&&distance(where,i)<=2)w.tiles[i].disaster=3;
                 if(w.round>=36&&t.terrain==0&&!t.has(Farm)){
                     t.terrain=w.climate==2?5:3;
                     notify(w,t.owner,cityName(t)+" lost its grassland. Terraces protect soil in future storms.");

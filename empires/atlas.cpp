@@ -22,6 +22,14 @@ constexpr int neighbor(int i,int edge){
 uint32_t hash32(uint32_t a){
     a^=a>>16; a*=0x7feb352du; a^=a>>15; a*=0x846ca68bu; return a^(a>>16);
 }
+float lerp(float a,float b,float t){return a+(b-a)*t;}
+float noise(int x,int y,int span,uint32_t seed){
+    int cx=x/span,cy=y/span;
+    float u=float(x%span)/span,v=float(y%span)/span;
+    u*=u*(3-2*u); v*=v*(3-2*v);
+    auto sample=[&](int a,int b){return float(hash32(seed+uint32_t(a+b*65537))&65535)/32768-1;};
+    return lerp(lerp(sample(cx,cy),sample(cx+1,cy),u),lerp(sample(cx,cy+1),sample(cx+1,cy+1),u),v);
+}
 struct Dice {
     uint32_t state;
     int roll(int sides){state+=0x9e3779b9u;return int(hash32(state)%sides);}
@@ -52,23 +60,28 @@ void generate(World& w){
     Dice rng{uint32_t(w.seed)};
     bool solid[N]{},reachable[N]{};
     int height[N]{},humidity[N]{};
-    for(int i=0;i<N;++i){
+    // Skip stride padding in the RNG stream so Classic worlds reproduce 1.0.
+    const bool expanded=w.cols>widths[0];
+    for(int i=0;i<N;++i)if(w.inside(i)){
         height[i]=rng.roll(200)-100;
         humidity[i]=rng.roll(200)-100;
     }
-    for(int i=0;i<N;++i){
+    for(int i=0;i<N;++i)if(w.inside(i)){
         int x=i%Cols,y=i/Cols;
-        int rim=std::min({x,Cols-1-x,y,Rows-1-y});
+        int rim=std::min({x,w.cols-1-x,y,w.rows-1-y});
         int level=height[i]*2;
         for(int e=0;e<6;++e){
             int n=neighbor(i,e);
             if(n>=0)level+=height[n];
         }
+        // A second frequency cuts bays and inland seas into the larger maps.
+        if(expanded)level+=int(330*noise(x,y,5,w.seed^0x715fu))-50;
         solid[i]=rim>0 && level+std::min(195,rim*136-218)+(w.climate==1?42:0)>0;
     }
-    int nexus=indexOf(8+rng.roll(3),5+rng.roll(3));
+    int nexus=indexOf(w.cols/2-1+rng.roll(3),w.rows/2-1+rng.roll(3));
     solid[nexus]=true;
-    for(int home:starts){
+    for(int side=0;side<Players;++side){
+        int home=w.home(side);
         int here=home;
         while(here!=nexus){
             solid[here]=true;
@@ -81,8 +94,13 @@ void generate(World& w){
             here=candidates[rng.roll(count)];
         }
         for(int e=0;e<6;++e)solid[neighbor(home,e)]=true;
-        int out=(home%Cols<Cols/2)?-1:1;
-        solid[home+2*out]=false;
+        int out=(home%Cols<w.cols/2)?-1:1;
+        for(int x=home%Cols+2*out;x>0&&x<w.cols-1;x+=out)solid[indexOf(x,home/Cols)]=false;
+        // No seat on a large world can be boxed in behind one narrow pass.
+        if(expanded)for(int k:{2,3}){
+            solid[home-k*out]=true;
+            solid[home+k*Cols*(home/Cols<w.rows/2?1:-1)]=true;
+        }
     }
     int queue[N]={nexus},tail=1;
     reachable[nexus]=true;
@@ -96,7 +114,7 @@ void generate(World& w){
     for(int i=0;i<N;++i){
         Tile& t=w.tiles[i]; t.resource=0;
         if(!reachable[i]){t.terrain=6;continue;}
-        int lat=std::abs(i/Cols-Rows/2);
+        int latitude=std::abs(i/Cols-w.rows/2)*294/(w.rows/2);
         int wet=humidity[i]*2,sea=0;
         for(int e=0;e<6;++e){
             int n=neighbor(i,e);
@@ -104,9 +122,14 @@ void generate(World& w){
             if(n>=0)wet+=humidity[n];
         }
         int choice=rng.roll(100);
+        int ridge=height[i];
+        if(expanded){
+            ridge+=int(44*noise(i%Cols,i/Cols,4,w.seed^0x8723u));
+            wet+=int(156*noise(i%Cols,i/Cols,6,w.seed^0x65d1u));
+        }
         if(sea&&choice<45+7*sea)t.terrain=4;
-        else if(height[i]>53)t.terrain=2;
-        else if(lat*49+choice+(w.climate==2?124:0)>291)t.terrain=5;
+        else if(ridge>53)t.terrain=2;
+        else if(latitude+choice+(w.climate==2?124:0)>291)t.terrain=5;
         else if(wet<(w.climate==1?29:-168))t.terrain=3;
         else if(wet>63)t.terrain=1;
         else t.terrain=0;
@@ -116,15 +139,15 @@ void generate(World& w){
         }
         if(t.terrain==2&&t.resource==1)t.resource=2;
     }
-    for(int home:starts){
-        int out=(home%Cols<Cols/2)?-1:1;
+    for(int side=0;side<Players;++side){
+        int home=w.home(side),out=(home%Cols<w.cols/2)?-1:1;
         auto& h=w.tiles[home];
         h.terrain=0; h.resource=0;
         for(int e=0;e<6;++e)w.tiles[neighbor(home,e)].resource=0;
         w.tiles[home+out].terrain=4;
         w.tiles[home-out].terrain=0;
         w.tiles[home-out].resource=1;
-        int quarry=neighbor(home,home/Cols<Rows/2?3:0);
+        int quarry=neighbor(home,home/Cols<w.rows/2?3:0);
         w.tiles[quarry].terrain=2;w.tiles[quarry].resource=2;
     }
     w.tiles[nexus].resource=4;
@@ -134,10 +157,7 @@ void generate(World& w){
 namespace {
 using Microsoft::WRL::ComPtr;
 using Hue=unsigned;
-constexpr float radius=66.f, pad=radius*1.55f;
-constexpr Camera paper{pad,pad,radius};
-constexpr int width=int((Cols-.5f)*wide*radius+2*pad);
-constexpr int height=int((Rows-1)*1.5f*radius+2*pad);
+constexpr float radius=66.f;
 constexpr Hue water=0x103a50, ink=0x0b202c;
 constexpr Point corner[]={{0,-1},{wide/2,-.5f},{wide/2,.5f},{0,1},{-wide/2,.5f},{-wide/2,-.5f},{0,-1}};
 Point operator+(Point a,Point b){return {a.x+b.x,a.y+b.y};}
@@ -148,21 +168,14 @@ Hue mix(Hue a,Hue b,float k){
     return (((a&0xff00ff)*(256-f)+(b&0xff00ff)*f)&0xff00ff00)>>8 |
            (((a&0x00ff00)*(256-f)+(b&0x00ff00)*f)&0x00ff0000)>>8;
 }
-float lerp(float a,float b,float t){return a+(b-a)*t;}
-float noise(int x,int y,int span,uint32_t seed){
-    int cx=x/span,cy=y/span;
-    float u=float(x%span)/span,v=float(y%span)/span;
-    u*=u*(3-2*u); v*=v*(3-2*v);
-    auto sample=[&](int a,int b){return float(hash32(seed+uint32_t(a+b*65537))&65535)/32768-1;};
-    return lerp(lerp(sample(cx,cy),sample(cx+1,cy),u),lerp(sample(cx,cy+1),sample(cx+1,cy+1),u),v);
-}
 
 struct Pigment {
     // Keep a unique target identity even if the window recreates its device.
     ComPtr<ID2D1RenderTarget> key;
     std::array<int,N> biomes{};
-    int seed=-1;
-    ComPtr<ID2D1Bitmap> plate;
+    int seed=-1,cols=0,rows=0;
+    Camera paper;
+    ComPtr<ID2D1Bitmap> plate,details;
     ComPtr<ID2D1PathGeometry> hex;
     ComPtr<IDWriteTextFormat> font;
 };
@@ -217,12 +230,14 @@ struct Brush {
 // Distances from the coastline, sampled once per seed. Softened bends and
 // displaced shorelines keep the geographic art independent of the hex grid.
 struct Relief {
-    static constexpr int stride=4,nx=width/stride+2,ny=height/stride+2;
+    static constexpr int stride=4;
+    int nx,ny;
     std::vector<float> field;
-    explicit Relief(const World& w):field(nx*ny){
+    Relief(const World& w,const Camera& paper,int width,int height)
+        :nx(width/stride+2),ny(height/stride+2),field(nx*ny){
         for(int y=0;y<ny;++y)for(int x=0;x<nx;++x){
             int i=pick(paper,float(stride*x),float(stride*y));
-            field[y*nx+x]=i>=0&&w.tiles[i].terrain!=6?200.f:-200.f;
+            field[y*nx+x]=w.inside(i)&&w.tiles[i].terrain!=6?200.f:-200.f;
         }
         auto sweep=[&](int step){
             for(int i=step==1?0:nx*ny-1;i>=0&&i<nx*ny;i+=step){
@@ -253,19 +268,20 @@ struct Relief {
     }
 };
 
-std::vector<Hue> seaAndLand(const World& w){
-    Relief relief(w);
+std::vector<Hue> seaAndLand(const World& w,const Camera& paper,int width,int height){
+    Relief relief(w,paper,width,height);
     std::vector<Hue> pixels(width*height);
+    const float toWorld=radius/paper.r;
     constexpr Hue colorsByLand[]={0x97ac66,0x578e60,0xa19777,0xd6ad66,0xc2b679,0xabc2ba,0xc9bd83};
     const uint32_t seed=uint32_t(w.seed);
     for(int y=0;y<height;++y)for(int x=0;x<width;++x){
         float broad=noise(x,y,79,seed),n=noise(x,y,23,seed),s=noise(x,y,7,seed);
         float grit=float(hash32(uint32_t(y*width+x))&255)/128.f-1;
-        float d=relief.value(x,y)+broad*4+n*4+s*2+grit*1.2f;
+        float d=relief.value(x,y)*toWorld+broad*4+n*4+s*2+grit*1.2f;
         Hue c;
         if(d>0){
             int i=pick(paper,x+.45f,y+.5f);
-            int land=i<0?6:w.tiles[i].terrain;
+            int land=w.inside(i)?w.tiles[i].terrain:6;
             c=colorsByLand[land];
             float shimmer=broad*.18f+n*.09f+s*.06f+grit*.066f;
             c=shimmer<0?mix(c,0x224f44,-shimmer):mix(c,0xffef9c,shimmer);
@@ -291,6 +307,9 @@ std::vector<Hue> seaAndLand(const World& w){
 
 // Detail sprites use the same north-west light for hills, foliage and roofs.
 void pine(Brush& b,float x,float y,float h,bool snow,float v){
+    if(b.scale>1.45f){
+        b.poly(0x15352e,{{x-.12f*h,y},{x+.72f*h,y+.3f*h},{x+.56f*h,y+.06f*h},{x+.08f*h,y-.12f*h}},.36f);
+    }
     b.oval(x+h*.22f,y+h*.05f,h*.45f,h*.16f,0x112f30,.39f);
     b.line(x,y-h*.24f,x,y,0x503c2b,h*.11f);
     Hue dark=mix(0x123d3e,0x26573d,v),lit=mix(0x49845b,0xa8bf5a,v);
@@ -299,6 +318,11 @@ void pine(Brush& b,float x,float y,float h,bool snow,float v){
     b.poly(lit,{{x,y-h},{x-h*.03f,y-h*.38f},{x-h*.29f,y-h*.18f}});
     b.poly(mix(lit,dark,.58f),{{x,y-h},{x+h*.25f,y-h*.41f},{x-h*.04f,y-h*.31f}});
     b.poly(lit,{{x,y-h},{x-h*.22f,y-h*.42f},{x,y-h*.54f}});
+    if(b.scale>1.45f){
+        b.line(x-h*.27f,y-h*.2f,x-h*.08f,y-h*.7f,0xecffc9,.23f,.65f);
+        b.line(x-h*.2f,y-h*.43f,x,y-h*.54f,dark,.33f,.66f);
+        b.line(x,y-h*.54f,x+h*.16f,y-h*.44f,dark,.42f,.77f);
+    }
 }
 void peak(Brush& b,float x,float y,float h,bool ice){
     Hue face=ice?0x9abac0:0x796f59;
@@ -309,9 +333,33 @@ void peak(Brush& b,float x,float y,float h,bool ice){
     b.poly(ice?0xd9efec:0xa49b7f,{{x-h*.02f,y-h*.6f},{x-h*.07f,y-h*.26f},{x-h*.38f,y-h*.01f}});
     b.poly(0xf4f2d9,{{x,y-h},{x+h*.22f,y-h*.65f},{x,y-h*.77f},{x-h*.03f,y-h*.66f},{x-h*.07f,y-h*.73f},{x-h*.24f,y-h*.56f}});
     b.poly(0xadc0bd,{{x,y-h},{x+h*.15f,y-h*.82f},{x+h*.31f,y-h*.6f},{x+h*.15f,y-h*.72f},{x+h*.14f,y-h*.67f}});
+    if(b.scale>1.45f){
+        b.poly(ice?0x8eb2be:0x998c73,{{x+h*.12f,y-h*.48f},{x+h*.31f,y-h*.45f},{x+h*.6f,y-h*.04f},{x+h*.3f,y-h*.18f}},.55f);
+        b.poly(ice?0xdfece7:0xcdbd9b,{{x-h*.21f,y-h*.21f},{x-h*.29f,y-h*.24f},{x-h*.45f,y-h*.02f},{x-h*.28f,y-h*.14f}},.72f);
+        b.line(x-h*.34f,y-h*.52f,x-h*.8f,y-h*.03f,0xfffbdf,.48f,.61f);
+        b.line(x-h*.21f,y-h*.48f,x,y-h,0xfffbdf,.55f,.68f);
+    }
 }
-void landscape(Brush& b,int terrain,int resource,Dice d){
-    b.scale=1;
+void groundDetail(Brush& b,int terrain,Dice d){
+    // Repeated fine marks break up the enlarged base texture at field scale.
+    float alpha=std::min(1.f,(b.scale-1.45f)*.68f);
+    if(alpha<=0)return;
+    for(int j=0;j<112;++j){
+        float y=d.vary(58),x=d.vary(std::min(53.f,(62-std::abs(y))*wide));
+        if(terrain==6){
+            b.line(x,y,x+d.unit()*5,y-.18f,0xd3fff1,.23f,alpha*d.unit()*.48f);
+        }else if(terrain<2&&j%5==0){
+            b.line(x,y,x+1.3f,y-1.2f,0x24573f,.3f,alpha*.66f);
+            b.line(x,y,x-.5f,y-1.8f,0x24573f,.32f,alpha*.74f);
+            b.line(x-.32f,y,x-.82f,y-1.74f,0xfff7b8,.28f,alpha*.82f);
+        }else{
+            float length=.32f+d.unit();
+            b.oval(x,y,length,.25f,0x25443a,alpha*.38f);
+            b.line(x-length,y-.33f,x+length*.14f,y-.33f,0xfff3ce,.34f,alpha*.67f);
+        }
+    }
+}
+void landscape(Brush& b,int terrain,Dice d){
     if(terrain==6){
         for(int i=0;i<20;++i){
             float x=d.vary(48),y=d.vary(39);
@@ -355,6 +403,8 @@ void landscape(Brush& b,int terrain,int resource,Dice d){
             b.line(x,y+1,x+5,y-3,0xfffbdf,1.6f);
         }
     }
+}
+void features(Brush& b,int resource,Dice d){
     if(resource==1){
         b.poly(0xb89035,{{-35,-7},{-6,-12},{13,7},{-16,13}},.9f);
         for(int j=0;j<7;++j){
@@ -384,34 +434,75 @@ void landscape(Brush& b,int terrain,int resource,Dice d){
         }
     }
 }
-int biome(const Tile& t){return t.terrain+8*t.resource;}
-
-void bake(Pigment& cache,Brush& b,IDWriteFactory* fonts,const World& w){
-    cache=Pigment{};
-    cache.seed=w.seed;cache.key=b.rt;
-    for(int i=0;i<N;++i)cache.biomes[i]=biome(w.tiles[i]);
-    cache.hex=b.path(corner,6);
-    if(SUCCEEDED(fonts->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_BOLD,
-            DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,12,L"en-US",&cache.font))){
-        cache.font->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        cache.font->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        cache.font->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    }
-    auto pixels=seaAndLand(w);
-    auto format=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
-    if(FAILED(b.rt->CreateBitmap({width,height},pixels.data(),width*4,format,&cache.plate)))return;
+// Cache only reusable scenery at atlas zoom. Detail zoom redraws the same
+// silhouettes from vector paths, so trees and rocks stay sharp up close.
+constexpr int cell=168, motifs=10, variations=8;
+void motif(Brush& b,int id,int variation){
+    Dice dice{hash32(uint32_t(id*variations+variation))};
+    if(id<=6)landscape(b,id,dice);
+    else features(b,id==7?1:id-5,dice);
+}
+void scenery(Pigment& cache,Brush& b){
     ComPtr<ID2D1BitmapRenderTarget> layer;
-    if(FAILED(b.rt->CreateCompatibleRenderTarget(D2D1::SizeF(width,height),D2D1::SizeU(width,height),&layer)))return;
+    constexpr UINT x=cell*motifs,y=cell*variations;
+    if(FAILED(b.rt->CreateCompatibleRenderTarget(D2D1::SizeF(x,y),D2D1::SizeU(x,y),&layer)))return;
     Brush art(layer.Get());
     if(!art.paint)return;
     layer->BeginDraw();
-    layer->DrawBitmap(cache.plate.Get());
-    for(int i=0;i<N;++i){
-        art.origin=center(paper,i);
-        landscape(art,w.tiles[i].terrain,w.tiles[i].resource,{hash32(uint32_t(i)+uint32_t(w.seed)*557u)});
+    layer->Clear(D2D1::ColorF(0u,0.f));
+    for(int j=0;j<variations;++j)for(int i=0;i<motifs;++i){
+        art.origin={(i+.5f)*cell,(j+.5f)*cell};
+        motif(art,i,j);
     }
-    ComPtr<ID2D1Bitmap> merged;
-    if(SUCCEEDED(layer->EndDraw())&&SUCCEEDED(layer->GetBitmap(&merged)))cache.plate=merged;
+    if(SUCCEEDED(layer->EndDraw()))layer->GetBitmap(&cache.details);
+}
+void surface(Brush& b,const Pigment& cache,Point p,const Tile& t,int i,float r){
+    const int variation=hash32(uint32_t(i)+uint32_t(cache.seed)*557u)%variations;
+    if(r>94.f){
+        b.scale=r/radius;b.origin=p;
+        groundDetail(b,t.terrain,{hash32(i+uint32_t(cache.seed))});
+        b.scale=1;b.origin={};
+    }
+    auto draw=[&](int id){
+        if(r>94.f||!cache.details){
+            b.scale=r/radius;b.origin=p;
+            motif(b,id,variation);
+            b.origin={};b.scale=1;
+        }else{
+            float h=cell*.5f*r/radius,u=float(id*cell),v=float(variation*cell);
+            b.rt->DrawBitmap(cache.details.Get(),{p.x-h,p.y-h,p.x+h,p.y+h},1,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,D2D1::RectF(u,v,u+cell,v+cell));
+        }
+    };
+    draw(t.terrain);
+    if(t.resource==1||t.resource>=3)draw(t.resource==1?7:t.resource+5);
+}
+void bake(Pigment& cache,Brush& b,IDWriteFactory* fonts,const World& w){
+    if(cache.key.Get()!=b.rt){
+        cache=Pigment{};
+        cache.key=b.rt;
+        cache.hex=b.path(corner,6);
+        if(SUCCEEDED(fonts->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_BOLD,
+                DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,12,L"en-US",&cache.font))){
+            cache.font->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            cache.font->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            cache.font->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        }
+        scenery(cache,b);
+    }
+    cache.seed=w.seed;cache.cols=w.cols;cache.rows=w.rows;
+    for(int i=0;i<N;++i)cache.biomes[i]=w.tiles[i].terrain;
+    // A bounded seafloor/shore texture, independent of changing resources,
+    // avoids allocating a full high-resolution rendering of the vast world.
+    float span=std::min(3200.f,float(b.rt->GetMaximumBitmapSize()));
+    float r=std::min(radius,span/((w.cols-.5f)*wide+3.1f));
+    cache.paper={1.55f*r,1.55f*r,r};
+    UINT width=UINT((w.cols-.5f)*wide*r+2*cache.paper.x);
+    UINT height=UINT((w.rows-1)*1.5f*r+2*cache.paper.y);
+    auto pixels=seaAndLand(w,cache.paper,width,height);
+    auto format=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+    cache.plate.Reset();
+    b.rt->CreateBitmap({width,height},pixels.data(),width*4,format,&cache.plate);
 }
 
 
@@ -443,23 +534,66 @@ void deposit(Brush& b,Point at,int kind,float zoom){
     }
 }
 void tower(Brush& b,float x,float y,float widthX,float rise,Hue stone,Hue roof){
-    float half=widthX*.5f;
-    b.rect(x-half,y-rise,widthX,rise,stone);
-    b.rect(x+.06f*widthX,y-rise,widthX*.44f,rise,mix(stone,ink,.48f));
-    b.line(x-half,y,x+half,y,ink,1.3f,.7f);
-    b.poly(roof,{{x+half+1,y-rise},{x+.15f*widthX,y-rise-half*.8f},{x-half-1,y-rise}});
-    b.line(x-half-1,y-rise,x+half+1,y-rise,ink,1.4f);
-    b.rect(x-half+1,y-rise+1,1.5f,std::min(rise-2,3.f),0x244557);
-    b.rect(x+.18f*widthX,y-rise+1.5f,1.6f,std::min(rise-2,3.f),0xffeb9f);
+    float half=widthX*.5f,l=x-half,r=x+half,top=y-rise;
+    float spine=x+.15f*widthX,ridge=top-half*1.05f;
+    b.rect(l-.58f,top,widthX+1.16f,rise+.6f,ink);
+    b.rect(l,top,widthX,rise,stone);
+    b.rect(spine,top,r-spine,rise,mix(stone,ink,.48f));
+    b.rect(l,top,widthX,1.5f,ink,.3f);
+    b.poly(ink,{{r+1.75f,top+.65f},{spine,ridge-1},{l-1.75f,top+.65f}});
+    b.poly(roof,{{r+.6f,top},{spine,ridge},{l-.6f,top}});
+    b.poly(mix(roof,ink,.48f),{{r+.6f,top},{spine,ridge},{spine-1,top}});
+    b.line(l-.5f,top,spine,ridge,0xfff6d9,.42f,.8f);
+    b.line(l-1,top,r+1,top,ink,.82f);
+    b.rect(l+1,top+1.6f,1.5f,std::min(rise-2,3.f),0x244557);
+    b.rect(spine+.35f,top+1.7f,1.6f,std::min(rise-2,3.f),0xffeb9f);
+    if(b.scale<1.3f)return;
+    b.line(l+.2f,top+.5f,l+.2f,y,0xfffce6,.38f);
+    b.line(l,y-.65f,r,y-.65f,ink,.88f,.64f);
+    for(float floor=top+5.8f;floor<y-2;floor+=4.6f){
+        b.rect(l,floor-.82f,widthX,.68f,ink,.36f);
+        b.rect(l+1.1f,floor,1.4f,2,0x385664);
+        b.rect(spine+.36f,floor,1.5f,2,0xffda7e);
+        b.rect(spine-2.5f,floor,1.25f,2,0x385664);
+    }
+    float door=l+half*.7f;
+    b.oval(door,y-2.35f,1.1f,1.23f,ink);
+    b.rect(door-1.1f,y-2.35f,2.2f,2.35f,ink);
+    b.rect(door-.74f,y-2.25f,1.48f,2.1f,0x93633d);
+    b.line(door,y-2.24f,door,y-.15f,ink,.25f);
+    b.line(l+.3f,y-.15f,spine,y-.15f,0xffedbe,.28f);
+    for(int j=1;j<=3;++j){
+        float t=j*.23f,dx=(r+.6f-spine)*t;
+        b.line(spine-(spine-l)*t,ridge+(top-ridge)*t,spine+dx,ridge+(top-ridge)*t,ink,.23f,.46f);
+    }
 }
 // Breakaway cities keep a garrison, even after their old nation loses sight.
 Hue banner(const Tile& t){return t.owner<0?0xf0e7cc:colors[t.owner];}
 void town(Brush& b,Point p,const Tile& t,int era,float zoom,float time){
     b.origin=p; b.scale=zoom;
     Hue trim=banner(t),tile=mix(trim,0x194352,.42f);
+    if(zoom<.45f){
+        b.oval(0,0,29,13,ink);
+        b.rect(-19,-18,38,23,0xfff0bf);
+        b.rect(-7,-33,14,39,trim);
+        b.rect(-5,-9,10,17,ink);
+        return;
+    }
     b.oval(5,7,31,15,ink,.34f);
     b.oval(0,2,27,14,0x273744);
     b.oval(0,0,26,13,0x9d8f77);
+    if(zoom>1.3f){
+        b.oval(0,0,26,13,0xf5e1af);
+        b.oval(0,0,25,12,0x9d8f77);
+        for(int j=-5;j<=5;++j){
+            float y0=2.f*j,extent=std::sqrt(1-y0*y0/144)*24;
+            b.line(-extent,y0,extent,y0,0xf2cf95,.23f);
+        }
+        for(int j=0;j<22;++j){
+            float x0=26*std::cos(j*3.14159f/21),y0=13*std::sin(j*3.14159f/21);
+            b.line(x0,y0,x0,y0+2.5f,0x81918b,.28f);
+        }
+    }
     if(t.pop>=4||t.has(Market)){
         tower(b,-22,0,10,16,0xffecbb,tile);
         tower(b,20,-5,9,10,0xcbdde4,trim);
@@ -467,10 +601,17 @@ void town(Brush& b,Point p,const Tile& t,int era,float zoom,float time){
     tower(b,-12,2,13,17,0xceb993,tile);
     tower(b,10,2,14,t.pop>=6?23.f:14.f,0xe6e4d0,tile);
     tower(b,0,4,16,22,0xfaf5d5,trim);
-    b.line(0,-23,0,-37,ink,1.7f);
-    float flap=std::sin(time*2+p.x)*1.6f;
-    b.poly(0x172b34,{{0,-38},{17,-36+flap},{13,-32},{17,-28+flap},{0,-29}});
-    b.poly(trim,{{1,-37},{15,-35+flap},{11,-32},{14,-29+flap},{1,-30}});
+    b.line(0,-24,0,-39,ink,1.7f);
+    float flap=std::sin(time*2+t.name)*1.6f;
+    b.poly(0x172b34,{{0,-40},{17,-38+flap},{13,-34},{17,-30+flap},{0,-31}});
+    b.poly(trim,{{1,-39},{15,-37+flap},{11,-34},{14,-31+flap},{1,-32}});
+    if(zoom>1.3f){
+        b.line(-.38f,-26,-.38f,-39,0xffdb75,.58f);
+        b.oval(0,-40,1.4f,1.4f,ink);
+        b.oval(0,-40,1.04f,1.04f,0xffdc83);
+        b.poly(0xffffff,{{2,-35.4f},{4.5f,-38},{7,-35.4f},{4.5f,-33}});
+        b.poly(tile,{{3.5f,-35.4f},{4.5f,-36.5f},{5.5f,-35.4f},{4.5f,-34.4f}});
+    }
     tower(b,-15,8,9,9,0xd2c6a2,tile);
     tower(b,-5,10,11,8,0xf2dea7,trim);
     tower(b,8,10,10,8,0xc3c7b4,tile);
@@ -485,7 +626,7 @@ void town(Brush& b,Point p,const Tile& t,int era,float zoom,float time){
     }
     if(era>=3){
         for(int j=0;j<2;++j){
-            float x=6+j*10.f,h=25+(era-3)*5.f-j*6.f;
+            float x=7+j*10.f,h=25+(era-3)*3.f-j*6.f;
             b.rect(x,-h,9,h+3,0x2a4758);
             b.rect(x,-h,3,h+3,0x9bafaf);
             b.rect(x,-h,9,2,trim);
@@ -499,17 +640,53 @@ void town(Brush& b,Point p,const Tile& t,int era,float zoom,float time){
         b.line(10,10,26,4,0xf1dfb3,2);
         for(float x:{-24.f,22.f})tower(b,x,10,8,14,0xcccbb1,tile);
         b.rect(-4,10,8,7,ink);
+        if(zoom>1.3f){
+            for(int j=-2;j<=2;++j)b.line(1.35f*j,11,1.35f*j,17,0x97866b,.58f);
+            b.line(-3,13,3,13,0xebc98e,.56f);
+            for(int dir:{-1,1})for(int j=0;j<5;++j){
+                float x=dir*(9.f+3.f*j),y=10.f-j;
+                b.rect(x-1,y-1.9f,2,1.9f,0xf1dfb3);
+                b.line(x,y+1,x,y+6,ink,.54f,.56f);
+            }
+        }
     }
 }
-void army(Brush& b,const Pigment& cache,Point p,const Tile& t,float zoom){
-    b.origin=p;b.scale=zoom;
-    float half=t.army>=100?15.f:11.5f;
-    Hue c=banner(t);
-    b.poly(ink,{{-half-1,-10},{half+1,-10},{half+1,6},{0,13},{-half-1,6}});
-    b.poly(c,{{-half,-9},{half,-9},{half,5},{0,11.5f},{-half,5}});
-    b.poly(ink,{{-half+1.8f,-7},{half-1.8f,-7},{half-1.8f,4},{0,9},{-half+1.8f,4}});
-    if(t.veteran>0)b.poly(0xffd372,{{-7,-10},{0,-15},{7,-10}});
-    b.label(cache,b.p(0,-.5f),std::to_string(t.army),0xffffff);
+// Show the cut faces below the selected hex. Keeping the upper surface at
+// its original coordinates preserves the same picking and movement rules.
+void section(Brush& b,Point p,float r,int terrain,int tile){
+    constexpr Hue lip[]={0x819a45,0x39694c,0xa49770,0xe0b16c,0xe0c07c,0xc8dbce,0x4598a1};
+    float depth=std::min(r*.108f,(r-180)*.45f);
+    float run=r*wide*.5f;
+    b.origin=p;
+    for(int dir:{-1,1}){
+        Dice d{hash32(uint32_t(tile+dir+1))};
+        auto point=[&](float k,float t){
+            return Point{dir*run*k,r*(1-.5f*k)+depth*t};
+        };
+        auto band=[&](float t,float end,Hue h,float alpha=1.f){
+            b.poly(h,{point(0,t),point(1,t),point(1,end),point(0,end)},alpha);
+        };
+        Hue rock=terrain==6?0x176680:terrain==2||terrain==5?0x65645e:0x8f6242;
+        rock=dir>0?mix(rock,ink,.52f):rock;
+        band(.9f,1.32f,ink,.32f);
+        band(.9f,1.16f,ink,.52f);
+        band(-.02f,1.02f,ink);
+        band(0,.94f,rock);
+        band(.54f,.84f,mix(rock,ink,.33f));
+        band(.85f,.94f,mix(rock,ink,.6f));
+        for(int i=0;i<15;++i){
+            float a=i/15.f,bend=(i+.36f+d.unit()*.42f)/15.f,end=(i+1)/15.f;
+            float cut=.3f+d.unit()*.44f;
+            b.poly(mix(rock,ink,.44f),{point(a,.16f),point(bend,cut),point(end,.16f)},.74f);
+            b.poly(mix(rock,0xffddb0,.44f),{point(a,.16f),point(bend,cut),point(a,.3f+cut*.65f)},.48f);
+            if(d.roll(3)==0)
+                b.poly(ink,{point(a,.48f),point(bend,.91f),point(bend-.01f,.91f)},.74f);
+        }
+        band(0,.2f,dir>0?mix(lip[terrain],ink,.42f):lip[terrain]);
+        band(.2f,.24f,ink,.38f);
+        band(.02f,.05f,0xfff2bf,.7f);
+    }
+    b.origin={};
 }
 void tradeLine(Brush& b,const World& w,const Camera& cam,int s,int a,int z,float time){
     int f=capital(w,a),t=capital(w,z);
@@ -524,7 +701,7 @@ void tradeLine(Brush& b,const World& w,const Camera& cam,int s,int a,int z,float
         float k=(i+std::fmod(time*1.4f,1.f))/n;
         Point at={p.x+dx*k-dy*k*(1-k)*.34f,p.y+dy*k+dx*k*(1-k)*.34f};
         int tile=pick(cam,at.x,at.y);
-        if(tile<0||(!partner&&!visible(w,s,tile)))continue;
+        if(!w.inside(tile)||(!partner&&!visible(w,s,tile)))continue;
         b.rt->FillEllipse({at,2.8f,2.8f},b.pen(ink,.76f));
         b.rt->FillEllipse({at,1.85f,1.85f},b.pen(0xffcd64));
     }
@@ -540,14 +717,17 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
     Brush b(rt);
     if(!b.paint||cam.r<1)return;
     auto& cache=mapCache();
-    bool stale=cache.key.Get()!=rt||cache.seed!=w.seed;
-    for(int i=0;!stale&&i<N;++i)stale=cache.biomes[i]!=biome(w.tiles[i]);
+    bool stale=cache.key.Get()!=rt||cache.seed!=w.seed||cache.cols!=w.cols||cache.rows!=w.rows;
+    for(int i=0;!stale&&i<N;++i)stale=cache.biomes[i]!=w.tiles[i].terrain;
     if(stale)bake(cache,b,fonts,w);
     if(!cache.hex)return;
     const float r=cam.r,scale=r/radius;
     b.rect(0,0,1440,900,water);
-    float left=cam.x-pad*scale,top=cam.y-pad*scale;
-    if(cache.plate)rt->DrawBitmap(cache.plate.Get(),{left,top,left+scale*width,top+scale*height});
+    if(cache.plate){
+        float ratio=r/cache.paper.r,left=cam.x-cache.paper.x*ratio,top=cam.y-cache.paper.y*ratio;
+        auto extent=cache.plate->GetSize();
+        rt->DrawBitmap(cache.plate.Get(),{left,top,left+ratio*extent.width,top+ratio*extent.height});
+    }
     D2D1_MATRIX_3X2_F transform{};
     rt->GetTransform(&transform);
     auto hex=[&](Point at,float size,Hue color,float alpha,float stroke=0){
@@ -558,14 +738,18 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
         else rt->FillGeometry(cache.hex.Get(),b.pen(color,alpha));
         rt->SetTransform(transform);
     };
-    Point pos[N];bool current[N],known[N],onScreen[N];
-    for(int i=0;i<N;++i){
+    Point pos[N];bool current[N]{},known[N]{},onScreen[N]{};
+    for(int i=0;i<N;++i)if(w.inside(i)){
         const auto& t=w.tiles[i];
         current[i]=visible(w,viewer,i);
         known[i]=current[i]||(viewer>=0&&(t.seen&(1<<viewer)));
         Point p=pos[i]=center(cam,i);
         onScreen[i]=p.x>-r&&p.y>-r&&p.x<1440+r&&p.y<900+r;
-        if(!onScreen[i])continue;
+        if(onScreen[i]&&known[i])surface(b,cache,p,t,i,r);
+    }
+    for(int i=0;i<N;++i)if(onScreen[i]){
+        const auto& t=w.tiles[i];
+        Point p=pos[i];
         if(!known[i]){
             hex(p,r+1.8f,mix(0x153745,0x20434f,float(hash32(i)%9)*.075f),1);
             continue;
@@ -613,12 +797,14 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
     }
     for(int a=0;a<w.players;++a)for(int z=a+1;z<w.players;++z)
         if(w.links[a][z].trade)tradeLine(b,w,cam,viewer,a,z,time);
-    if(hover>=0&&hover<N&&hover!=selection){
+    if(w.inside(hover)&&hover!=selection){
         hex(pos[hover],r-2,0xfff5cc,.16f);
         hex(pos[hover],r-2,0xfff9da,.97f,2);
     }
-    if(selection>=0&&selection<N){
+    if(w.inside(selection)){
         Point p=pos[selection];
+        if(r>180&&onScreen[selection]&&known[selection])
+            section(b,p,r,w.tiles[selection].terrain,selection);
         hex(p,r-4,0xffd678,.17f+.06f*std::sin(time*4));
         hex(p,r-4,ink,.85f,6);
         hex(p,r-4,0xffdb75,1,3);
@@ -627,33 +813,38 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
             rt->FillEllipse({z,3.2f,3.2f},b.pen(0xfff5c0));
         }
     }
-    float unit=std::clamp(scale,.89f,1.35f);
+    float unit=std::min({r*.018f,std::max(scale,.85f),2.25f});
     for(int i=0;i<N;++i)if(known[i]&&onScreen[i]){
         const auto& t=w.tiles[i];
         Point p=pos[i];
+        if(current[i]&&t.pop>0){
+            town(b,p+Point{0,-.18f*r},t,t.owner<0?0:w.civ[t.owner].era,scale*.86f,time);
+        }
         if(t.resource>0){
-            deposit(b,p+Point{-.43f,-.34f}*r,t.resource,unit);
-            if(!current[i])rt->FillEllipse({b.origin,unit*11,unit*11},b.pen(ink,.39f));
+            Point at=p+Point{-.48f,-.39f}*r;
+            if(r>=29)deposit(b,at,t.resource,unit);
+            else{
+                constexpr Hue material[]={0,0xffcf63,0xf49669,0xffecbd,0xc8a3ff};
+                rt->FillEllipse({at,unit*12,unit*12},b.pen(ink));
+                rt->FillEllipse({at,unit*8,unit*8},b.pen(material[t.resource]));
+            }
+            if(!current[i])rt->FillEllipse({at,unit*11,unit*11},b.pen(ink,.39f));
         }
         if(!current[i])continue;
-        if(t.pop>0){
-            town(b,p,t,t.owner<0?0:w.civ[t.owner].era,std::clamp(scale,.44f,1.38f),time);
-            std::string name=r<38?std::to_string(t.pop):cityName(t)+"  "+std::to_string(t.pop);
+        if(t.pop>0&&r>=65){
+            std::string name=cityName(t)+"  "+std::to_string(t.pop);
             if(name.size()*6.5f+12>wide*r+10)name=std::to_string(t.pop);
-            Point l=p+Point{0,.54f*r};
+            Point l=p+Point{0,.695f*r};
             float half=6+3.25f*name.size();
             rt->FillRoundedRectangle({{l.x-half,l.y-9,l.x+half,l.y+9},3,3},b.pen(ink,.94f));
             b.label(cache,l,name,banner(t));
         }
-        if(t.army){
-            Point a=p+Point{.43f*r,(t.pop?-.22f:.12f)*r};
-            army(b,cache,a,t,unit);
-        }
         if(t.damage||(t.disaster&&t.pop)){
-            Point a=p+Point{-.46f*r,.1f*r};
-            rt->FillEllipse({a,9,9},b.pen(0xc04422));
-            rt->DrawEllipse({a,10,10},b.pen(0xffd393,.68f+.31f*std::sin(time*4)),2);
-            b.label(cache,a,"!",0xffffff);
+            Point a=p+Point{.48f*r,-.39f*r};
+            float size=std::min(10.f,.17f*r);
+            rt->FillEllipse({a,size,size},b.pen(0xc04422));
+            rt->DrawEllipse({a,size,size},b.pen(0xffd393,.68f+.31f*std::sin(time*4)),2);
+            if(r>=44)b.label(cache,a,"!",0xffffff);
         }
     }
 }

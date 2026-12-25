@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v33 | Windows x64 | 2026-12-24 | Abner v3.7.0 and Empires v1.0.0 candidates
+Blueprint v34 | Windows x64 | 2026-12-24 | Abner v3.7.0 and Empires v1.1.0 candidates
 
 ## 1. Overview
 
@@ -36,7 +36,7 @@ The 3.5.0 build includes battalion plans, supply chains, destructible bridges, f
 
 **M8** | Run [private 3D matches](features/private-duels.md) with two to four command seats, allied pairs, AI and an optional spectator. [ADR 0021](decisions/0021-private-teams.md) defines the seat, team and visibility boundaries.
 
-**Empires 1** | [Abner Empires](features/empires.md) runs a separate turn-based campaign with local multiplayer and optional 3D tactical missions. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
+**Empires 1.1** | [Abner Empires](features/empires.md) runs a separate turn-based campaign with local multiplayer and optional 3D tactical missions. The atlas spans three sizes. Field workers, five troop classes and interactive figures connect the settlement economy to combat. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
 
 ## 3. Strategy and architecture review
 

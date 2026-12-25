@@ -1,4 +1,4 @@
-ABNER EMPIRES    /    1.0.0    /    WINDOWS x64
+ABNER EMPIRES    /    1.1.0    /    WINDOWS x64
 
 Extract the entire folder. Start Empires.exe and leave Theater.exe beside
 it. The second program runs the 3D battles. You need a Direct3D 11 capable
@@ -8,43 +8,72 @@ FIRST CAMPAIGN
 
 Choose New campaign. Click the setup rows to cycle settings. Click a
 nation to take the first turn. For a relaxed start, try two independent
-nations on Easy. Roll a new seed to preview a different world.
+nations on Easy. Roll a new seed to preview a different world. Pick
+Classic (19 x 13), Large (31 x 21, default) or Vast (47 x 31).
 
 Tideborn earns an extra credit per city. Verdant grows more food.
 Dominion produces more work and recruits. Meridian learns faster.
 
-1. At your capital press B. Pick Terraces. Enable the governor first if
-   you want help choosing domestic projects as cities go idle. It spends
-   no money. Set a project yourself at any time. Switching loses the work
-   invested. A canceled colony ship returns its 40 ore deposit.
+1. Select your capital. Press T to train workers or troops, B for city
+   projects. Try a group of scouts or build terraces. The governor can
+   fill idle projects without spending money. Switching discards work.
+   Canceling a colony ship returns its 40 ore deposit.
 2. Press R to choose research. Try Writing for academies or Metallurgy
    for foundries. Research continues automatically. Changing focus keeps
-   your nation's science. Click Workforce to specialize a city.
-3. With your capital selected, RIGHT-CLICK one of your own border hexes.
-   This moves its army, leaving one guard. RIGHT-CLICK adjacent unclaimed
-   land to pay 12 credits and send one guard to claim it.
-4. Fortify your new tile or march troops onto it from behind. Claim
-   another tile in the same direction. Select an owned tile at least
-   three hexes from all towns to found a city for 45 credits and 5 ore.
+   your nation's science. Click City jobs to specialize a city.
+3. Press W. Right-click the friendly hex with wheat. Click Farm to
+   feed your capital. The worker is now free to develop another tile.
+4. Press H then 0. Right-click a friendly border hex and then adjacent
+   open land. Each advance claims one hex for 12 credits and leaves a
+   guard behind. Shift + right-click sends just one soldier instead.
+   Three hexes from all cities, settle for 45 credits and 5 ore.
 5. End turn to collect income, grow, research and construct. Rivals take
    turns too. Open J for news, C to find idle cities, V to check victory.
 
 THE ATLAS
 
 Left-click inspects a tile. Right-click issues an order from the selected
-garrison. Drag to pan. Scroll to zoom. M toggles the atlas. H returns to
-your capital. Space hides the panels. Arrow keys pan too.
+garrison. Drag to pan. Scroll around the pointer to zoom. Double-click
+a tile or press Z to inspect it. Hover over its figures, city, resources
+or improvements. Use M to fit the whole world. Click known land on the
+atlas to jump there. H returns to your capital. Space hides the panels.
 
-A banner counts troops. A gold tab marks veterans. Your borders are
+At world scale a leader and worker mark a tile. Zoom in for formations.
+Badges give exact counts. A gold dot marks veterans. Your borders are
 colored. Darkened terrain is remembered. The deepest blue is uncharted.
 Writing enables a survey of nearby territory for one turn. Trade partners
 share capital locations. Spies reveal rival forces for four rounds.
 
 Grain supports growth. Iron yields ore. Ruins yield culture. Rare earths
 supply science. Iron and rare earth deposits last 42 productive turns.
-Nearby forests and hills add work. Farms and residences support housing.
+Nearby forests and hills add work. Terraces and residences support housing.
 Storms, droughts and blizzards disrupt output. Late in the campaign a
 stricken grassland city without terraces can turn to dunes or tundra.
+
+TROOPS AND FIELD WORKERS
+
+Click a figure, count badge or unit card to choose one type. Use 0 to
+select the whole army. Right-click a highlighted hex. Green means a
+friendly move, gold an advance and red an attack. Workers move separately.
+One guard stays behind. Attacking requires two mobile troops.
+
+1  Infantry   Inexpensive guards. Steel increases batch size.
+2  Scouts     Riders see three hexes, move farther and hunt archers and guns.
+3  Rangers    Counter infantry and thrive in woods and hills.
+4  Tanks      Engines unlock armor. Attack on open ground. Avoid rough land.
+5  Artillery  Steel unlocks guns. Strike cities and tanks. Defend with escorts.
+6  Workers    Develop friendly territory. Captured when the hex falls.
+
+U opens the roster. Click a type to locate it. Tab cycles mobile groups,
+W finds workers and N jumps to a city with a recent deployment. Training
+finishes in the city. Rush spends credits to finish the current project.
+Move troops out if training pauses at 99 soldiers or six workers.
+
+Each worker project costs one order and 8 credits. Use one per noncity
+hex. Build a farm on grass, coast or grain for +2 food in adjacent cities.
+A forest sawmill adds two work to adjacent cities. Mines yield two ore on
+hills, dunes or mineral deposits. A road yields two credits and extends
+marches starting there by two. Founding a city replaces the improvement.
 
 ORDERS AND CITIES
 
@@ -53,7 +82,8 @@ one each. Choosing projects, governors and research costs no orders.
 Other actions use one. A march follows connected friendly land up to four
 steps, seven with Engines. Navigation lets troops travel between ports.
 Rally pulls neighboring troops into one garrison. Muster buys a regiment.
-Each six troops cost a credit per turn. Insolvency costs troops.
+Every six supply costs a credit per turn. Tanks use three, artillery two
+and other troops one. Workers use none. Insolvency costs troops.
 
 P opens government, beliefs and taxes. Watch loyalty when taxes rise or
 housing fills. Hold festivals for 25 loyalty. Low loyalty cuts production,
@@ -86,6 +116,10 @@ T changes speed. Space pauses. Withdraw before the result to cancel.
 
 VICTORY
 
+These are the Classic goals. Large increases the credit, culture and
+favor goals, final research and colony ship costs by 40 percent. Vast
+increases them by 80 percent. Press V for the current targets.
+
 Dominion      Eliminate every rival civilization.
 Prosperity    Hold three cities and 2,100 credits.
 Discovery     Discover Stellar physics and operate four academies.
@@ -117,3 +151,7 @@ exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
 the autosave after confirmation. Keep copies with the game closed.
 Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
 versions are separate. This game has no public server or network mode.
+The new slots are campaign-v2.sav and archive-v2.sav. Each falls back
+to its 1.0 save until the first new write. Old armies become infantry
+and each surviving nation gets a worker at its capital. Starting a new
+world lets you select a larger size. Loading a save preserves its map.

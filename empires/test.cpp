@@ -117,7 +117,7 @@ void cities(){
     blocked(w,Build,home,Mill);blocked(w,Research,Steel);
     blocked(w,Survey,home);blocked(w,Government,2);blocked(w,Belief,1);
     order(w,Build,home,Farm);
-    int priceNow=price(t);
+    int priceNow=price(w,t);
     order(w,Rush,home);
     assert(t.has(Farm)&&capacity(t)==7&&c.money==115-priceNow&&!t.works&&!t.project);
     blocked(w,Build,home,Farm);
@@ -160,6 +160,120 @@ void cities(){
     assert(t.army==1&&outpost.army==19);
 }
 
+void fieldArmies(){
+    for(int size:{1,2})for(int climate=0;climate<3;++climate)for(int seed=1;seed<=80;++seed){
+        World w;start(w,seed,climate,4,1,false,1,size);
+        assert(w.cols==widths[size]&&w.rows==heights[size]);
+        std::vector<int> visit{w.home(0)};bool seen[N]{};seen[visit[0]]=true;
+        for(size_t n=0;n<visit.size();++n)for(int i:nearTiles(visit[n]))
+            if(!seen[i]&&w.tiles[i].terrain!=6){visit.push_back(i);seen[i]=true;}
+        for(int i=0;i<N;++i){
+            auto& t=w.tiles[i];assert(seen[i]==(t.terrain!=6));
+            if(!w.inside(i))assert(t.terrain==6&&!t.seen&&t.owner<0&&!visible(w,0,i));
+        }
+        for(int side=0;side<4;++side){
+            int h=w.home(side);auto& t=w.tiles[h];
+            assert(seen[h]&&land(w,side)==7&&capital(w,side)==h&&t.workers==1);
+            assert(troops(t,Infantry)==6&&troops(t,Scout)==2&&troops(t,Ranger)==2);
+            bool iron=false,grain=false,coast=false;
+            for(int j:nearTiles(h)){
+                iron|=w.tiles[j].resource==2;grain|=w.tiles[j].resource==1;coast|=w.tiles[j].terrain==4;
+            }
+            assert(iron&&grain&&coast);
+        }
+        if(seed==1){
+            World race=w;
+            race.civ[0].tech|=1<<Fusion;race.civ[0].stage=2;race.civ[0].ore=45;
+            race.civ[0].money=2000;
+            order(race,Build,race.home(0),Colony);auto& town=race.tiles[race.home(0)];
+            assert(price(race,town)==3*race.scaled(360));
+            town.works=360;advance(race);assert(race.winner==-1&&town.project==Colony);
+        }
+        w.civ[0].money=2100;w.civ[0].culture=1300;
+        assert(goal(w,0,Wealth)<100&&goal(w,0,Culture)<100);
+        assert(workCost(w,Colony)>projects[Colony].cost&&scienceCost(w,Stars)>techs[Stars].cost);
+    }
+    World w=opening();int field=home+1;
+    blocked(w,Build,home,Tanks);blocked(w,Build,home,Guns);
+    blocked(w,Improve,home,Crops);blocked(w,Improve,field,Quarry);
+    blocked(w,MoveWorker,home,other);
+    for(int work=Crops;work<=Road;++work){
+        auto sample=w;auto& g=sample.tiles[field];
+        g.terrain=work==Sawmill?1:work==Quarry?2:0;g.resource=0;
+        auto previous=income(sample,0);int range=moveRange(sample,field,-1);
+        order(sample,MoveWorker,home,field);
+        assert(g.workers==1&&g.army==1&&!sample.tiles[home].workers);
+        order(sample,Improve,field,work);blocked(sample,Improve,field,work);
+        order(sample,MoveWorker,field,home);
+        assert(!g.workers&&g.improvement==work&&sample.civ[0].money==107);
+        auto now=income(sample,0);
+        if(work==Crops)assert(now.food==previous.food+2);
+        if(work==Sawmill)assert(now.work==previous.work+2);
+        if(work==Road)assert(now.money==previous.money+2&&moveRange(sample,field,-1)==range+2);
+        if(work==Quarry)assert(now.ore==previous.ore+2);
+    }
+    w.civ[0].tech=(1<<Steel)|(1<<Engines);
+    for(int k=0;k<Units;++k){
+        World game=w;auto& a=game.tiles[home];int before=troops(a,k),n=batch(game,0,k);
+        order(game,Build,home,training[k]);assert(troops(a,k)==before);
+        for(int round=0;round<20&&a.project;++round){advance(game);advance(game);}
+        assert(!a.project&&troops(a,k)==before+n&&game.civ[0].stage==0);
+        order(game,Build,home,training[k]);order(game,Rush,home);
+        assert(troops(a,k)==before+2*n);
+        if(k==Worker)continue;
+        int qty=troops(a,k),army=a.army;
+        assert(act(game,March,home,field,k).empty()&&a.army==army-qty);
+        assert(troops(game.tiles[field],k)==qty+(k==Infantry));
+        assert(game.tiles[home].workers==1);
+        order(game,Rally,home);
+        assert(troops(a,k)==qty&&a.army==army);
+    }
+    World crowded=opening();auto& full=crowded.tiles[home];
+    full.workers=6;blocked(crowded,Build,home,Workers);
+    full.army=96;blocked(crowded,Build,home,Army);blocked(crowded,Muster,home);
+    order(crowded,Build,home,Scouts);full.works=projects[Scouts].cost-1;
+    full.army=98;blocked(crowded,Rush,home);
+    advance(crowded);advance(crowded);assert(full.project==Scouts&&price(crowded,full)==0);
+    order(crowded,March,home,field);order(crowded,Rush,home);
+    assert(full.army==4&&troops(full,Scout)==3&&full.ready==Scout);
+    World explore=opening();
+    assert(moveRange(explore,home,Scout)==7&&moveRange(explore,home,Infantry)==4);
+    assert(act(explore,March,home,field,Scout).empty());
+    int frontier=-1;
+    for(int j:nearTiles(field))if(explore.tiles[j].owner<0&&explore.tiles[j].terrain!=6)frontier=j;
+    assert(frontier>=0&&act(explore,AdvanceLine,field,frontier,Scout).empty());
+    assert(troops(explore.tiles[frontier],Scout)==2&&explore.tiles[field].army==1);
+    for(int j=0;j<N;++j)if(explore.inside(j)&&distance(j,frontier)<=3)assert(visible(explore,0,j));
+    World game=opening();auto& a=game.tiles[home];auto& b=game.tiles[field];
+    b.owner=1;b.terrain=0;b.army=6;b.workers=1;
+    assert(!act(game,Assault,home,field,Worker).empty());
+    auto attack=forecast(game,home,field,Scout);
+    battleResult(game,attack,true,50,100);
+    assert(b.owner==0&&b.army==1&&troops(b,Scout)==1&&b.workers==1);
+    assert(a.army==8&&troops(a,Scout)==0&&troops(a,Ranger)==2&&a.workers==1);
+    game=opening();
+    auto strength=[&](int attackKind,int defendKind,int terrain=0,bool city=false){
+        auto& left=game.tiles[home];auto& right=game.tiles[field];
+        left.army=7;left.specialists={};right.army=6;right.owner=1;right.specialists={};
+        if(attackKind)left.specialists[attackKind-1]=6;
+        if(defendKind)right.specialists[defendKind-1]=6;
+        right.terrain=terrain;right.pop=city?3:0;
+        return forecast(game,home,field).attack;
+    };
+    assert(strength(Scout,Ranger)>strength(Scout,Infantry));
+    assert(strength(Ranger,Infantry)>strength(Ranger,Scout));
+    assert(strength(Ranger,Infantry,1)>strength(Ranger,Infantry));
+    assert(strength(Tank,Infantry)>strength(Tank,Infantry,2));
+    assert(strength(Gun,Tank)>strength(Gun,Infantry));
+    assert(strength(Gun,Infantry,0,true)>strength(Gun,Infantry));
+    assert(strength(Gun,Infantry,0,true)>strength(Tank,Infantry));
+    auto& left=game.tiles[home];auto& right=game.tiles[field];
+    left.army=21;left.specialists={4,4,4,4};right.army=20;right.specialists={4,4,4,4};
+    battleResult(game,forecast(game,home,field),false,50,50);
+    for(int k=Scout;k<Worker;++k)assert(troops(left,k)==2&&troops(right,k)==2);
+    assert(left.army==11&&right.army==10);
+}
+
 void relations(){
     World w=opening();
     auto& p=w.links[0][1];auto& q=w.links[1][0];
@@ -197,6 +311,7 @@ void front(World& w,int defender=1){
     auto& t=w.tiles[home+1];
     t.owner=defender;t.pop=3;t.army=8;t.loyalty=75;t.name=5;t.terrain=0;
     w.tiles[home].army=11;
+    w.tiles[home].specialists={}; // exercise the infantry reference odds
 }
 void battles(){
     World w=opening(3);
@@ -226,6 +341,12 @@ void battles(){
         assert(trial.civ[0].money==(mode==Delegate?103:115));
     }
 
+    World sweep=opening();
+    front(sweep);sweep.rng=1;
+    auto& column=sweep.tiles[home];auto& guard=sweep.tiles[home+1];
+    column.army=60;guard.pop=0;guard.army=1;
+    order(sweep,Assault,home,home+1);
+    assert(guard.owner==0&&guard.army>=58&&column.army==1);
     World peaceful=opening();
     front(peaceful);peaceful.tiles[home+1].pop=0;peaceful.civ[0].culture=20;
     peaceful.tiles[home].built|=1<<Temple;
@@ -354,6 +475,16 @@ void persistence(){
         auto& mine=trial.tiles[home+1];mine.resource=2;mine.mined=41;
         advance(trial);assert(!mine.resource&&mine.mined==42);
     }
+    for(int size:{1,2}){
+        World big;start(big,9861,1,4,1,false,1,size);
+        auto h=big.home(0);order(big,MoveWorker,h,h+1);order(big,Improve,h+1,Road);
+        order(big,Build,h,Rangers);assert(save(big,one.wstring()));
+        World recovered;assert(load(recovered,one.wstring())&&recovered.cols==big.cols&&recovered.rows==big.rows);
+        assert(recovered.tiles[h+1].workers==1&&recovered.tiles[h+1].improvement==Road);
+        assert(recovered.tiles[h].project==Rangers&&save(recovered,two.wstring())&&bytes(two)==bytes(one));
+        big.tiles[h].specialists[0]=10;
+        assert(save(big,one.wstring())&&!load(recovered,one.wstring()));
+    }
     World source=opening(4);
     notify(source,0,"An emissary says \"peace\" at Port \\ Vesper");
     order(source,Trade,1);
@@ -382,7 +513,17 @@ void persistence(){
     fs::remove(one);fs::remove(two);fs::remove(dir);
 }
 }
-int main(){
-    maps();expansion();cities();relations();battles();victories();persistence();
-    std::cout<<"Passed 240 worlds, orders, research, diplomacy, tactical outcomes, seven endings and save recovery.\n";
+int main(int argc,char** argv){
+    if(argc==2){
+        World restored;
+        assert(load(restored,fs::path(argv[1]).wstring()));
+        assert(restored.cols==19&&restored.rows==13);
+        for(int s=0;s<restored.players;++s){
+            int h=capital(restored,s);if(h>=0)assert(restored.tiles[h].workers==1);
+        }
+        for(const auto& t:restored.tiles)assert(troops(t,Infantry)==t.army);
+        std::cout<<"Imported a classic 1.0 save with its armies and one field worker per surviving capital.\n";
+    }
+    maps();fieldArmies();expansion();cities();relations();battles();victories();persistence();
+    std::cout<<"Passed 720 worlds, workers, improvements, production, mixed formations, counters, orders, research, diplomacy, tactical outcomes, seven endings and save recovery.\n";
 }

@@ -13,7 +13,7 @@ set "CXX=cl /nologo /std:c++17 /EHsc /O2 /MP4 /MT /utf-8 /W4 /DNOMINMAX /DUNICOD
 set "CORE=empires\world.cpp empires\storage.cpp empires\atlas.cpp empires\rival.cpp"
 if "%1"=="test" goto test
 rc /nologo /fobuild\empires\empire.res empires\empire.rc || exit /b 1
-%CXX% %CORE% empires\main.cpp build\empires\empire.res /Febuild\empires\Empires.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib || exit /b 1
+%CXX% %CORE% empires\main.cpp empires\minis.cpp build\empires\empire.res /Febuild\empires\Empires.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib || exit /b 1
 if "%1"=="quick" exit /b 0
 call empires\battle\build.cmd || exit /b 1
 copy /Y build\empires-battle\Theater.exe build\empires\ >nul || exit /b 1

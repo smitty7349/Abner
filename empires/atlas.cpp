@@ -176,7 +176,7 @@ struct Pigment {
     int seed=-1,cols=0,rows=0;
     Camera paper;
     ComPtr<ID2D1Bitmap> plate,details;
-    ComPtr<ID2D1PathGeometry> hex;
+    ComPtr<ID2D1PathGeometry> hex,shield;
     ComPtr<IDWriteTextFormat> font;
 };
 
@@ -482,6 +482,8 @@ void bake(Pigment& cache,Brush& b,IDWriteFactory* fonts,const World& w){
         cache=Pigment{};
         cache.key=b.rt;
         cache.hex=b.path(corner,6);
+        constexpr Point rim[]={{0,-1},{1,-.72f},{.91f,.26f},{.63f,.76f},{0,1.22f},{-.63f,.76f},{-.91f,.26f},{-1,-.72f}};
+        cache.shield=b.path(rim,8);
         if(SUCCEEDED(fonts->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_BOLD,
                 DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,12,L"en-US",&cache.font))){
             cache.font->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -688,6 +690,50 @@ void section(Brush& b,Point p,float r,int terrain,int tile){
     }
     b.origin={};
 }
+// Roads are live infrastructure, independent of the baked landscape. Draw
+// each link once and layer the entire network so forks have continuous edges.
+void roads(Brush& b,const World& w,const Point* pos,const bool* current,const bool* onScreen,float r){
+    struct Span {Point a,z;};
+    std::vector<Span> links;
+    std::vector<Point> junctions;
+    auto gate=[&](int i){return pos[i]+Point{0,-.18f*r};};
+    for(int i=0;i<N;++i){
+        if(!current[i]||(!w.tiles[i].road()&&!w.tiles[i].pop))continue;
+        if(onScreen[i]&&w.tiles[i].road())junctions.push_back(gate(i));
+        for(int e=0;e<3;++e){
+            int j=neighbor(i,e);
+            if(j<0||!current[j]||(!onScreen[i]&&!onScreen[j])||!roadLink(w,i,j))continue;
+            links.push_back({gate(i),gate(j)});
+        }
+    }
+    if(links.empty()&&junctions.empty())return;
+    const float width=std::max(2.5f,.135f*r);
+    auto course=[&](float weight,Hue c){
+        auto paint=b.pen(c);
+        for(auto route:links)b.rt->DrawLine(route.a,route.z,paint,width*weight);
+        float hub=width*(.42f+.38f*weight);
+        for(auto p:junctions)b.rt->FillEllipse({p,hub,hub},paint);
+    };
+    course(1,0x583e2d);
+    course(.76f,0xffdb91);
+    if(r<46)return;
+    course(.55f,0xcd9355);
+    // Cut stones sit between two continuous light shoulders. Stop the
+    // joints short of the junction surface where adjoining courses meet.
+    for(auto route:links){
+        Point d=route.z+route.a*(-1);
+        Point side={-.023f*d.y,.023f*d.x};
+        for(int k=2;k<=16;++k){
+            Point p=route.a+d*(k/18.f);
+            b.rt->DrawLine(p+side,p+side*(-1),b.pen(0x764226,.65f),width*.076f);
+        }
+    }
+    for(auto p:junctions){
+        float size=width*.44f;
+        b.rt->DrawEllipse({p,size,size},b.pen(0x8c5931),width*.08f);
+        b.rt->FillEllipse({p,size*.68f,size*.68f},b.pen(0xffda8e));
+    }
+}
 void tradeLine(Brush& b,const World& w,const Camera& cam,int s,int a,int z,float time){
     int f=capital(w,a),t=capital(w,z);
     if(f<0||t<0)return;
@@ -730,13 +776,16 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
     }
     D2D1_MATRIX_3X2_F transform{};
     rt->GetTransform(&transform);
-    auto hex=[&](Point at,float size,Hue color,float alpha,float stroke=0){
+    auto symbol=[&](ID2D1Geometry* path,Point at,float size,Hue color,float alpha,float stroke){
         D2D1_MATRIX_3X2_F m{transform._11*size,transform._12*size,transform._21*size,transform._22*size,
             at.x*transform._11+at.y*transform._21+transform._31,at.x*transform._12+at.y*transform._22+transform._32};
         rt->SetTransform(m);
-        if(stroke>0)rt->DrawGeometry(cache.hex.Get(),b.pen(color,alpha),stroke/size);
-        else rt->FillGeometry(cache.hex.Get(),b.pen(color,alpha));
+        if(stroke>0)rt->DrawGeometry(path,b.pen(color,alpha),stroke/size);
+        else rt->FillGeometry(path,b.pen(color,alpha));
         rt->SetTransform(transform);
+    };
+    auto hex=[&](Point at,float size,Hue color,float alpha,float stroke=0){
+        symbol(cache.hex.Get(),at,size,color,alpha,stroke);
     };
     Point pos[N];bool current[N]{},known[N]{},onScreen[N]{};
     for(int i=0;i<N;++i)if(w.inside(i)){
@@ -813,6 +862,7 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
             rt->FillEllipse({z,3.2f,3.2f},b.pen(0xfff5c0));
         }
     }
+    roads(b,w,pos,current,onScreen,r);
     float unit=std::min({r*.018f,std::max(scale,.85f),2.25f});
     for(int i=0;i<N;++i)if(known[i]&&onScreen[i]){
         const auto& t=w.tiles[i];
@@ -839,7 +889,15 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
             rt->FillRoundedRectangle({{l.x-half,l.y-9,l.x+half,l.y+9},3,3},b.pen(ink,.94f));
             b.label(cache,l,name,banner(t));
         }
-        if(t.damage||(t.disaster&&t.pop)){
+        bool alarm=t.damage||(t.disaster&&t.pop);
+        if(cache.shield&&r>=36&&t.owner>=0&&!t.army){
+            Point at=p+Point{.56f,alarm?.20f:-.395f}*r;
+            float size=std::clamp(.105f*r,5.4f,17.f);
+            symbol(cache.shield.Get(),at,size,ink,.8f,0);
+            symbol(cache.shield.Get(),at,size,ink,.94f,size*.25f+2.4f);
+            symbol(cache.shield.Get(),at,size,0xffbc52,1,size*.25f);
+        }
+        if(alarm){
             Point a=p+Point{.48f*r,-.39f*r};
             float size=std::min(10.f,.17f*r);
             rt->FillEllipse({a,size,size},b.pen(0xc04422));

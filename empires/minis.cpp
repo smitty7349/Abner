@@ -417,12 +417,13 @@ void improve(Pen& pen,P pos,const Tile& t,float r){
         case Quarry:mine(pen);break;
         case Sawmill:sawmill(pen);break;
         case Road:
-            pen.line(-59,24,58,-11,0x67452b,12);
-            pen.line(-59,23,58,-12,0xc99b61,9);
-            for(int i=0;i<18;++i)pen.line(-56.f+6*i,26.f-i*1.8f,-57.f+6*i,20.f-i*1.8f,0xe7c17c,3);
-            pen.rod(5,8,5,-15,leather,2);
-            pen.shape(0xd99849,{{-4,-13},{13,-13},{18,-9},{13,-5},{-4,-5}},2);
-            pen.line(-2,-11,12,-11,light,1.5f);
+            // The atlas draws the paved junction below this milepost.
+            if(r<74)break;
+            pen.oval(3,19,7,2,outline,.34f);
+            pen.rod(0,19,0,-10,leather,2);
+            pen.shape(0xd99849,{{-10,-9},{9,-9},{14,-4},{9,1},{-10,1}},2.5f);
+            pen.line(-9,-7,9,-7,light,1.5f);
+            pen.oval(-6,-3.5f,1,1,outline);
             break;
     }
     pen.k=1;pen.at={};pen.relief=false;
@@ -479,7 +480,7 @@ struct Deployment {
     }
 };
 void drawSlot(Pen& p,IDWriteFactory* fonts,const Slot& s,const Tile& t,float time,bool selected,bool veteran,bool hovered){
-    Color c=team(t.owner);
+    Color c=team(t.side());
     if(selected){
         float y=(s.badgeY+s.top)*.5f;
         p.oval(s.x,y,s.width*.5f,(s.badgeY-s.top)*.72f,0xffde75,.31f);
@@ -497,7 +498,7 @@ void drawSlot(Pen& p,IDWriteFactory* fonts,const Slot& s,const Tile& t,float tim
         p.oval(x,y+s.height*.455f,shadeW*.81f,s.height*.075f,outline,.50f);
         float phase=time+j*2.2f;
         float lift=s.kind==Tank||s.kind==Gun?0:s.height*.014f*std::sin(phase*2.1f);
-        figure(p.rt,s.kind,t.owner,x,y+lift,s.height,phase);
+        figure(p.rt,s.kind,t.side(),x,y+lift,s.height,phase);
     }
     int font=s.badgeH<15?0:s.badgeH<19?1:2;
     float d=s.badgeH*.5f,w=std::min(s.width*.47f,d*(s.count>=10?1.44f:1.06f));
@@ -519,9 +520,9 @@ void strategic(Pen& pen,P point,const Tile& t,float r){
     if(t.army){
         int kind=Infantry;
         for(int k=Scout;k<Worker;++k)if(troops(t,k)>troops(t,kind))kind=k;
-        figure(pen.rt,kind,t.owner,point.x-(t.workers?.34f*r:0),point.y+h,size,0);
+        figure(pen.rt,kind,t.side(),point.x-(t.workers?.34f*r:0),point.y+h,size,0);
     }
-    if(t.workers)figure(pen.rt,Worker,t.owner,point.x+(t.army?.34f*r:0),point.y+h,size,0);
+    if(t.workers)figure(pen.rt,Worker,t.side(),point.x+(t.army?.34f*r:0),point.y+h,size,0);
 }
 } // namespace
 

@@ -46,3 +46,4 @@
 - M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
 - Empires 1.1 | [T-043 Field armies and expanded worlds](tasks/T-043-field-armies.md) | high | local candidate
+- Empires 1.2 | [T-044 Open marches and city production](tasks/T-044-open-marches.md) | high | local candidate

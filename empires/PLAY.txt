@@ -1,4 +1,4 @@
-ABNER EMPIRES    /    1.1.0    /    WINDOWS x64
+ABNER EMPIRES    /    1.2.0    /    WINDOWS x64
 
 Extract the entire folder. Start Empires.exe and leave Theater.exe beside
 it. The second program runs the 3D battles. You need a Direct3D 11 capable
@@ -15,18 +15,19 @@ Tideborn earns an extra credit per city. Verdant grows more food.
 Dominion produces more work and recruits. Meridian learns faster.
 
 1. Select your capital. Press T to train workers or troops, B for city
-   projects. Try a group of scouts or build terraces. The governor can
-   fill idle projects without spending money. Switching discards work.
-   Canceling a colony ship returns its 40 ore deposit.
+   projects. Click up to five entries in any mix. Try Terraces, Workers,
+   Infantry, Infantry and Ramparts. Esc returns to the map.
 2. Press R to choose research. Try Writing for academies or Metallurgy
    for foundries. Research continues automatically. Changing focus keeps
    your nation's science. Click City jobs to specialize a city.
 3. Press W. Right-click the friendly hex with wheat. Click Farm to
    feed your capital. The worker is now free to develop another tile.
-4. Press H then 0. Right-click a friendly border hex and then adjacent
-   open land. Each advance claims one hex for 12 credits and leaves a
-   guard behind. Shift + right-click sends just one soldier instead.
-   Three hexes from all cities, settle for 45 credits and 5 ore.
+4. Press H then 0. Ctrl + right-click nearby visible neutral land to
+   march there and leave a guard. This creates a camp. The land stays
+   neutral. Select a camp or an open hex bordering your territory and
+   press L to buy it for 12 credits or I for 10 culture. Once you own
+   it, settle at least three hexes from all cities for 45 credits and
+   5 ore. Keep troops there to defend your settlement.
 5. End turn to collect income, grow, research and construct. Rivals take
    turns too. Open J for news, C to find idle cities, V to check victory.
 
@@ -54,8 +55,19 @@ TROOPS AND FIELD WORKERS
 
 Click a figure, count badge or unit card to choose one type. Use 0 to
 select the whole army. Right-click a highlighted hex. Green means a
-friendly move, gold an advance and red an attack. Workers move separately.
-One guard stays behind. Attacking requires two mobile troops.
+friendly move, white a camp, gold a road and red an attack. A normal
+march sends everyone selected, even the last guard. Shift sends one.
+Ctrl keeps a guard behind. A hollow shield marks exposed territory.
+A longer march takes one leg. Right-click the destination to continue.
+
+To combine units, right-click an army of yours within reach. For several
+groups, select the destination, press G and left-drag a box around the
+source hex centers. Release to gather for one order. Right-click or Esc
+cancels. Select a troop type first to gather that type or 0 for all.
+If six infantry join 23, the result is 29. Workers stay and tiles remain
+yours. The closest reachable groups join first, up to 99 troops. Watch
+the troop and field attack preview before releasing. A safer alternative
+is A to rally adjacent reserves while keeping a guard at each source.
 
 1  Infantry   Inexpensive guards. Steel increases batch size.
 2  Scouts     Riders see three hexes, move farther and hunt archers and guns.
@@ -69,17 +81,30 @@ W finds workers and N jumps to a city with a recent deployment. Training
 finishes in the city. Rush spends credits to finish the current project.
 Move troops out if training pauses at 99 soldiers or six workers.
 
-Each worker project costs one order and 8 credits. Use one per noncity
-hex. Build a farm on grass, coast or grain for +2 food in adjacent cities.
+Each worker project costs one order and 8 credits. A road can share a
+noncity tile with a farm, mine or sawmill, in either order.
+Build a farm on grass, coast or grain for +2 food in adjacent cities.
 A forest sawmill adds two work to adjacent cities. Mines yield two ore on
-hills, dunes or mineral deposits. A road yields two credits and extends
-marches starting there by two. Founding a city replaces the improvement.
+hills, dunes or mineral deposits. A road yields two credits and links to
+roads and cities. Each connected step costs half a move. With a worker
+selected, Shift + right-click to pave a friendly route for one order
+and 8 credits per missing segment. Founding a city clears improvements.
 
 ORDERS AND CITIES
 
+Each city has five slots including the current project. Press B for
+buildings and T for training. Switch between them freely. Click the same
+unit repeatedly to add batches. The queue runs in order as turns pass.
+Each slot estimates turns from now using the current work rate. Inspect
+the queue in either panel. Click a slot twice to remove just that item.
+Canceling the active project loses its work. Canceling a colony ship
+returns the 40 ore reserved for it. Damage and a full deployment tile
+can delay production. Repair or make room to resume. The governor can
+fill idle time only after the queue empties. Capturing a city clears it.
+
 You start with four orders each turn. A third city and Electricity add
 one each. Choosing projects, governors and research costs no orders.
-Other actions use one. A march follows connected friendly land up to four
+Other actions use one. A march follows friendly or visible neutral land up to four
 steps, seven with Engines. Navigation lets troops travel between ports.
 Rally pulls neighboring troops into one garrison. Muster buys a regiment.
 Every six supply costs a credit per turn. Tanks use three, artillery two
@@ -101,8 +126,14 @@ Repeat until the residents join you. A final city cannot be converted.
 
 WAR
 
-Select a stack of at least three and right-click an adjacent rival.
-Resolve instantly at the displayed odds, pay 12 credits to delegate, or
+In any age, select soldiers and right-click a visible rival in reach.
+The battle council confirms the attack. Esc backs out without a penalty.
+Allies and active peace pacts block attacks. Attacking breaks trade
+and costs 22 opinion even on a loss. Relations recover one point per
+round below zero. Aid costs 35 credits for 12 opinion. Rivals consider
+trade at -10 and peace at +3 after Philosophy. Check D before attacking.
+Occupy undefended land without a battle. Against a garrison you can
+resolve instantly at the displayed odds, pay 12 credits to delegate, or
 choose Take command. Field command opens a four-minute 3D battle against
 an AI garrison. Control three objectives for points or destroy the HQ.
 The defender wins tied scores. Reinforcements arrive every 45 seconds.
@@ -151,7 +182,7 @@ exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
 the autosave after confirmation. Keep copies with the game closed.
 Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
 versions are separate. This game has no public server or network mode.
-The new slots are campaign-v2.sav and archive-v2.sav. Each falls back
-to its 1.0 save until the first new write. Old armies become infantry
+The new slots are campaign-v3.sav and archive-v3.sav. Each falls back
+to 1.1 then 1.0 until its first new write. In 1.0 saves armies become infantry
 and each surviving nation gets a worker at its capital. Starting a new
 world lets you select a larger size. Loading a save preserves its map.

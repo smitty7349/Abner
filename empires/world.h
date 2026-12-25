@@ -15,14 +15,26 @@ constexpr const char* terrainNames[]={"Grassland","Forest","Highlands","Dunes","
 constexpr const char* resourceNames[]={"","Grain","Iron","Relics","Rare earths"};
 enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Projects };
 enum Tech { Irrigation, Tools, Writing, Sailing, Steel, Philosophy, Banking, Electricity, Engines, Computing, Rocketry, Fusion, Stars, TechCount };
-enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Fortify, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine };
+enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Fortify, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine,
+    MarchReserve, AdvanceReserve, AssaultReserve, DelegateReserve, MarchOne, AssaultOne, DelegateOne, Pave, BuyLand, InfluenceLand };
+inline bool reserveOrder(Action a){return a==MarchReserve||a==AdvanceReserve||a==AssaultReserve||a==DelegateReserve;}
+inline bool singleOrder(Action a){return a==Claim||a==MarchOne||a==AssaultOne||a==DelegateOne;}
+inline Action baseOrder(Action a){
+    switch(a){
+    case MarchReserve:case MarchOne:return March;
+    case AdvanceReserve:case Claim:return AdvanceLine;
+    case AssaultReserve:case AssaultOne:return Assault;
+    case DelegateReserve:case DelegateOne:return Delegate;
+    default:return a;
+    }
+}
 enum Unit { Infantry, Scout, Ranger, Tank, Gun, Worker, Units };
 constexpr const char* unitNames[]={"Infantry","Scouts","Rangers","Tanks","Artillery","Workers"};
 constexpr const char* singleNames[]={"Infantry","Scout","Ranger","Tank","Artillery","Worker"};
 constexpr int training[]={Army,Scouts,Rangers,Tanks,Guns,Workers};
 enum Improvement { NoWork, Crops, Quarry, Sawmill, Road };
 constexpr const char* workNames[]={"Open land","Farm","Mine","Sawmill","Road"};
-constexpr const char* benefits[]={"","+2 food in adjacent cities","+2 ore per turn","+2 work in adjacent cities","+2 credits, +2 march reach"};
+constexpr const char* benefits[]={"","+2 food in adjacent cities","+2 ore per turn","+2 work in adjacent cities","+2 credits. Linked roads and city entrances cost half a step"};
 enum Ending { Domination, Wealth, Science, Culture, Council, Space, Legacy };
 constexpr const char* wins[]={"Dominion","Prosperity","Discovery","Influence","Concord","Starfarer","Legacy"};
 struct Tile {
@@ -32,7 +44,13 @@ struct Tile {
     // Infantry fill the remaining military ranks. Civilians never count as guards.
     std::array<int,4> specialists{}; // Scout through Gun
     int workers=0,improvement=NoWork,ready=-1; // recent deployment for the owner's next turn
+    int camp=-1; // Military presence on neutral ground, independent of title.
+    int side()const{return camp>=0?camp:owner;}
+    bool openLand()const{return owner<0&&!pop&&!army&&terrain!=6;}
+    bool paved=false; // Road overlay on a farm, mine or sawmill.
+    bool road()const{return improvement==Road||paved;}
     int food=0,works=0,project=0,built=0,loyalty=70,name=0,damage=0,veteran=0;
+    std::array<int,4> pending{}; // Ordered after project. Idle marks the first free slot.
     int seen=0,disaster=0,influence=0,pressure=-1;
     bool has(int p)const{return (built&(1<<p))!=0;}
 };
@@ -64,7 +82,7 @@ struct World {
     bool ally(int a,int b)const{return a>=0&&b>=0&&(a==b||(teams&&a/2==b/2));}
 };
 struct Yield {int food=0,work=0,money=0,ore=0,science=0,culture=0;};
-struct Fight {int from=-1,to=-1,attack=0,defense=0,odds=0,kind=-1;};
+struct Fight {int from=-1,to=-1,attack=0,defense=0,odds=0,kind=-1;bool reserve=false,one=false;};
 struct Item {const char* name;const char* effect;int cost,need;}; // production or research cost, tech prereq (-1 none)
 extern const Item projects[Projects],techs[TechCount];
 extern const char* governments[4],*beliefs[4];
@@ -82,12 +100,34 @@ void start(World&,int seed,int climate,int players,int humans,bool teams,int dif
 int troops(const Tile&,int kind);
 int batch(const World&,int side,int kind);
 int trainedKind(int project);
-int moveRange(const World&,int from,int kind);
-std::vector<int> marchPath(const World&,int from,int to,int range);
+int queueSize(const Tile&);
+int queuedProject(const Tile&,int slot); // Slot zero is the current project.
+std::string queueCheck(const World&,int city,int project);
+std::string enqueue(World&,int city,int project);
+std::string cancelProject(World&,int city,int slot);
+bool validProduction(const World&); // Validate an entire loaded campaign before accepting it.
+int moveRange(const World&,int from,int kind,Action a=March);
+bool roadLink(const World&,int i,int j);
+struct Routes {
+    std::array<int,N> previous{},cost{};
+    Routes(const World&,int start,int range,bool worker=false,int stop=-1);
+    std::vector<int> path(int end)const;
+};
+std::vector<int> marchPath(const World&,int from,int to,int range,bool worker=false);
+int roadPrice(const World&,const std::vector<int>&);
 int deployable(const Tile&,int kind=-1);
-Fight forecast(const World&,int from,int to,int kind=-1);
+int sentCount(const Tile&,int kind,Action);
+int fieldAttack(const World&,const Tile&);
+Tile reinforcement(const World&,int from,int to,int kind,Action);
+struct Gathering {
+    Tile stack;
+    std::vector<int> sources;
+    int moved=0,exposed=0,skipped=0;
+};
+Gathering gather(World&,int destination,const std::vector<int>& candidates,int kind,bool commit);
+Fight forecast(const World&,int from,int to,int kind=-1,bool reserve=false,bool one=false);
 void battleResult(World&,Fight f,bool won,int survivors,int damage);
-std::string check(const World&,Action,int i,int j=0,int kind=-1); // empty if legal
+std::string check(const World&,Action,int i,int j=0,int kind=-1,const Routes* preview=nullptr); // empty if legal
 std::string act(World&,Action,int i,int j=0,int kind=-1); // empty if success
 int growth(const Tile&);
 int capacity(const Tile&);

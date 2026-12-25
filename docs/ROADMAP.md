@@ -1,5 +1,7 @@
 # Abner 3.0 through 4.0 | Release plan
 
+**Sister game** | [Empires 1.0.0](features/empires.md) runs independently. Test city management and hotseat handoffs with players, and compare economic openings against military, scientific and diplomatic paths. [Local validation](validation/empires.md).
+
 **Current local candidate** | [3.7.0 Private teams](features/private-duels.md) adds mixed human and AI lineups, up to four commanders and one invited spectator. [Test record](validation/private-teams.md). Next, test simultaneous play and reconnects across separate Windows PCs, including long matches, packet loss and latency. Public matchmaking, protected internet traffic and host migration remain future work.
 
 ## Historical proposal

@@ -1,0 +1,119 @@
+ABNER EMPIRES    /    1.0.0    /    WINDOWS x64
+
+Extract the entire folder. Start Empires.exe and leave Theater.exe beside
+it. The second program runs the 3D battles. You need a Direct3D 11 capable
+PC, a mouse and a keyboard. This build is offline and silent.
+
+FIRST CAMPAIGN
+
+Choose New campaign. Click the setup rows to cycle settings. Click a
+nation to take the first turn. For a relaxed start, try two independent
+nations on Easy. Roll a new seed to preview a different world.
+
+Tideborn earns an extra credit per city. Verdant grows more food.
+Dominion produces more work and recruits. Meridian learns faster.
+
+1. At your capital press B. Pick Terraces. Enable the governor first if
+   you want help choosing domestic projects as cities go idle. It spends
+   no money. Set a project yourself at any time. Switching loses the work
+   invested. A canceled colony ship returns its 40 ore deposit.
+2. Press R to choose research. Try Writing for academies or Metallurgy
+   for foundries. Research continues automatically. Changing focus keeps
+   your nation's science. Click Workforce to specialize a city.
+3. With your capital selected, RIGHT-CLICK one of your own border hexes.
+   This moves its army, leaving one guard. RIGHT-CLICK adjacent unclaimed
+   land to pay 12 credits and send one guard to claim it.
+4. Fortify your new tile or march troops onto it from behind. Claim
+   another tile in the same direction. Select an owned tile at least
+   three hexes from all towns to found a city for 45 credits and 5 ore.
+5. End turn to collect income, grow, research and construct. Rivals take
+   turns too. Open J for news, C to find idle cities, V to check victory.
+
+THE ATLAS
+
+Left-click inspects a tile. Right-click issues an order from the selected
+garrison. Drag to pan. Scroll to zoom. M toggles the atlas. H returns to
+your capital. Space hides the panels. Arrow keys pan too.
+
+A banner counts troops. A gold tab marks veterans. Your borders are
+colored. Darkened terrain is remembered. The deepest blue is uncharted.
+Writing enables a survey of nearby territory for one turn. Trade partners
+share capital locations. Spies reveal rival forces for four rounds.
+
+Grain supports growth. Iron yields ore. Ruins yield culture. Rare earths
+supply science. Iron and rare earth deposits last 42 productive turns.
+Nearby forests and hills add work. Farms and residences support housing.
+Storms, droughts and blizzards disrupt output. Late in the campaign a
+stricken grassland city without terraces can turn to dunes or tundra.
+
+ORDERS AND CITIES
+
+You start with four orders each turn. A third city and Electricity add
+one each. Choosing projects, governors and research costs no orders.
+Other actions use one. A march follows connected friendly land up to four
+steps, seven with Engines. Navigation lets troops travel between ports.
+Rally pulls neighboring troops into one garrison. Muster buys a regiment.
+Each six troops cost a credit per turn. Insolvency costs troops.
+
+P opens government, beliefs and taxes. Watch loyalty when taxes rise or
+housing fills. Hold festivals for 25 loyalty. Low loyalty cuts production,
+tax and science. A revolt can leave a city independent. A capital with
+no other city instead loses half its garrison and treasury. Captured
+cities lose residents and need repairs. Newly captured buildings recover
+over time. You can also pay 12 credits to restore them immediately.
+
+D opens relations. Trade brings income for ten rounds. Peace prevents
+attacks and conversion for eight. Both with the same rival earn favor.
+Aid improves relations. Embargo breaks trade. Computing unlocks spying
+and sabotage. To convert a nearby rival tile without a battle, select an
+active sanctuary city and right-click that tile. Conversion costs culture.
+Repeat until the residents join you. A final city cannot be converted.
+
+WAR
+
+Select a stack of at least three and right-click an adjacent rival.
+Resolve instantly at the displayed odds, pay 12 credits to delegate, or
+choose Take command. Field command opens a four-minute 3D battle against
+an AI garrison. Control three objectives for points or destroy the HQ.
+The defender wins tied scores. Reinforcements arrive every 45 seconds.
+An army holds 35 percent in reserve. Surviving forces, veteran troops,
+city damage and changes of ownership carry into the campaign.
+
+In 3D, drag-select or use the squad buttons. Q selects all. Press 1, 2
+or 3 to send a group to an objective. Right-click to move or attack.
+R selects reserves, F focuses, M toggles overview and H hides controls.
+T changes speed. Space pauses. Withdraw before the result to cancel.
+
+VICTORY
+
+Dominion      Eliminate every rival civilization.
+Prosperity    Hold three cities and 2,100 credits.
+Discovery     Discover Stellar physics and operate four academies.
+Influence     Accumulate 1,300 culture.
+Concord       Reach 100 favor while trading and at peace with two rivals
+              or every remaining rival if fewer than two survive.
+Starfarer     Launch the orbital station, lunar base and colony ship.
+
+Highest legacy score wins if nobody achieves a goal by round 120.
+It counts land, people, troops, technology, space, money, culture and
+favor. In paired play, one member can win for both. Legacy totals combine.
+
+PLAY TOGETHER
+
+Hotseat play uses one PC for two to four people. Choose the player count
+and starting nation. Check P1, P2 and the other assignments. Players take
+consecutive seats in the displayed order, wrapping back to Tideborn.
+For cooperation choose Two allied pairs and two local players. Pick
+Tideborn to team up with Verdant. Pick Verdant to play opposite a human
+Dominion commander with a computer ally each. Partners share vision and
+victory, keep separate orders and treasuries and can send each other aid.
+Pass the controls before revealing each human turn. The 3D defender is
+computer-controlled even when the other nation is human.
+
+SAVING
+
+Empires autosaves on turn handoff, completed field battles and normal
+exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
+the autosave after confirmation. Keep copies with the game closed.
+Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
+versions are separate. This game has no public server or network mode.

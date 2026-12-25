@@ -41,6 +41,7 @@
 - M6 | [T-039 Strategic Command](tasks/T-039-strategic-command.md) | high | local candidate
 - M7 | [T-040 Private 3D duels](tasks/T-040-private-duels.md) | high | local candidate
 - M8 | [T-041 Private teams and spectators](tasks/T-041-private-teams.md) | high | local candidate
+- Empires 1 | [T-042 Abner Empires](tasks/T-042-empires.md) | high | local candidate
 - M4 | Run private LAN playtests on separate PCs and review onboarding, late-game variety, officer spending and saved games with human players before public distribution.
 - M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.

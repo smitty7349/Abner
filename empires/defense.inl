@@ -1,5 +1,13 @@
 // Pauses are between AI decisions, with the world still on the attacker's
 // turn. Only show the human's map. Keep the opponent's planner budget intact.
+static bool emptyField(const Tile& t){
+    return !t.army&&!t.pop&&!t.workers&&!t.settlers;
+}
+void Client::yieldFields(){
+    if(panel!=Incoming||!emptyField(w.tiles[threat.to]))return;
+    yieldTo=w.active;
+    defend(false);
+}
 void Client::incoming(){
     int side=w.tiles[threat.to].side();
     const auto& t=w.tiles[threat.to];
@@ -19,20 +27,33 @@ void Client::incoming(){
     auto& c=w.civ[side];
     bool can=army?c.money>=cost&&t.guard<10:t.pop&&c.money>=cost&&c.ore>=1;
     box({1098,76,342,824},bg);box({1098,76,3,824},red);
-    text(1125,121,283,"YOUR POSITION    /    "+num(threat.to+1),15,gold,1);
+    text(1125,121,283,(t.pop&&towns(w,side)==1?"LAST CITY    /    ":"YOUR POSITION    /    ")+num(threat.to+1),15,gold,1);
     text(1125,165,283,t.pop?cityName(t):terrainNames[t.terrain],27,paper,2);
     text(1125,209,282,string(nations[side])+" vs "+nations[w.active],19,red,1);
     text(1125,238,285,w.links[side][w.active].war?"AT WAR":"WAR DECLARATION",15,red,2);
     text(1125,275,281,"Enemy strength     "+num(f.attack),18,paper);
     text(1125,312,281,"Your defense         "+num(f.defense),18,mint,1);
-    meter(1125,346,281,f.defense,f.attack+f.defense,mint);
+    auto holdChance=[&](Fight attack){
+        if(!attack.defense)return 0;
+        return 100-min(98,attack.odds+(baseOrder(threat.action)==Delegate?12:0));
+    };
+    int chance=holdChance(f);
+    meter(1125,346,281,chance,100,mint);
+    string odds="Hold "+num(chance)+"%";
+    if(can){
+        auto boosted=forecast(w,threat.from,threat.to,threat.kind,reserveOrder(threat.action),singleOrder(threat.action),true);
+        odds+=(army?"    /    Brace ":"    /    Militia ")+num(holdChance(boosted))+"%";
+    }
+    text(1125,553,282,odds,18,mint,1);
     text(1125,386,281,army?num(t.army)+(t.army==1?" defender":" defenders"):"No guards. This tile will fall.",17,army?paper:gold);
     if(army&&ground(t).defense)text(1125,413,281,terrainBenefit(t),15,gold,1);
     text(1125,440,283,army?"Brace to add up to 5 defense here until your next turn. Temporary defense caps at 10.":t.pop?"The city can raise two militia. They remain if they survive.":"Only cities raise militia. Reinforce open land before the enemy reaches it.",17,muted,0,0,110);
     text(1125,582,281,num(c.money)+" credits     /     "+num(c.ore)+" ore",16,gold,1);
     if(army||t.pop)button({1125,617,281,51},army?"Brace    10 cr    B":"Militia    18 cr + 1 ore    B",can?Fn([&]{defend(true);}):Fn{},1,can?"":t.guard>=10?"Already at full guard.":"Insufficient reserves.");
+    if(emptyField(t))button({1125,617,281,51},"Yield empty land    Y",[&]{yieldFields();},0,
+        "Skip other empty fields against this nation for the rest of this turn.");
     button({1125,682,281,51},army?"Defend as is    D":"Yield tile    D",[&]{defend(false);},2);
-    text(1125,772,279,"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
+    text(1125,772,279,emptyField(t)?"Y yields empty tiles to this rival this turn. Cities and units still pause. J lists losses on your turn.":"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
 }
 void Client::defend(bool boost){
     if(panel!=Incoming)return;

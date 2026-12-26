@@ -1,4 +1,4 @@
-ABNER EMPIRES    /    1.4.0    /    WINDOWS x64
+ABNER EMPIRES    /    1.5.0    /    WINDOWS x64
 
 Extract the entire folder. Start Empires.exe and leave Theater.exe beside
 it. The second program runs the 3D battles. You need a Direct3D 11 capable
@@ -23,14 +23,34 @@ Dominion produces more work. Meridian learns faster.
 3. W finds a worker. Right-click the wheat tile. Farm it, add a road
    and press F to see which other projects that worker can reach.
    Set City jobs and press O to automate workers for that city.
-4. Select your settler with 7 and right-click neutral ground. Camp at
+4. Press 7 to select a settler. Hover over visible land to check city
+   spacing, open neighbors and port potential. Check fog means there
+   may be a hidden city nearby. Right-click neutral ground. Camp at
    least three hexes from any city. L buys the land for 12 credits or I
    spends 10 culture. Use Found city on your land. Only a settler can
    do this. Send an escort if you need protection.
 5. Tab visits ready units. Enter reviews outstanding moves. S holds a
    group this turn. K fortifies troops for +2 defense until released
    or moved. Esc returns to orders. Press Enter again to finish.
-   J opens news, C finds cities and visible resources, V shows victory.
+   During review only, G fortifies every fully ready military group.
+   It leaves workers, settlers, explorers and groups with held or moved
+   members alone. On the map, G still gathers reinforcements.
+   J pages through recent reports. Repeated entries show a count.
+
+KEEPING CITIES PRODUCTIVE
+
+Press C on the map or in turn review. Cities needing attention appear
+first. Check repairs, training space, loyalty and idle queues. Click a
+city to go there or click its Queue or Build button to plan directly.
+The number on the Cities button counts cities needing attention.
+
+If training needs more room, move the indicated number out of town.
+For example, a city at 2 of 3 with two new infantry due needs one free
+slot beyond the one it has. Click Make room when the batch is complete
+and Shift + right-click a destination to move one soldier. Workers and
+settlers move individually with right-click. A waiting batch deploys
+for free at turn end when the city is repaired and has space. The next
+project gets that turn's work. Deploy now spends one civic order.
 
 THE ATLAS
 
@@ -195,7 +215,9 @@ example the AI accepts at any opinion. Select Make peace for one civic
 order. No Philosophy required during war. In hotseat, offer a truce and
 wait for the other player to accept it. A new attack cancels an offer
 but never resets the war clock. Peace protects both sides for eight
-rounds. Its expiry does not restart the war.
+rounds. Watch for Pact 2 or Pact 1 on the map. D opens Relations with
+wars first, then proposals and expiring pacts. After a pact expires
+you can negotiate again. Expiry alone does not restart the war.
 
 An embargo costs 12 opinion, sabotage 20 and each attempt at conversion
 6. If any of these takes opinion to -30 or lower, an AI rival declares
@@ -207,7 +229,10 @@ Embargoes block trade. Negative opinion recovers one point per round.
 Solo incoming attacks pause and zoom to the threatened tile. Press B
 to spend 10 credits for up to +5 defense, or 18 credits and 1 ore for
 two militia in an undefended city. Empty fields must be reinforced
-before the attack. D accepts the current defense.
+before the attack. Compare your chance to hold with and without the
+extra defense before spending. D accepts the current defense. On empty
+land, Y yields this tile and skips further empty tiles lost to that rival
+this turn. Attacks on cities and units still pause. J shows the losses.
 Hotseat keeps the defending player's map private and resolves directly.
 
 Winning against defenders, or successfully repelling an attack, grants
@@ -243,9 +268,16 @@ Concord       Reach 100 favor while trading and at peace with two rivals
               or every remaining rival if fewer than two survive.
 Starfarer     Launch the orbital station, lunar base and colony ship.
 
+A gold Race button flags a rival at 80 percent or a completed lunar
+base. Press V for exact goals, your progress and the leading threat.
+Starfarer includes work on the current stage. A rival can spend credits
+to rush a ship. The percentage measures progress, not turns remaining.
+
 Highest legacy score wins if nobody achieves a goal by round 120.
 It counts land, people, troops, technology, space, money, culture and
 favor. In paired play, one member can win for both. Legacy totals combine.
+The results identify the winning path and any recorded last-city losses.
+Press R there to review the same map and settings before starting again.
 
 PLAY TOGETHER
 
@@ -266,9 +298,10 @@ exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
 the autosave after confirmation. Keep copies with the game closed.
 Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
 versions are separate. This game has no public server or network mode.
-New slots are campaign-v5.sav and archive-v5.sav. Each falls back to
-1.3, then 1.2, 1.1 and 1.0 if missing. Older slots remain unchanged.
-Exploration starts off for imports. A 1.3 campaign keeps its orders,
+New slots are campaign-v6.sav and archive-v6.sav. Each falls back to
+1.4, then 1.3, 1.2, 1.1 and 1.0 if missing. Older slots remain unchanged.
+Earlier saves lack past elimination details. Version 1.4 retains active
+exploration. A 1.3 campaign starts with exploration off and keeps orders,
 wars and training. Earlier campaigns start with fresh moves, unspent
 rank choices and no war history. Oversized garrisons retain their troops,
 but field strength and departures use today's formation limit. Split

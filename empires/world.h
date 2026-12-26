@@ -82,6 +82,8 @@ struct Tile {
     bool has(int p)const{return (built&(1<<p))!=0;}
 };
 struct Nation {
+    // The last city can fall long before a different opponent wins the match.
+    int lostRound=0,lostTo=-1,lostCity=-1;
     int money=115,ore=16,culture=0,favor=0,research=Irrigation,studied=0,tech=0;
     bool officers=false;
     int govt=0,faith=0,tax=1,stage=0,era=0,focus=0;
@@ -135,6 +137,8 @@ void start(World&,int seed,int climate,int players,int humans,bool teams,int dif
 int troops(const Tile&,int kind);
 int batch(const World&,int side,int kind);
 int trainedKind(int project);
+int deploymentShortfall(const World&,int city); // Slots to clear for the active batch, including unfinished orders.
+bool deploymentReady(const World&,int city); // Fully trained, possibly waiting for room or repairs.
 int queueSize(const Tile&);
 int queuedProject(const Tile&,int slot); // Slot zero is the current project.
 std::string queueCheck(const World&,int city,int project);
@@ -184,7 +188,7 @@ struct Gathering {
     int moved=0,exposed=0,skipped=0;
 };
 Gathering gather(World&,int destination,const std::vector<int>& candidates,int kind,bool commit);
-Fight forecast(const World&,int from,int to,int kind=-1,bool reserve=false,bool one=false);
+Fight forecast(const World&,int from,int to,int kind=-1,bool reserve=false,bool one=false,bool boostDefense=false);
 void battleResult(World&,Fight f,bool won,int survivors,int damage);
 std::string check(const World&,Action,int i,int j=0,int kind=-1,const Routes* preview=nullptr); // empty if legal
 std::string act(World&,Action,int i,int j=0,int kind=-1); // empty if success
@@ -205,6 +209,9 @@ struct Exploration {int destination=-1;std::string message;};
 Exploration toggleExplore(World&,int tile,int kind);
 void computer(World&); // play active seat without advancing
 int goal(const World&,int side,int ending); // percent toward each goal
+int leadingGoal(const World&,int side); // strongest public path, or -1 after elimination
+struct RaceAlert {int side=-1,path=-1,percent=0;};
+RaceAlert raceAlert(const World&,int viewer);
 void notify(World&,int side,const std::string&);
 bool save(const World&,const std::wstring&);
 bool load(World&,const std::wstring&);

@@ -64,12 +64,16 @@ struct Client {
     int drag=0;bool gathering=false,moved=false,testing=false,hidden=false,overview=false,haveSave=false;
     World w;
     int selection=-1,target=-1,rival=1,guide=0,climate=0,players=4,humans=1,skill=1,seed=51703,founder=0;
-    int worksPage=0;
+    int worksPage=0,journalPage=0;
+    void cityOverview();
+    int guardReady(bool commit);
     bool redirect=false;
     std::vector<WorkerPlan> worksForecast;
     Threat threat{};
     int outgoing=-1;
     string defenseResult;
+    int yieldTo=-1;
+    void yieldFields();
     int mapSize=1,detachment=-1,rosterPage=0,cityPage=0;
     bool teams=false;
     Page page=Home;Panel panel=None;
@@ -98,10 +102,11 @@ struct Client {
         else seed=10000+int(GetTickCount64()%90000);
         preview();
     }
-    std::wstring autosave()const{return (folder/L"campaign-v5.sav").wstring();}
-    std::wstring manual()const{return (folder/L"archive-v5.sav").wstring();}
+    std::wstring autosave()const{return (folder/L"campaign-v6.sav").wstring();}
+    std::wstring manual()const{return (folder/L"archive-v6.sav").wstring();}
     std::wstring readPath(bool archive)const{
         auto path=archive?manual():autosave();
+        if(!fs::exists(path))path=(folder/(archive?L"archive-v5.sav":L"campaign-v5.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v4.sav":L"campaign-v4.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v3.sav":L"campaign-v3.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v2.sav":L"campaign-v2.sav")).wstring();
@@ -210,6 +215,7 @@ struct Client {
     void milestones();
     void fightPanel();
     void gameOver();
+    void replaySetup();
     void focus(int i);
     void adjust();
     void zoom(float factor,Pt p);
@@ -305,7 +311,7 @@ void Client::mainMenu(){
         button({82,y+71,176,47},"Field guide",[&]{show(Guide);});
         button({271,y+71,176,47},"Load archive",fs::exists(readPath(true))?Fn([&]{open(true);}):Fn{});
         button({82,780,122,41},"Exit",[&]{PostQuitMessage(0);});
-        text(230,800,291,"WINDOWS   /   v1.4.0",14,muted,3);
+        text(230,800,291,"WINDOWS   /   v1.5.0",14,muted,3);
         text(1060,831,310,"ATLAS    /    "+num(seed),15,paper,3,2);
         return;
     }
@@ -402,6 +408,9 @@ static string terrainBenefit(const Tile& t){
     default:return "Fishery   /   +2 food for a coastal city";
     }
 }
+#include "campaign_results.inl"
+#include "settlement.inl"
+#include "city_overview.inl"
 void Client::board(){
     int s=w.active;auto& c=w.civ[s];auto y=income(w,s);
     int hovered=pick(cam,mouse.x,mouse.y);if(!w.inside(hovered))hovered=-1;
@@ -439,9 +448,27 @@ void Client::board(){
         inspector();
         const char* labels[]={"Cities     C","Research  R","Relations  D","Policies    P","Victory    V","Units      U"};
         const Panel dest[]={Cities,Study,Foreign,Domestic,Goals,Roster};
+        int issues=cityAttention(w);
+        auto alert=raceAlert(w,s);
+        int urgent=urgentRelation(w);
         for(int k=0;k<6;++k){
             auto item=dest[k];Rect nav=cam.r<=44?Rect{11+121.f*k,749,115,43}:Rect{18,100+49.f*k,130,42};
-            button(nav,labels[k],[=]{show(item);},0,"",15);
+            string title=labels[k],hint;
+            if(item==Cities&&issues){
+                title="Cities  "+num(issues)+"    C";
+                hint="Review cities with repairs, deployment limits, low loyalty or empty queues.";
+            }
+            if(item==Foreign&&urgent>=0&&!w.links[s][urgent].war){
+                int left=w.links[s][urgent].peace;
+                bool offer=w.links[urgent][s].offer!=0;
+                title=offer?"Offer    D":"Pact  "+num(left)+"    D";
+                hint=string(nations[urgent])+(offer?" has sent a proposal.":" peace expires in "+num(left)+(left==1?" round.":" rounds."));
+            }
+            if(item==Goals&&alert.side>=0){
+                title="Race  "+num(alert.percent)+"%   V";
+                hint=raceMessage(alert)+(alert.path==Space?". The colony ship can be rushed.":". Open Victory to compare paths.");
+            }
+            button(nav,title,[=]{show(item);},hint.empty()?0:1,hint,15);
         }
         int ready=0;
         for(auto& t:w.tiles)if(t.owner==s&&t.ready>=0)++ready;
@@ -479,7 +506,10 @@ void Client::board(){
                 float top=below?686.f:96.f;
                 box({261,top,580,live?60.f:35.f},bg,.94f);
                 text(273,top+17,556,info,15,paper,1,1);
-                if(live)text(273,top+41,556,terrainBenefit(t),15,mint,1,1);
+                if(live){
+                    bool founding=detachment==Settler&&w.inside(selection)&&w.tiles[selection].side()==s;
+                    text(273,top+41,556,founding?settlementHint(w,hovered):terrainBenefit(t),15,mint,1,1);
+                }
             }
         }
     }
@@ -567,37 +597,25 @@ void Client::popup(){
     case Goals:milestones();break;
     case Guide:tutorial();break;
     case Conflict:fightPanel();break;
-    case Cities:{
-        int n=0;
-        text(230,235,980,"Select a city to visit it. Use the resource buttons below to cycle through visible deposits.",18,muted);
-        for(int i=0;i<N;++i)if(w.tiles[i].owner==s&&w.tiles[i].pop){
-            auto& t=w.tiles[i];
-            float x=230+497.f*(n%2),y=269+42.f*((n%20)/2);
-            if(n>=cityPage*20&&n<(cityPage+1)*20)button({x,y,480,35},cityName(t)+"    /    Pop "+num(t.pop)+"    /    "+projects[t.project].name+
-                (queueSize(t)>1?"   ("+num(queueSize(t))+"/5)":"")+(t.damage?"    /    Damaged":""),[=]{focus(i);panel=None;},t.project?0:2);
-            ++n;
-        }
-        if(n>20){
-            button({230,716,167,47},"Previous",cityPage?Fn([&]{--cityPage;}):Fn{});
-            button({415,716,167,47},"Next",n>(cityPage+1)*20?Fn([&]{++cityPage;}):Fn{});
-        }
-        for(int k=1;k<=4;++k)button({616.f+150*(k-1),716,142,47},resourceNames[k],[=]{
-            for(int step=1;step<=N;++step){
-                int i=(selection+step)%N;
-                if(w.tiles[i].resource==k&&visible(w,s,i)){
-                    panel=None;focus(i);return;
-                }
-            }
-            toast("No "+string(resourceNames[k])+" in sight.");
-        },2,"Find the next visible source.");
-        break;
-    }
+    case Cities:cityOverview();break;
     case Archives:{
-        auto& entries=w.log[s];for(int i=0;i<min(12,int(entries.size()));++i){
-            float y=243+44.f*i;
-            if(!(i%2))box({228,y-21,984,42},navy);
-            text(249,y,940,entries[i],17,i<3?paper:muted);
+        std::vector<string> entries;
+        const auto& history=w.log[s];
+        for(size_t first=0;first<history.size();){
+            size_t next=first+1;
+            while(next<history.size()&&history[next]==history[first])++next;
+            entries.push_back(history[first]+(next-first>1?"   (x"+num(int(next-first))+")":""));
+            first=next;
         }
+        const int pages=max(1,(int(entries.size())+10)/11);
+        for(int i=0;i<11&&journalPage*11+i<int(entries.size());++i){
+            float y=243+42.f*i;
+            if(!(i%2))box({228,y-21,984,42},navy);
+            text(249,y,940,entries[journalPage*11+i],17,i<3?paper:muted);
+        }
+        text(230,744,452,"Campaign journal    /    "+num(journalPage+1)+" of "+num(pages),17,muted,1);
+        button({846,719,174,48},"Newer",journalPage?Fn([&]{--journalPage;}):Fn{});
+        button({1035,719,174,48},"Older",journalPage+1<pages?Fn([&]{++journalPage;}):Fn{});
         break;
     }
     case Overwrite:
@@ -633,7 +651,7 @@ void Client::popup(){
         button({230,659,454,55},"Save and exit",[&]{SendMessage(hwnd,WM_CLOSE,0,0);});
         text(737,328,431,"A record of your reign",23,gold,2);
         text(737,373,424,"Empires autosaves after each handoff. A manual archive is separate and stays until you replace it. Loading an archive returns to that turn.",18,muted,0,0,166);
-        text(737,598,424,"Local play    /    Abner Empires 1.4.0",16,mint,1);break;
+        text(737,598,424,"Local play    /    Abner Empires 1.5.0",16,mint,1);break;
     }
     default:break;
     }
@@ -650,9 +668,13 @@ void Client::queuePanel(){
     text(229,685,224,"CITY QUEUE     "+num(count)+" / 5",15,gold,1);
     string tip="Click a building or batch above to add it. Select a slot twice to remove it.";
     if(count==5)tip="Queue full. Select a slot twice to remove it, or let the current project finish.";
+    int missing=deploymentShortfall(w,selection);
+    bool ready=deploymentReady(w,selection);
+    if(missing)tip=deploymentHint(w,selection)+(ready?". Training is complete. The queue resumes at turn end.":" before the batch finishes to prevent a delay.");
+    else if(ready&&!t.damage)tip="Space available. Deployment is free at turn end. The next project gets the turn's work.";
     if(removeSlot>=0)tip=removeSlot?"Select the same slot again to remove it. Other projects keep their order.":
         "Canceling the active project loses its work. Click the first slot again to confirm.";
-    text(456,685,754,tip,15,removeSlot>=0?gold:muted,0,2);
+    text(456,685,754,tip,15,removeSlot>=0||missing?gold:muted,0,2);
     int turns=t.damage;
     bool delayed=rate<=0;
     for(int idx=0;idx<5;++idx){
@@ -665,10 +687,12 @@ void Client::queuePanel(){
         text(slot.x+12,727,165,num(idx+1)+"    "+(id?projects[id].name:"Open"),16,id?accent:muted,1);
         if(!id)continue;
         int remaining=max(0,workCost(w,id)-(idx?0:t.works));
-        if(rate)turns+=max(1,(remaining+rate-1)/rate);
-        if(!idx&&!remaining)delayed=true;
+        if(rate&&remaining)turns+=max(1,(remaining+rate-1)/rate);
+        if(!idx&&missing)delayed=true;
         string eta=delayed?(idx?"Waiting":"On hold"):"~"+num(turns)+(turns==1?" turn":" turns");
-        text(slot.x+12,757,168,confirm?"Confirm removal":delayed?eta:string(idx?"Finish  ":"Now  ")+eta,14,confirm?red:idx?muted:mint,1);
+        if(!idx&&missing)eta=t.damage?"After repairs":ready?"Need space":!rate?"No work":num(turns)+(turns==1?" turn":" turns")+" / full";
+        if(!idx&&ready&&!missing)eta=t.damage?"After repairs":"Deploys at end";
+        text(slot.x+12,757,168,confirm?"Confirm removal":delayed||(!idx&&ready)?eta:string(idx?"Finish  ":"Now  ")+eta,14,confirm?red:idx?muted:mint,1);
         hits.push_back({slot,[=]{
             if(removeSlot!=idx){removeSlot=idx;return;}
             auto reason=cancelProject(w,selection,idx);
@@ -765,12 +789,13 @@ void Client::relations(){
     int s=w.active;
     int k=0;
     for(int i=0;i<w.players;++i)if(i!=s){
-        button({229.f+331*k++,229,318,48},string(nations[i])+(w.ally(s,i)?"   /   Ally":!towns(w,i)?"   /   Defeated":w.links[i][s].war?"   /   AT WAR":w.links[i][s].offer?"   /   Offer":""),[=]{rival=i;},i==rival?2:0);
+        button({229.f+331*k++,229,318,48},string(nations[i])+(w.ally(s,i)?"   /   Ally":!towns(w,i)?"   /   Defeated":w.links[i][s].war?"   /   AT WAR":w.links[i][s].offer?"   /   Offer":w.links[s][i].peace&&w.links[s][i].peace<=2?"   /   Pact ending":""),[=]{rival=i;},i==rival?2:0);
     }
     int r=rival;auto& p=w.links[s][r];
     text(230,326,744,p.war?string(nations[s])+"  vs  "+nations[r]+"     /     AT WAR":string(nations[r])+"    /    "+(towns(w,r)?cities(towns(w,r)):"Defeated"),26,p.war?red:colors[r],2);
     text(966,326,239,"Opinion    "+sign(p.opinion),18,p.opinion<0?red:mint,1,2);
-    text(230,374,977,"Trade   "+num(p.trade)+" turns      /      Peace   "+num(p.peace)+" turns      /      Embargo   "+num(p.embargo)+" turns      /      Intel   "+num(p.intel)+" turns",17,muted);
+    auto duration=[](int n){return num(n)+(n==1?" turn":" turns");};
+    text(230,374,977,"Trade   "+duration(p.trade)+"      /      Peace   "+duration(p.peace)+"      /      Embargo   "+duration(p.embargo)+"      /      Intel   "+duration(p.intel),17,muted);
     int elapsed=w.round-p.warStart;
     bool rivalOffer=w.links[r][s].offer==2;
     const char* labels[]={"Trade route",p.war?(rivalOffer?"truce":w.human(r)?"Offer truce":"Make peace"):"Peace pact","Send aid    35 cr","Embargo","Spy    45 cr","Sabotage    55 cr"};
@@ -786,6 +811,15 @@ void Client::relations(){
             if(!why.empty())desc=why;
             else desc="End the war and block attacks for 8 rounds.";
         }
+        if(!p.war&&!p.embargo&&!w.ally(s,r)&&!w.human(r)&&towns(w,r)&&
+           ((choice==Trade&&!p.trade)||(choice==Peace&&!p.peace))){
+            int threshold=choice==Trade?-10:3;
+            if(choice==Peace&&!w.civ[s].knows(Philosophy))desc="Research Philosophy to sign a peace pact.";
+            else if(p.opinion<threshold){
+                int gifts=(threshold-p.opinion+11)/12;
+                desc="Needs "+sign(threshold)+" opinion. "+num(gifts)+(gifts==1?" aid payment":" aid payments")+" would cost "+num(35*gifts)+" credits.";
+            }
+        }
         bool danger=(choice==Sanction||choice==Sabotage)&&!w.human(r)&&!p.war&&
             p.opinion-grievance(choice)<=outrage&&check(w,choice,r).empty();
         if(danger)desc="Declares war on you at "+sign(max(-50,p.opinion-grievance(choice)))+" opinion.";
@@ -795,6 +829,7 @@ void Client::relations(){
     string war=!towns(w,r)?"Defeated. No remaining capital.":w.ally(s,r)?"Permanent ally. Attacks are blocked for the campaign.":
         p.war?"War began in round "+num(p.warStart)+"    /    "+(elapsed<truceDelay?"Negotiations open in "+num(truceDelay-elapsed)+(truceDelay-elapsed==1?" round":" rounds"):
             rivalOffer?"A truce is on the table. Select Accept.":p.offer==2?"Waiting for a reply. Combat is still possible.":"Negotiations open. Peace costs one civic order."):
+        p.peace&&p.peace<=2?"Peace expires in round "+num(w.round+p.peace)+". Protect your border. You can negotiate a new pact after expiry.":
         p.peace?"Peace for "+num(p.peace)+" rounds. Attacks, embargoes, conversion and sabotage are blocked.":
         "Select troops and right-click visible rival land. Attacking ends trade and costs 22 opinion.";
     text(230,716,976,war,16,gold,1);
@@ -803,34 +838,15 @@ void Client::relations(){
         w.human(r)?"Human partners accept proposals here. Trade and peace together earn 1 favor per turn.":
         "AI trade needs -10. Pacts need +3 and Philosophy. Provoking AI to -30 can start a war.",16,muted);
 }
-void Client::milestones(){
-    const string aims[]={"Take the last city of every opposing nation.","Hold 3 cities and bank "+num(w.scaled(2100))+" credits.","Discover Stellar physics and run 4 academies.",
-        "Accumulate "+num(w.scaled(1300))+" culture.","Earn "+num(w.scaled(100))+" favor. Hold trade and peace with 2 rivals or all survivors.","Launch a station, found a lunar base, then finish a colony ship."};
-    text(230,232,942,"Your progress    /    Any path wins for your team. Highest legacy score wins after 120 rounds.",17,muted);
-    for(int i=0;i<6;++i){
-        float y=284+70.f*i;int progress=goal(w,w.active,i);
-        text(230,y,158,wins[i],20,paper,2);
-        text(401,y,615,aims[i],16,muted);
-        meter(1010,y-3,137,progress,100,mint);
-        text(1148,y,62,num(progress)+"%",16,mint,3,2);
-    }
-    line(230,686,1210,686);
-    for(int i=0;i<w.players;++i){
-        float x=230+i*247.f;
-        text(x,725,229,nations[i],17,colors[i],1);int best=0;
-        for(int j=1;j<6;++j)if(goal(w,i,j)>goal(w,i,best))best=j;
-        text(x,757,234,towns(w,i)?string(wins[best])+"   "+num(goal(w,i,best))+"%":"Defeated",16,muted);
-    }
-}
 void Client::tutorial(){
     const char* headers[]={"Your first three turns","Reading the atlas","Building a nation","Treaties and beliefs","Winning a battle","Six ways to win","Workers and armies","Inspecting a tile","City works and supply","Army training","Terrain and exploration"};
     const char* lines[][3]={
         {"Select your capital. Press B or T to queue five buildings or unit batches. The governor fills idle cities. R queues up to five technologies. Choose Writing to unlock academies.",
-        "Each unit moves once per turn. Attacks use movement. Tab finds ready groups. S holds this turn. K fortifies until released. Enter reviews remaining moves.",
-        "Train a settler with T. Move it to a site three hexes from other cities. Buy neutral land with L for 12 credits or use I for 10 culture, then found the city."},
+        "Each unit moves or attacks once. Tab finds ready groups. S holds one turn. K fortifies. Enter reviews moves. Press G there to fortify all fully ready military groups.",
+        "Train a settler with T. Hover to check spacing and coast access. Stay three hexes from cities. Buy neutral land with L for 12 credits or use I for 10 culture, then found the city."},
         {"Click a tile to inspect it. Colored borders mark ownership. Badges count each group. Dark terrain is remembered. Deep blue hides unexplored land. Writing unlocks surveys.",
         "Gold wheat feeds cities. Brown iron yields ore. Ruins earn culture. Violet crystals speed research. Nearby forests and hills boost work. Stripes mark a temporary disaster.",
-        "Scroll to zoom. Drag to pan. Press M for the atlas, H for your capital and Space to hide the sidebar. C finds cities or resources. J opens the journal. Esc closes a panel."},
+        "Scroll to zoom. Drag to pan. Press M for the atlas, H for your capital and Space to hide the sidebar. C shows city alerts and queues. J opens the journal. Esc closes a panel."},
         {"Reassign the workforce to specialize. Terraces and residences add room. Queue five projects with B or T. Iron and rare earths last 42 productive turns.",
         "Every six supply costs one credit per turn. Tanks use three, guns two, other soldiers one. Running a deficit with no cash shrinks armies.",
         "High taxes, crowding and disasters lower loyalty. Low loyalty cuts output. Hold festivals or build residences to prevent revolts. Repair damaged cities or wait."},
@@ -841,7 +857,7 @@ void Client::tutorial(){
         "Review odds before committing. Occupy unguarded land without fighting. Steel adds artillery and strength. Engines unlock tanks and increase march range from four to seven.",
         "Take command to play four minutes in 3D. Secure posts or destroy the HQ. Combat is against an AI garrison. A completed result changes the campaign. Withdrawal cancels the sortie."},
         {"Conquer rival cities, accumulate wealth, discover stellar physics, build cultural influence, earn diplomatic favor or complete a colony ship. Press V for exact targets.",
-        "Guilds and power grids speed construction. Use Rocketry for a station, then Fusion for a lunar base. The colony ship needs 40 ore at the start.",
+        "A gold Race alert warns of a rival near victory. Rocketry unlocks a station, Fusion a lunar base. The colony ship costs 40 ore and can be rushed.",
         "Partners share vision and victory. Highest legacy score at round 120 breaks a long stalemate. Population, territory, armies, science, culture, wealth, space and favor count."},
         {"T trains troops. N finds new groups. W finds workers. Right-click a friendly force to combine, or press G and drag a box. Early armies can hold 3 troops.",
         "Shift + right-click to pave a route for 8 credits per new road. Roads halve travel cost on linked tiles and share land with farms, mines or sawmills in either order.",
@@ -921,26 +937,12 @@ void Client::fightPanel(){
         w.links[w.active][t.owner].opinion-grievance(Convert)<=outrage&&check(w,Convert,selection,target).empty();
     text(568,701,628,danger?"Conversion costs 6 opinion. This rival will declare war on you.":"A sanctuary can convert nearby land. Each attempt costs 6 opinion. Repeated pressure can bring a tile into your nation.",16,danger?red:muted,0,0,67);
 }
-void Client::gameOver(){
-    int s=w.winner;drawAtlas(rt,fonts.Get(),w,{66,89,39},-1,-1,-1,time);
-    box({0,0,1440,900},bg,.75f);box({255,112,930,684},bg);border({255,112,930,684},gold);
-    motif(720,196,43,colors[s]);
-    bool win=w.human(s)||(w.teams&&w.human(s^1));
-    text(310,282,820,w.humans>1?"C A M P A I G N    C O M P L E T E":win?"V I C T O R Y":"D E F E A T",18,gold,1,1);
-    text(294,345,852,string(nations[s])+(w.teams?string(" and ")+nations[s^1]:"")+(w.teams?" prevail":" prevails"),40,paper,2,1);
-    text(295,408,850,string(wins[w.ending])+" victory    /    Round "+num(w.round)+"    /    Seed "+num(w.seed),20,mint,1,1);
-    for(int i=0;i<w.players;++i){
-        float y=483.f+i*43;line(327,y-22,1111,y-22);
-        text(337,y,219,nations[i],18,colors[i],1);text(572,y,180,cities(towns(w,i)),17,paper);
-        text(760,y,189,num(land(w,i))+" hexes",17,muted);text(936,y,161,num(score(w,i))+" legacy",17,paper,1,2);
-    }
-    button({543,699,354,53},"Return to title",[&]{page=Home;panel=None;preview();},1);
-}
 void Client::show(Panel p){
     if((p==Industry||p==Train)&&(selection<0||w.tiles[selection].owner!=w.active||!w.tiles[selection].pop)){toast("Select one of your cities to produce.");return;}
     if(p==Foreign){
         if(rival>=w.players||rival==w.active)rival=(w.active+1)%w.players;
-        if(!w.links[w.active][rival].war)for(int r=0;r<w.players;++r)if(w.links[w.active][r].war){rival=r;break;}
+        int priority=urgentRelation(w);
+        if(priority>=0&&!w.links[w.active][rival].war)rival=priority;
     }
     if(p==Promotions&&(!w.inside(selection)||w.tiles[selection].side()!=w.active||!w.tiles[selection].army)){
         toast("Select one of your armies for veteran training.");return;
@@ -950,6 +952,7 @@ void Client::show(Panel p){
     if(p==Industry||p==Train)removeSlot=-1;
     if(p==Roster)rosterPage=0;
     if(p==Cities)cityPage=0;
+    if(p==Archives)journalPage=0;
     if(p==Works){
         if(!w.inside(selection)||w.tiles[selection].side()!=w.active||(!w.tiles[selection].workers&&!w.tiles[selection].pop)){
             toast("Choose a city or a worker to manage local projects.");return;
@@ -975,15 +978,23 @@ void Client::open(bool archive){
 }
 void Client::endTurn(){
     if(!w.human(w.active)||panel==Incoming)return;
-    transit={};outgoing=w.active;panel=None;message.clear();newest=-1;defenseResult.clear();
+    transit={};outgoing=w.active;panel=None;message.clear();newest=-1;defenseResult.clear();yieldTo=-1;
     saveTurn(); // Recovery point if the game closes during an incoming attack.
     runOpponents(false);
 }
 void Client::runOpponents(bool resume){
+    int skipped=0;
     while(w.winner<0){
         if(!resume)advance(w);
         if(w.winner>=0||w.human(w.active))break;
         if(computerUntilAttack(w,threat,resume)){
+            // Continue the same planner budget. Never skip a city or a unit.
+            if(w.active==yieldTo&&emptyField(w.tiles[threat.to])&&
+               act(w,threat.action,threat.from,threat.to,threat.kind).empty()){
+                ++skipped;
+                defenseResult=num(skipped)+(skipped==1?" more empty tile fell to ":" more empty tiles fell to ")+nations[yieldTo]+". See J on your turn.";
+                resume=true;continue;
+            }
             hidden=overview=false;cam.r=120;focus(threat.to);panel=Incoming;
             return;
         }
@@ -1035,7 +1046,7 @@ void Client::order(Action request,int i,int j){
              (a==March&&!w.tiles[i].army&&w.tiles[i].owner==w.active?"    /    Origin exposed":""));
     }
     if(a==MoveWorker)toast("Worker moved. F opens nearby projects and city assistance.");
-    if(a==MoveSettler)toast(w.tiles[j].owner<0?"Settler arrived. Buy the land with L before founding.":"Settler arrived. Found a city here if spacing permits.");
+    if(a==MoveSettler)toast("Settler arrived. "+settlementHint(w,j));
     if(a==Special||a==Improve||a==Rush||a==Pave||a==BuyLand||a==InfluenceLand)toast(w.log[w.active].front());
     if((a==Muster||a==Rush)&&w.tiles[i].ready>=0)detachment=w.tiles[i].ready;
     if(a==Build&&trainedKind(j)>=0)toast(cityName(w.tiles[i])+" is training "+string(projects[j].name)+".");
@@ -1089,11 +1100,14 @@ void Client::key(int k){
         return;
     }
     if(panel==Incoming){
-        if(k=='D')defend(false);
+        if(k=='Y')yieldFields();
+        else if(k=='D')defend(false);
         else if(k=='B')defend(true);
         return;
     }
     if(panel==ReviewMoves){
+        if(k=='C'){show(Cities);return;}
+        if(k=='G'){guardReady(true);return;}
         if(k=='K'){if(remainingMoves())toggleFortify();return;}
         if(k=='X'){if(remainingMoves()&&detachment>=0&&detachment<Worker)autoExplore();return;}
         if(k=='S'){if(remainingMoves())toggleHold();return;}
@@ -1118,7 +1132,7 @@ void Client::key(int k){
         if(k==VK_RETURN){if(haveSave)show(Overwrite);else{preview();enter();saveTurn();}}
         return;
     }
-    if(page==Finished){if(k==VK_ESCAPE||k==VK_RETURN){page=Home;preview();}return;}
+    if(page==Finished){if(k=='R'){replaySetup();return;}if(k==VK_ESCAPE||k==VK_RETURN){page=Home;preview();}return;}
     switch(k){
     case VK_RETURN:requestEnd();break;
     case 'S':toggleHold();break;
@@ -1517,11 +1531,49 @@ int Client::verify(){
     expect(panel==Incoming&&selection==post&&w.tiles[selection].side()==w.first&&cam.r==120,"Paused before combat at the threatened human tile");
     photo(L"incoming.png");
     int budget=w.civ[0].money;
+    key('Y');expect(panel==Incoming&&yieldTo<0,"Yield empty land cannot bypass a defended city");
     key('B');
     expect(w.civ[0].money==budget-10,"Brace spends exactly ten credits");
     int interruptions=0;
     while(panel==Incoming&&interruptions++<100)key('D');
     expect(panel!=Incoming&&w.active==w.first,"Incoming attacks pause, focus and resume");
+    start(w,921,0,2,1,false,1);w.round=25;
+    w.civ[1].focus=Domination;w.civ[1].officers=true;
+    w.civ[1].tech=(1<<Writing)|(1<<Tools)|(1<<Steel);
+    w.tiles[w.home(1)].army=armyLimit(w,1);
+    auto& empty=w.tiles[post];empty={};empty.owner=0;empty.terrain=0;
+    enter();endTurn();
+    expect(panel==Incoming&&threat.to==post&&emptyField(empty),"Empty land still pauses before the first occupation");
+    photo(L"yield.png");key('Y');
+    expect(yieldTo==1&&empty.owner==1&&w.active==0,"Yield empty land resolves the occupation and resumes");
+    endTurn();expect(yieldTo<0,"Yield order expires on the next handoff");
+    start(w,51703,0,4,1,false,1,1);enter();
+    int yard=w.home(0);
+    key('T');render();click({850,320});key(VK_ESCAPE);
+    key('2');key('X');int recon=selection;
+    key(VK_RETURN);
+    expect(panel==ReviewMoves&&guardReady(false)==8&&remainingMoves()==9,"Review excludes an explorer from eight guard candidates");
+    key('G');
+    expect(panel==ReviewMoves&&remainingMoves()==1&&!guardReady(false)&&detachment==Worker&&
+        w.tiles[recon].exploring==(1<<Scout)&&w.tiles[yard].fortified==((1<<Infantry)|(1<<Ranger)),"Guard leaves the worker and explorer alone");
+    key('C');
+    expect(panel==Cities&&cityAttention(w)==1&&deploymentShortfall(w,yard)==1,"Cities warns about a batch before training finishes");
+    w.tiles[yard].works=workCost(w,Army);
+    photo(L"city-alert.png");click({1126,314});
+    expect(panel==Train&&selection==yard&&deploymentReady(w,yard),"City warning opens the affected training queue");
+    photo(L"blocked-batch.png");key(VK_ESCAPE);render();click({1181,638});
+    expect(detachment==-1&&message.find("Move 1 troop out")!=string::npos,"Make room explains how to free a slot");
+    w.links[0][3].peace=w.links[3][0].peace=1;
+    w.links[0][3].opinion=w.links[3][0].opinion=-23;
+    key('D');expect(panel==Foreign&&rival==3,"Relations finds an expiring pact before the next handoff");
+    photo(L"pact-ending.png");key(VK_ESCAPE);
+    w.civ[1].stage=2;key('V');
+    expect(panel==Goals&&raceAlert(w,0).side==1,"A rival lunar base appears in the victory race");
+    photo(L"race.png");key(VK_ESCAPE);
+    for(int j=0;j<16;++j)notify(w,0,"Report "+num(j));
+    key('J');render();click({1112,745});
+    expect(panel==Archives&&journalPage==1,"Older campaign reports are reachable");
+    key(VK_ESCAPE);
     start(w,15483,2,4,1,false,1);enter();
     for(int i=0;i<Limit&&page==Map;++i){
         computer(w);if(w.winner>=0){enter();break;}endTurn();
@@ -1529,8 +1581,11 @@ int Client::verify(){
         if(panel==Incoming)break;
     }
     expect(page==Finished&&w.winner>=0,"Campaign reaches end screen");photo(L"finish.png");
-    key(VK_RETURN);expect(page==Home,"Returned to title");
-    report<<"Empires 1.4.0 verification complete"<<std::endl;return 0;
+    saveTurn();key(VK_RETURN);expect(page==Home,"Returned to title");
+    open(false);expect(page==Finished&&w.seed==15483,"Reopen the campaign result");
+    key('R');expect(page==Setup&&seed==15483&&climate==2&&players==4&&skill==1&&w.winner<0,"Replay restores original setup");
+    key(VK_RETURN);expect(panel==Overwrite,"Replay confirms before replacing an autosave");
+    report<<"Empires 1.5.0 verification complete"<<std::endl;return 0;
 }
 static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM key,LPARAM data){
     auto* app=reinterpret_cast<Client*>(GetWindowLongPtr(hwnd,GWLP_USERDATA));
@@ -1608,7 +1663,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         RegisterClass(&wc);
         RECT work{};SystemParametersInfo(SPI_GETWORKAREA,0,&work,0);
         int width=std::min(1456L,work.right-work.left),height=std::min(940L,work.bottom-work.top);
-        a.hwnd=CreateWindow(wc.lpszClassName,L"Abner Empires   /   1.4.0",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,width,height,nullptr,nullptr,instance,nullptr);
+        a.hwnd=CreateWindow(wc.lpszClassName,L"Abner Empires   /   1.5.0",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,width,height,nullptr,nullptr,instance,nullptr);
         if(!a.hwnd)throw std::runtime_error("Unable to create the main window.");
         a.init();SetWindowLongPtr(a.hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(&a));a.size();
         if(test)code=a.verify();

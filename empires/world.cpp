@@ -161,8 +161,23 @@ int trainedKind(int p){
     for(int k=0;k<Units;++k)if(training[k]==p)return k;
     return -1;
 }
+static int missingSlots(const World& w,const Tile& t,int k){
+    const int available=k>=Worker?6-troops(t,k):armyLimit(w,t.owner)-t.army;
+    return max(0,batch(w,t.owner,k)-available);
+}
 static bool room(const World& w,const Tile& t,int k){
-    return k>=Worker?troops(t,k)<6:t.army+batch(w,t.owner,k)<=armyLimit(w,t.owner);
+    return !missingSlots(w,t,k);
+}
+int deploymentShortfall(const World& w,int i){
+    if(!w.inside(i))return 0;
+    const auto& t=w.tiles[i];
+    const int k=trainedKind(t.project);
+    return t.pop&&t.owner>=0&&k>=0?missingSlots(w,t,k):0;
+}
+bool deploymentReady(const World& w,int i){
+    if(!w.inside(i))return false;
+    const auto& t=w.tiles[i];
+    return t.pop&&t.owner>=0&&trainedKind(t.project)>=0&&t.works>=workCost(w,t.project);
 }
 int deployable(const Tile& t,int k){
     if(k>=0&&k<Units)return max(0,troops(t,k)-t.moved[k]);
@@ -455,18 +470,57 @@ int score(const World& w,int s){
     return points+c.culture/6+c.money/10+c.stage*95+c.favor*2;
 }
 int goal(const World& w,int s,int end){
-    auto& c=w.civ[s];int labs=0,enemies=0,living=0;
-    for(int j=0;j<w.players;++j)if(!w.ally(j,s)){++enemies;living+=towns(w,j)>0;}
-    for(auto& t:w.tiles)labs+=t.owner==s&&t.has(School)&&!t.damage;
+    // The map checks progress while rendering. Only scan what this path needs.
+    const auto& c=w.civ[s];
     switch(end){
-    case Domination:return 100-(living*100/max(1,enemies));
+    case Domination:case Council:{
+        int enemies=0,living=0;
+        for(int j=0;j<w.players;++j)if(!w.ally(j,s)){++enemies;living+=towns(w,j)>0;}
+        if(end==Domination)return 100-(living*100/max(1,enemies));
+        return min(advocates(w,s)*100/max(1,min(2,living)),min(100,c.favor*100/w.scaled(100)));
+    }
     case Wealth:return min(towns(w,s)*100/3,min(100,c.money*100/w.scaled(2100)));
-    case Science:return min(100,min(labs*25,c.knows(Stars)?100:c.research==Stars?80+min(19,c.studied/w.scaled(80)):c.era*16));
+    case Science:{
+        int labs=0;
+        for(const auto& t:w.tiles)labs+=t.owner==s&&t.has(School)&&!t.damage;
+        return min(100,min(labs*25,c.knows(Stars)?100:c.research==Stars?80+min(19,c.studied/w.scaled(80)):c.era*16));
+    }
     case Culture:return min(100,c.culture*100/w.scaled(1300));
-    case Council:return min(advocates(w,s)*100/max(1,min(2,living)),min(100,c.favor*100/w.scaled(100)));
-    case Space:return c.stage*100/3;
+    case Space:{
+        if(c.stage>=3)return 100;
+        const int project=Station+c.stage,cost=workCost(w,project);
+        for(const auto& t:w.tiles)if(t.owner==s&&t.pop&&t.project==project)
+            return min(99,100*(c.stage*cost+t.works)/(3*cost));
+        return c.stage*100/3;
+    }
     default:return min(100,w.round*100/Limit);
     }
+}
+int leadingGoal(const World& w,int side){
+    if(side<0||side>=w.players||!towns(w,side))return -1;
+    int best=-1,progress=-1;
+    for(int path=0;path<Legacy;++path){
+        int percent=goal(w,side,path);
+        if(percent>progress){best=path;progress=percent;}
+    }
+    return best;
+}
+RaceAlert raceAlert(const World& w,int viewer){
+    RaceAlert best;
+    for(int side=0;side<w.players;++side){
+        if(w.ally(viewer,side))continue;
+        int path=leadingGoal(w,side);
+        if(path<0)continue;
+        int percent=goal(w,side,path);
+        if(percent<80){
+            // The last ship may be rushed. Warn even if another path is at 79%.
+            if(w.civ[side].stage<2)continue;
+            path=Space;
+            percent=goal(w,side,path);
+        }
+        if(percent>best.percent)best={side,path,percent};
+    }
+    return best;
 }
 static void victory(World& w,int s){
     if(w.winner>=0||!towns(w,s))return;
@@ -849,8 +903,13 @@ Tile reinforcement(const World& w,int from,int to,int kind,Action request){
     if(arrival.owner<0)arrival.camp=w.active;
     return arrival;
 }
-Fight forecast(const World& w,int from,int to,int kind,bool reserve,bool one){
-    auto& a=w.tiles[from];auto& b=w.tiles[to];
+Fight forecast(const World& w,int from,int to,int kind,bool reserve,bool one,bool boostDefense){
+    const auto& a=w.tiles[from];
+    Tile b=w.tiles[to];
+    if(boostDefense){
+        if(b.army)b.guard=min(10,b.guard+5);
+        else if(b.pop)b.army=2;
+    }
     auto attackers=column(a,kind,reserve?AssaultReserve:one?AssaultOne:Assault,armyLimit(w,w.active));
     auto defenders=formation(w,b);
     int atk=attackPower(w,a,attackers,defenders,b);
@@ -875,6 +934,10 @@ static void take(World& w,int i,int s){
     }
     if(t.pop){t.loyalty=43;t.governor=false;t.project=Idle;t.pending={};t.works=0;t.damage=2;}
     if(old>=0&&!towns(w,old)){
+        if(t.pop&&s>=0){
+            auto& defeated=w.civ[old];
+            defeated.lostRound=w.round;defeated.lostTo=s;defeated.lostCity=i;
+        }
         for(auto& b:w.tiles)if(b.side()==old){b.owner=-1;b.camp=-1;b.army=0;b.specialists={};b.workers=b.settlers=b.guard=b.fortified=b.exploring=0;b.ready=-1;b.veteran=b.traits=0;b.district=-1;b.builds={};if(b.terrain==6)b.improvement=NoWork;}
         for(int j=0;j<w.players;++j)w.links[old][j]=w.links[j][old]={};
         news(w,string(nations[old])+" has lost its last city.");
@@ -934,7 +997,7 @@ static void complete(World& w,Tile& t){
         else if(k==Settler)t.settlers+=n;
         else{t.army+=n;t.exploring&=~(1<<k);if(k>Infantry)t.specialists[k-1]+=n;}
         removeProject(t,0);t.ready=k;
-        notify(w,s,cityName(t)+" deployed "+to_string(n)+" "+(k==Worker?"worker":unitNames[k])+".");
+        notify(w,s,cityName(t)+" deployed "+to_string(n)+" "+(n==1?singleNames[k]:unitNames[k])+".");
         return;
     }
     if(id>=Station&&id<=Colony){
@@ -1265,8 +1328,13 @@ static void turn(World& w,int s){
         int delta=3-2*c.tax+t.has(House)+t.has(Fort)-2*(t.pop>=capacity(t))-3*(t.disaster>0)-2*(c.govt==3);
         if(t.damage){--t.damage;delta-=3;}
         else if(t.project){
-            t.works+=y.work;
-            if(t.works>=workCost(w,t.project))complete(w,t);
+            // A finished batch waiting for space has already used its work.
+            // Once the city can receive it, let the next project start now.
+            if(deploymentReady(w,i)&&!deploymentShortfall(w,i))complete(w,t);
+            if(t.project){
+                t.works+=y.work;
+                if(t.works>=workCost(w,t.project))complete(w,t);
+            }
         }
         t.loyalty=clamp(t.loyalty+delta,0,100);
         if(t.loyalty<25&&delta<0)notify(w,s,cityName(t)+" risks revolt. Hold a festival.");

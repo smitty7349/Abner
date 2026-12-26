@@ -119,6 +119,16 @@ void openMarches(){
     auto rng=w.rng;
     auto f=forecast(w,field,home);
     assert(f.odds==100&&!f.defense);
+    auto militia=forecast(w,field,home,-1,false,false,true);
+    assert(militia.defense>0&&!unguarded.army&&w.rng==rng);
+    unguarded.army=2;
+    assert(forecast(w,field,home).odds==militia.odds);
+    unguarded.guard=8;
+    auto brace=forecast(w,field,home,-1,false,false,true);
+    assert(unguarded.guard==8);
+    unguarded.guard=10;
+    assert(forecast(w,field,home).defense==brace.defense);
+    unguarded.army=unguarded.guard=0;
     w.links[1][0].peace=1;blocked(w,Assault,field,home);w.links[1][0].peace=0;
     blocked(w,Delegate,field,home);
     order(w,Assault,field,home);
@@ -511,10 +521,14 @@ void cityQueues(){
     assert(paused.project==Workers&&queueSize(paused)==2);
     for(int n=0;n<6;++n){advance(full);advance(full);}
     assert(paused.workers==6&&paused.project==Workers&&queueSize(paused)==2&&!paused.has(Fort));
+    assert(deploymentReady(full,home)&&deploymentShortfall(full,home)==1);
     blocked(full,Rush,home);
     order(full,MoveWorker,home,home+1);
+    assert(deploymentReady(full,home)&&!deploymentShortfall(full,home));
+    int recoveredWork=output(full,home).work;
     advance(full);advance(full);
-    assert(paused.workers==6&&paused.project==Fort&&queueSize(paused)==1);
+    assert(paused.workers==6&&paused.ready==Worker&&paused.project==Fort&&queueSize(paused)==1);
+    assert(paused.works==recoveredWork);
 
     // A colony ship reserves ore once across all cities and active slots.
     auto space=opening();
@@ -1016,16 +1030,28 @@ void armyCapacity(){
     // partially and cannot lose its place in the queue when there is no room.
     assert(enqueue(w,home,Army).empty()&&enqueue(w,home,Farm).empty());
     city.works=workCost(w,Army)-1;
+    assert(!deploymentReady(w,home)&&deploymentShortfall(w,home)==2);
     advance(w);advance(w);
     assert(queueSize(city)==2&&city.army==3&&city.works==workCost(w,Army));
     order(w,MarchOne,home,field);
+    assert(deploymentReady(w,home)&&deploymentShortfall(w,home)==1);
     blocked(w,Muster,home);blocked(w,Muster,field);blocked(w,Rush,home);
     advance(w);advance(w);
     assert(queueSize(city)==2&&city.army==2&&city.project==Army&&price(w,city)==0);
     order(w,MarchOne,home,field);
+    assert(deploymentReady(w,home)&&!deploymentShortfall(w,home));
+    auto damaged=w;
+    damaged.tiles[home].damage=1;
+    advance(damaged);advance(damaged);
+    assert(deploymentReady(damaged,home)&&damaged.tiles[home].army==1&&queueSize(damaged.tiles[home])==2);
+    // Making room releases the paid batch without a rush. The next item
+    // receives that turn's work, even with no civic orders or credits left.
+    int work=output(w,home).work;
+    w.ap=0;w.civ[0].money=0;
     advance(w);advance(w);
     assert(city.army==3&&post.army==3&&city.ready==Infantry&&readyCount(city)==3);
-    assert(city.project==Farm&&queueSize(city)==1&&city.works==0);
+    assert(city.project==Farm&&queueSize(city)==1&&city.works==work);
+    assert(!deploymentReady(w,home)&&!deploymentShortfall(w,home));
     blocked(w,Muster,field);blocked(w,Muster,home);blocked(w,Rally,home);
 
     // Partial moves on a full front leave the remainder in place and ready.
@@ -1575,6 +1601,28 @@ void persistence(){
     assert(fs::create_directories(dir));
     auto one=dir/"one.sav",two=dir/"two.sav";
     {
+        auto w=opening(4);
+        auto& city=w.tiles[home];
+        auto& enemy=w.tiles[home+1];
+        enemy.owner=1;enemy.district=-1;city.army=0;city.specialists={};
+        w.active=1;w.round=16;sight(w);
+        order(w,Assault,home+1,home);
+        assert(w.winner<0&&!towns(w,0)&&w.civ[0].lostRound==16);
+        w.round=28;
+        World resumed;
+        assert(save(w,one.wstring())&&load(resumed,one.wstring()));
+        const auto& loss=resumed.civ[0];
+        assert(loss.lostRound==16&&loss.lostTo==1&&loss.lostCity==home);
+        for(int bad=0;bad<4;++bad){
+            auto invalid=w;
+            if(!bad)invalid.civ[0].lostTo=0;
+            if(bad==1)invalid.civ[0].lostRound=29;
+            if(bad==2)invalid.civ[0].lostCity=home+1;
+            if(bad==3)invalid.civ[2]=w.civ[0];
+            assert(save(invalid,two.wstring())&&!load(resumed,two.wstring()));
+        }
+    }
+    {
         auto w=opening();
         int i=toggleExplore(w,home,Scout).destination;
         w.tiles[other].seen|=1;
@@ -1851,9 +1899,21 @@ void persistence(){
 }
 #include "tactics_test.inl"
 #include "exploration_test.inl"
+#include "race_test.inl"
+#include "settlement.inl"
+#include "settlement_test.inl"
 int main(int argc,char** argv){
     tacticsChecks();
     explorationTests();
+    raceTests();
+    settlementTests();
+    if(argc>=6){
+        World imported;
+        assert(load(imported,fs::path(argv[5]).wstring()));
+        for(auto& c:imported.civ)assert(!c.lostRound&&c.lostCity==-1&&c.lostTo==-1);
+        assert(std::any_of(imported.tiles.begin(),imported.tiles.end(),[](const Tile& t){return t.exploring!=0;}));
+        std::cout<<"Imported 1.4 campaign with active exploration.\n";
+    }
     if(argc>=5){
         World imported;
         assert(load(imported,fs::path(argv[4]).wstring()));

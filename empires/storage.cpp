@@ -15,7 +15,7 @@ std::string serialize(const World& w){
     for(auto& c:w.civ){
         s<<c.money<<' '<<c.ore<<' '<<c.culture<<' '<<c.favor<<' '<<c.research<<' '<<c.studied<<' '<<c.tech<<' '<<c.govt<<' '<<c.faith<<' '<<c.tax<<' '<<c.stage<<' '<<c.era<<' '<<c.focus;
         for(int topic:c.researchQueue)s<<' '<<topic;
-        s<<' '<<c.officers<<'\n';
+        s<<' '<<c.officers<<' '<<c.lostRound<<' '<<c.lostTo<<' '<<c.lostCity<<'\n';
     }
     for(auto& row:w.links)for(auto& l:row)s<<l.trade<<' '<<l.peace<<' '<<l.embargo<<' '<<l.intel<<' '<<l.opinion<<' '<<l.offer<<' '<<l.war<<' '<<l.warStart<<'\n';
     for(auto& t:w.tiles){
@@ -67,6 +67,7 @@ bool valid(std::istream& s,World& w,int version){
         if(version>=4){
             for(int& topic:c.researchQueue)if(!(s>>topic)||!in(topic,TechCount-1,-1))return false;
             if(!validResearch(c)||!(s>>c.officers)||(c.officers&&!c.knows(Writing)))return false;
+            if(version>=6&&(!(s>>c.lostRound>>c.lostTo>>c.lostCity)||!in(c.lostRound,w.round)))return false;
         }
     }
     for(auto& row:w.links)for(auto& l:row){
@@ -152,6 +153,13 @@ bool valid(std::istream& s,World& w,int version){
             }
         }
     }
+    for(int side=0;side<Players;++side){
+        const auto& c=w.civ[side];
+        if(!c.lostRound){
+            if(c.lostCity!=-1||c.lostTo!=-1)return false;
+        }else if(side>=w.players||!in(c.lostTo,w.players-1)||w.ally(side,c.lostTo)||
+                 !w.inside(c.lostCity)||!w.tiles[c.lostCity].pop||towns(w,side))return false;
+    }
     // The assigned city can follow its district in map order.
     if(version>=4)for(const auto& t:w.tiles)if(t.district>=0){
         if(t.owner<0||t.pop||!w.inside(t.district))return false;
@@ -177,7 +185,7 @@ bool valid(std::istream& s,World& w,int version){
 }
 bool save(const World& w,const std::wstring& path){
     auto body=serialize(w);auto tmp=path+L".writing";
-    auto header="EMPIRES-5 "+std::to_string(checksum(body))+'\n';
+    auto header="EMPIRES-6 "+std::to_string(checksum(body))+'\n';
     if(header.size()+body.size()>maxSaveBytes)return false;
     std::ofstream out(std::filesystem::path(tmp),std::ios::binary);
     out<<header<<body;
@@ -191,7 +199,7 @@ bool load(World& target,const std::wstring& path){
     file.seekg(0);
     std::string label;uint32_t key=0;
     if(!(file>>label>>key)||file.get()!='\n')return false;
-    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:label=="EMPIRES-5"?5:0;
+    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:label=="EMPIRES-5"?5:label=="EMPIRES-6"?6:0;
     if(!version)return false;
     const std::streamoff offset=file.tellg();
     if(offset<0||offset>=size)return false;

@@ -2,7 +2,7 @@
 void Client::selectKind(int k){
     if(!w.inside(selection)||w.tiles[selection].side()!=w.active)return;
     if(k>=0&&!troops(w.tiles[selection],k)){toast("No "+string(unitNames[k])+" here.");return;}
-    detachment=k==detachment?-1:k;target=-1;
+    detachment=k;target=-1;
 }
 int Client::remainingMoves()const{
     int n=0;
@@ -23,6 +23,21 @@ void Client::nextUnit(int kind){
         cam.r=max(105.f,cam.r);focus(i);detachment=group;return;
     }
     toast(kind==Worker?"No workers awaiting moves. Press U to find all workers.":"No matching units awaiting moves. Press U for the full roster.");
+}
+void Client::autoExplore(){
+    int kind=detachment;
+    const bool reviewing=panel==ReviewMoves;
+    auto result=toggleExplore(w,selection,kind);
+    transit={};
+    if(result.destination>=0){
+        focus(result.destination);
+        detachment=kind;
+    }
+    if(reviewing){
+        if(remainingMoves())nextUnit(-1);
+        show(ReviewMoves);
+    }
+    toast(result.message);
 }
 void Client::toggleHold(){
     if(panel==ReviewMoves&&(!w.inside(selection)||detachment<0||!readyCount(w.tiles[selection],detachment)))return;
@@ -62,10 +77,12 @@ void Client::reviewMoves(){
         drawFigure(rt,detachment,w.active,52,y+41,50,time);
         text(94,y+29,299,num(n)+" "+(n==1?singleNames[detachment]:unitNames[detachment])+"   /   Hex "+num(selection+1),21,paper,2);
         text(94,y+56,299,num(total)+(total==1?" unit awaiting orders":" units awaiting orders"),16,mint,1);
-        button({402,y+17,141,48},"Hold    S",[&]{toggleHold();},0,"Skip this group for one turn. Manual moves remain available.");
-        button({554,y+17,149,48},"Fortify    K",detachment<Worker?Fn([&]{toggleFortify();}):Fn{},0,
+        button({394,y+17,105,48},"Hold    S",[&]{toggleHold();},0,"Skip this group for one turn. Manual moves remain available.");
+        button({508,y+17,111,48},"Fortify    K",detachment<Worker?Fn([&]{toggleFortify();}):Fn{},0,
                detachment<Worker?"Defend this hex and skip future reminders until released or moved.":"Only military units can fortify.");
-        button({714,y+17,174,48},"Next group    Tab",[&]{nextUnit(-1);});
+        button({628,y+17,143,48},"Explore    X",detachment<Worker?Fn([&]{autoExplore();}):Fn{},0,
+               "Send this group to explore until blocked, stopped or given a new order.");
+        button({780,y+17,108,48},"Next   Tab",[&]{nextUnit(-1);});
     }else{
         text(23,y+30,840,total?"Choose a group below":"All groups accounted for",23,paper,2);
         text(23,y+56,840,plans.empty()?"End the turn or return to the map.":"Review automatic worker orders before confirming. Return to the map to change them.",16,muted);
@@ -299,7 +316,7 @@ void Client::roster(){
             }
         },"Find the next group of this type, including guards."});
     }
-    text(230,363,979,"Ready / total per hex. Choose a figure to visit its group, including held, fortified and moved units.",17,muted);
+    text(230,363,979,"Ready / total per hex. Choose a figure to find it. X marks exploring groups and K marks fortified groups.",17,muted);
     const int perPage=6,lastPage=max(0,(int(sites.size())-1)/perPage);
     rosterPage=clamp(rosterPage,0,lastPage);
     for(int row=0;row<perPage&&row+rosterPage*perPage<int(sites.size());++row){
@@ -319,9 +336,11 @@ void Client::roster(){
             Rect group{x,y,92,45};
             if(group.has(mouse))border(group,mint);
             drawFigure(rt,k,s,x+20,y+22,31,time);
-            text(x+40,y+22,51,num(readyCount(t,k))+"/"+num(n),15,readyCount(t,k)?mint:muted,1);
+            bool scouting=(t.exploring&(1<<k))!=0;
+            string status=scouting?"X  ":(t.fortified&(1<<k))?"K  ":"";
+            text(x+40,y+22,51,status.empty()?num(readyCount(t,k))+"/"+num(n):status+num(n),15,scouting?gold:readyCount(t,k)?mint:muted,1);
             hits.push_back({group,[=]{cam.r=max(cam.r,105.f);focus(i);detachment=k;panel=None;},
-                            string(unitNames[k])+((t.fortified&(1<<k))?" fortified. Press K to release.":" on this hex.")});
+                            string(unitNames[k])+(scouting?" exploring. Press X to stop.":(t.fortified&(1<<k))?" fortified. Press K to release.":" on this hex.")});
         }
     }
     button({230,712,143,46},"Previous",rosterPage?Fn([&]{--rosterPage;}):Fn{});
@@ -337,13 +356,24 @@ void Client::inspector(){
     auto label=current&&t.owner>=0?nations[t.owner]:current?(t.camp>=0?"Neutral camp":t.pop||t.army?"Independent":"Unclaimed"):"Unobserved";
     text(l,106,176,string(label)+"    /    "+num(i+1),14,current&&t.owner>=0?colors[t.owner]:muted,1);
     button({1306,91,108,33},cam.r>=290?"Return  Z":"Inspect  Z",[&]{detail();},0,"Center and zoom into this tile.",14);
-    text(l,147,294,current&&t.pop?cityName(t):terrainNames[t.terrain],30,paper,2);
-    string tag=terrainNames[t.terrain];
-    if(t.resource)tag+=" / "+string(resourceNames[t.resource]);
+    text(l,136,294,current&&t.pop?cityName(t):terrainNames[t.terrain],25,paper,2);
+    string tag=current&&t.pop?terrainNames[t.terrain]:"";
+    if(t.resource)tag+=(tag.empty()?"":" / ")+string(resourceNames[t.resource]);
     if(current&&t.disaster)tag+=" / Crisis "+num(t.disaster);
     else if(current&&t.improvement)tag+=" / "+string(workNames[t.improvement])+(t.paved?" + road":"");
     else if(current&&(t.resource==2||t.resource==4))tag+=" / "+num(42-t.mined)+" left";
-    text(l,181,296,tag,15,t.disaster&&current?red:muted);
+    if(tag.find(" / ")==0)tag.erase(0,3);
+    if(!tag.empty())text(l,161,296,tag,14,t.disaster&&current?red:muted);
+    if(current){
+        float by=tag.empty()?172.f:183.f;
+        text(l,by,296,terrainBenefit(t),15,mint,1);
+        const char* hint=t.terrain==1||t.terrain==2?"Rough terrain. Each ranger adds 2 power and each tank loses 3 on both sides of a battle here.":
+            t.terrain==0||t.terrain==4?"Station a soldier or worker on owned fields for one extra yield per turn. Cities and crises do not qualify.":
+            t.terrain==3?"The formation gets +2 attack when it launches a battle from here.":
+            t.terrain==5?"Natural cover rises from +1 to +3 when troops fortify. K also adds the usual +2 defense.":
+            "A shore worker can build a fishery on owned water.";
+        hits.push_back({{l,by-10,294,21},nullptr,hint});
+    }
     if(current&&t.terrain==6){
         int city=t.owner==s?t.district:closestCity(w,i,s);
         text(l,245,294,owned?"Coastal waters":t.owner<0?"Open water":"Foreign waters",22,paper,2);
@@ -373,7 +403,7 @@ void Client::inspector(){
         text(l+16,263,262,owned?"Send troops here or use Rally. An enemy can occupy this tile without a fight.":"An army can take this tile without a battle if treaties allow it.",16,paper,0,0,82);
     }
     if(current&&(t.army||t.workers||t.settlers)){
-        string strength=num(t.army)+"/"+num(armyLimit(w,t.side()))+"    "+num(fieldAttack(w,t))+" ATK   "+num(fieldDefense(w,t))+" DEF";
+        string strength=num(t.army)+"/"+num(armyLimit(w,t.side()))+"    "+num(fieldAttack(w,t))+" ATK   "+num(positionDefense(w,t))+" DEF";
         text(l,215,194,t.army?strength:"Exposed   /   No troops",14,t.army?paper:gold,1);
         if(owned&&t.army){
             bool earned=choicesLeft(t)>0;
@@ -383,7 +413,7 @@ void Client::inspector(){
             text(1342,351,72,earned?"Pick  E":"Traits  E",13,earned?ink:paper,1,1);
             hits.push_back({badge,[&]{show(Promotions);},earned?"Choose a veteran trait for this army.":"See veteran traits. Win defended battles to earn choices."});
         }
-        if(t.army)hits.push_back({{l,198,194,35},nullptr,t.army>armyLimit(w,t.side())?"Legacy reserve. Only one formation at a time can march or fight.":"Troops / cap, open-ground attack and defense. Military academy raises the cap to 6. Steel to 9. Engines to 12."});
+        if(t.army)hits.push_back({{l,198,194,35},nullptr,t.army>armyLimit(w,t.side())?"Legacy reserve. Only one formation at a time can march or fight.":"Troops / cap. ATK from here, DEF here with cover and fortifications. Target terrain and troop matchups affect the final odds."});
         if(owned)button({1316,199,98,32},"All    0",[&]{selectKind(-1);},detachment<0?2:0,"Send soldiers with a move left. Ctrl + right-click keeps one guard. Workers stay here.",14);
         for(int k=0;k<Units;++k){
             int n=troops(t,k);if(!owned&&!n)continue;
@@ -393,17 +423,21 @@ void Client::inspector(){
             if(chosen)border(r,mint,1.6f);
             if(n)drawFigure(rt,k,t.side(),x+21,y+20,29,time);
             text(x+36,y+20,34,n?num(n):"–",18,n?paper:ed,1,1);
-            Color status=!n?muted:!owned||readyCount(t,k)?mint:deployable(t,k)?gold:muted;
+            bool exploring=owned&&(t.exploring&(1<<k));
+            Color status=exploring?gold:!n?muted:!owned||readyCount(t,k)?mint:deployable(t,k)?gold:muted;
             text(x,y+47,72,unitNames[k],13,status,1,1);
+            if(exploring)box({x+8,y+56,56,2},gold);
             string hint=k<Worker?string(skills[k])+" (Q)   "+skillHelp[k]:projects[training[k]].effect;
             if(k<Worker)hint=num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF each. "+hint;
-            if(owned&&n)hint=num(readyCount(t,k))+" ready, "+num(t.moved[k])+" moved, "+num(t.held[k])+" held. "+hint;
+            if(exploring)hint="Auto exploring. X stops. K fortifies. "+hint;
+            else if(owned&&n)hint=num(readyCount(t,k))+" ready, "+num(t.moved[k])+" moved, "+num(t.held[k])+" held. "+hint;
             hits.push_back({r,owned&&n?Fn([=]{selectKind(k);}):Fn{},owned?num(k+1)+"   "+hint:hint});
         }
     }
     if(current&&t.owner<0&&!t.pop&&(t.openLand()||t.camp==s)){
         float top=t.camp==s?393.f:229.f;
-        text(l,top,294,t.camp==s?"Your camp   /   Neutral land":"Neutral land",18,gold,1);
+        const char* camp=t.exploring?"Exploring":t.fortified?"Fortified":"Your camp";
+        text(l,top,294,t.camp==s?string(camp)+"   /   Neutral land":"Neutral land",18,gold,1);
         text(l,top+27,294,t.camp==s?"Move on freely or acquire this hex for its resources and building rights.":"Acquire a border tile or send troops to stake out a distant site. Marching alone leaves the land neutral.",16,muted,0,0,108);
         action({l,top+140,294,46},"Buy land    L     /    12 credits",BuyLand,i,0,1,"Take ownership without moving your army.");
         action({l,top+197,294,46},"Influence    I     /    10 culture",InfluenceLand,i,0,2,"Expand peacefully by spending culture.");
@@ -429,9 +463,10 @@ void Client::inspector(){
     if(detachment==Worker)instruction=num(buildsLeft(t))+" builds left    /    "+num(waiting)+" moves";
     bool military=detachment>=0&&detachment<Worker&&total;
     if(military){
-        instruction=(t.fortified&(1<<detachment))?"Fortified   +2 DEF":num(unitAttack[detachment])+" ATK   "+num(unitDefense[detachment])+" DEF each";
+        instruction=(t.exploring&(1<<detachment))?"Auto exploring":(t.fortified&(1<<detachment))?"Fortified   +2 DEF":num(unitAttack[detachment])+" ATK   "+num(unitDefense[detachment])+" DEF each";
         button({1271,374,143,32},string(skills[detachment])+"   Q",available?Fn([&]{doSpecial();}):Fn{},2,skillHelp[detachment],14);
     }
+    if(detachment<0&&t.exploring)instruction="Exploring  /  "+num(waiting)+" ready for orders";
     text(l,391,military?148.f:296.f,instruction,15,t.influence?red:gold,1);
     int town=workerCity(w,i);
     auto works=[&](float y){
@@ -454,7 +489,8 @@ void Client::inspector(){
         }
         if((!t.workers||t.paved)&&town>=0)text(l,573,294,"Supplies "+cityName(w.tiles[town]),15,mint);
         action({l,602,294,42},"Found city    /    1 settler",Settle,i,0,1,"Uses one settler and one civic order.");
-        action({l,653,294,42},"Recruit 2 infantry   /   14 cr   2 ore",Fortify,i);
+        button({l,653,294,42},"Gather reinforcements    G",[&]{beginGather();},0,
+               "Box existing troops to bring them here. Train new troops in a city.");
         action({l,704,142,41},"Rally    A",Rally,i,0,0,"Leave one guard on each adjacent tile. Bring the rest here.");
         action({1271,704,143,41},"Survey   8 cr",Survey,i);
         if(t.workers)works(759);
@@ -524,7 +560,9 @@ void Client::detailsAt(int hovered){
     }else if(t.pop&&abs(x)<.38f&&y<-.04f&&y>-.64f){
         title=cityName(t)+"    /    "+num(t.pop)+" residents";
         body=t.project?string("Producing ")+projects[t.project].name:t.owner==w.active?"T to train units. B for city projects.":"No production underway.";
-    }else return;
+    }else{
+        title=terrainNames[t.terrain];body=terrainBenefit(t);
+    }
     if(mouse.x<151&&!hidden)return;
     float width=hidden?1440.f:1098.f;
     float anchor=clamp(mouse.x+24,14.f,width-349);

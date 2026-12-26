@@ -3,7 +3,7 @@ param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
-$version = "1.3.0"
+$version = "1.4.0"
 $base = "Abner-Empires-v$version"
 $output = Join-Path $root 'out'
 $dir = Join-Path $output $base

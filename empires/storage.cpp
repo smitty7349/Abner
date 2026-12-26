@@ -31,7 +31,7 @@ std::string serialize(const World& w){
         s<<' '<<t.autoWorkers<<' '<<t.guard;
         // Keep each worker's usage in order: moved, then held, then ready.
         for(int i=0;i<t.workers&&i<int(t.builds.size());++i)s<<' '<<t.builds[i];
-        s<<' '<<t.district<<' '<<t.fortified<<' '<<t.traits<<'\n';
+        s<<' '<<t.district<<' '<<t.fortified<<' '<<t.traits<<' '<<t.exploring<<' '<<t.chartBlocks<<' '<<t.chartGuards<<'\n';
     }
     for(auto& entries:w.log){
         s<<entries.size()<<'\n';
@@ -136,6 +136,14 @@ bool valid(std::istream& s,World& w,int version){
                 // Older veterans keep their ranks and start with all choices unspent.
                 if(!(s>>t.traits)||!in(t.traits,7)||(t.traits&&(!t.army||t.side()<0))||
                    std::bitset<3>(t.traits).count()>std::size_t(t.veteran))return false;
+                if(version>=5){
+                    if(!(s>>t.exploring)||!in(t.exploring,(1<<Worker)-1))return false;
+                    if(!(s>>t.chartBlocks>>t.chartGuards)||!in(t.chartBlocks,(1<<w.players)-1)||
+                       (t.chartBlocks&~t.seen)||(t.chartGuards&~t.chartBlocks))return false;
+                    if(t.exploring&&(t.side()<0||!w.human(t.side())||(t.exploring&t.fortified)||
+                       (t.exploring&~militaryMask(t,-1))))return false;
+                    for(int k=0;k<Worker;++k)if((t.exploring&(1<<k))&&t.held[k])return false;
+                }
                 // Padding stays neutral. Each owned fishing ground belongs to a city.
                 if(t.terrain==6&&t.owner>=0&&t.district<0)return false;
                 // Fortification survives handoff but never outlives the garrison.
@@ -169,7 +177,7 @@ bool valid(std::istream& s,World& w,int version){
 }
 bool save(const World& w,const std::wstring& path){
     auto body=serialize(w);auto tmp=path+L".writing";
-    auto header="EMPIRES-4 "+std::to_string(checksum(body))+'\n';
+    auto header="EMPIRES-5 "+std::to_string(checksum(body))+'\n';
     if(header.size()+body.size()>maxSaveBytes)return false;
     std::ofstream out(std::filesystem::path(tmp),std::ios::binary);
     out<<header<<body;
@@ -183,7 +191,7 @@ bool load(World& target,const std::wstring& path){
     file.seekg(0);
     std::string label;uint32_t key=0;
     if(!(file>>label>>key)||file.get()!='\n')return false;
-    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:0;
+    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:label=="EMPIRES-5"?5:0;
     if(!version)return false;
     const std::streamoff offset=file.tellg();
     if(offset<0||offset>=size)return false;
@@ -191,6 +199,7 @@ bool load(World& target,const std::wstring& path){
     if(!file.read(body.data(),size-offset)||file.peek()!=std::char_traits<char>::eof()||checksum(body)!=key)return false;
     World w;std::istringstream input(body);
     if(!valid(input,w,version))return false;
+    if(version<5)sight(w); // Recompute the extra ring for occupied highlands.
     target=std::move(w);return true;
 }
 }

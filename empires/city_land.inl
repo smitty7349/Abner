@@ -118,7 +118,7 @@ static void provoke(World& w,int target,Action a){
 }
 static void tactical(World& w,int i,int j,int k){
     auto& t=w.tiles[i];int s=w.active,n=deployable(t,k);
-    t.moved[k]+=n;t.held[k]=0;t.fortified&=~(1<<k);
+    t.moved[k]+=n;t.held[k]=0;t.fortified&=~(1<<k);t.exploring&=~(1<<k);
     string effect;
     switch(k){
     case Infantry:t.guard=min(10,t.guard+n*2);effect="Defense +"+to_string(t.guard);break;

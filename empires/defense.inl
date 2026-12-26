@@ -17,7 +17,7 @@ void Client::incoming(){
     bool army=t.army>0;
     int cost=army?10:18;
     auto& c=w.civ[side];
-    bool can=army?c.money>=cost&&t.guard<10:c.money>=cost&&c.ore>=1;
+    bool can=army?c.money>=cost&&t.guard<10:t.pop&&c.money>=cost&&c.ore>=1;
     box({1098,76,342,824},bg);box({1098,76,3,824},red);
     text(1125,121,283,"YOUR POSITION    /    "+num(threat.to+1),15,gold,1);
     text(1125,165,283,t.pop?cityName(t):terrainNames[t.terrain],27,paper,2);
@@ -27,9 +27,10 @@ void Client::incoming(){
     text(1125,312,281,"Your defense         "+num(f.defense),18,mint,1);
     meter(1125,346,281,f.defense,f.attack+f.defense,mint);
     text(1125,386,281,army?num(t.army)+(t.army==1?" defender":" defenders"):"No guards. This tile will fall.",17,army?paper:gold);
-    text(1125,440,283,army?"Brace to add up to 5 defense here until your next turn. Temporary defense caps at 10.":"Call two infantry to defend the tile. They remain if they survive.",17,muted,0,0,110);
+    if(army&&ground(t).defense)text(1125,413,281,terrainBenefit(t),15,gold,1);
+    text(1125,440,283,army?"Brace to add up to 5 defense here until your next turn. Temporary defense caps at 10.":t.pop?"The city can raise two militia. They remain if they survive.":"Only cities raise militia. Reinforce open land before the enemy reaches it.",17,muted,0,0,110);
     text(1125,582,281,num(c.money)+" credits     /     "+num(c.ore)+" ore",16,gold,1);
-    button({1125,617,281,51},army?"Brace    10 cr    B":"Militia    18 cr + 1 ore    B",can?Fn([&]{defend(true);}):Fn{},1,can?"":t.guard>=10?"Already at full guard.":"Insufficient reserves.");
+    if(army||t.pop)button({1125,617,281,51},army?"Brace    10 cr    B":"Militia    18 cr + 1 ore    B",can?Fn([&]{defend(true);}):Fn{},1,can?"":t.guard>=10?"Already at full guard.":"Insufficient reserves.");
     button({1125,682,281,51},army?"Defend as is    D":"Yield tile    D",[&]{defend(false);},2);
     text(1125,772,279,"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
 }
@@ -41,7 +42,7 @@ void Client::defend(bool boost){
             if(c.money<10||t.guard>=10)return;
             c.money-=10;t.guard=min(10,t.guard+5);
         }else{
-            if(c.money<18||!c.ore)return;
+            if(!t.pop||c.money<18||!c.ore)return;
             c.money-=18;--c.ore;t.army=2;
         }
     }
@@ -59,7 +60,7 @@ void Client::toggleFortify(){
     }
     auto& t=w.tiles[selection];
     bool fixed=detachment<0?t.fortified!=0:(t.fortified&(1<<detachment))!=0;
-    toast(fixed?"Fortified. +2 defense here. K releases this group.":"Fortification lifted.");
+    toast(fixed?"Fortified. "+num(positionDefense(w,t))+" defense here. K releases this group.":"Fortification lifted.");
 }
 void Client::doSpecial(){
     if(detachment==Gun){toast("Right-click a rival army within two hexes, then choose Bombard.");return;}

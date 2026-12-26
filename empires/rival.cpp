@@ -214,6 +214,17 @@ struct Planner {
         return kind >= 0 && kind < Worker ? batch(w,me,kind) : 0;
     }
 
+    // Break close deployment decisions by the benefit of staffing a visible
+    // post. Existing soldiers or workers may already be earning its yield.
+    int postValue(const Tile& tile) const {
+        if (tile.army) return 0;
+        Tile staffed = tile;
+        staffed.army = 1;
+        const auto bonus = ground(staffed);
+        return bonus.attack + bonus.defense + bonus.sight +
+               (tile.workers ? 0 : bonus.food + bonus.credits);
+    }
+
     void offer(int weight, Action what, int i, int j = 0, int site = -1) {
         if (weight <= best.priority || !(usesCivicOrder(what) ? civic : field)) return;
         // Do not crowd out recruits with a muster or a transfer.
@@ -236,7 +247,7 @@ struct Planner {
             const auto& dest = w.tiles[j];
             if (!info.seen[j] || dest.terrain == 6 || dest.army >= limit || dest.pop) continue;
             if (dest.side() != me && !dest.openLand()) continue;
-            offer(dest.side() == me ? 104 : 87,needed == 1 ? MarchOne : MarchReserve,i,j);
+            offer((dest.side() == me ? 104 : 87) + postValue(dest),needed == 1 ? MarchOne : MarchReserve,i,j);
         }
     }
 
@@ -424,7 +435,7 @@ struct Planner {
             if (peaceful && (p.trade || aim == Council || saving)) return;
             if (p.opinion >= 0 && w.round < 13 - 3*w.difficulty) return;
             if (campaign && b.pop && b.army && distance(i,j)==1 && t.army < limit) {
-                offer(105, t.pop ? Muster : Fortify, i);
+                if (t.pop) offer(105, Muster, i);
                 offer(106, Rally, i);
             }
         }
@@ -483,8 +494,8 @@ struct Planner {
                 }
         }
         if (t.owner == me && threat >= t.army && (t.pop || (threat >= 3 && !saving))) {
-            if (t.pop) offer(133, Rally, i);
-            offer(t.pop ? 128 : 63, t.pop ? Muster : Fortify, i);
+            offer(t.pop ? 133 : 63, Rally, i);
+            if (t.pop) offer(128, Muster, i);
         }
         const bool reserve = hold(i);
         if (field && sentCount(t,-1,reserve ? AssaultReserve : Assault)) {
@@ -513,7 +524,7 @@ struct Planner {
                     // Stop buying border tiles once a colony site is in hand.
                     if (info.site && civ.money < 57) continue;
                     offer(value, threat ? Claim : advance, i, j);
-                    if (t.army < 2 && !t.pop && civ.money >= 26) offer(value-20, Fortify, i);
+                    if (t.army < 2 && !t.pop) offer(value-20, Rally, i);
                 } else if (!saving && (b.resource || info.nearestCity(j) == 1 || aim == Domination))
                     offer(22 + landValue(j), Claim, i, j);
                 continue;
@@ -613,7 +624,9 @@ struct Planner {
                             int bonus = deployable(w.tiles[origin],Scout) ? 3 : 0;
                             offer(88+bonus,hold(origin) ? MarchReserve : March,origin,i);
                         }
-                        offer(86,t.pop ? Muster : Fortify,i);
+                        // Only cities can raise fresh troops. With no ready
+                        // reserve, leave the local guard with arriving columns.
+                        if (t.pop) offer(86,Muster,i);
                     }
                     if (best.priority >= 86) return;
                 } else if (info.seen[i] && t.side() >= 0) {
@@ -687,6 +700,7 @@ struct Planner {
             }
         }
         if (!priority) return;
+        priority += postValue(t);
         for (int i : info.reserves) {
             const Tile& origin = w.tiles[i];
             if (i == dest || info.danger[i]) continue;

@@ -1,6 +1,6 @@
 # Abner Empires
 
-Version 1.3.0 is a separate, offline Windows x64 game. Start Empires.exe from its extracted folder. Keep Theater.exe beside it. The [player guide](../../empires/PLAY.txt) covers the opening, controls, economic rules, victory paths and cooperative play.
+Version 1.4.0 is a separate, offline Windows x64 game. Start Empires.exe from its extracted folder. Keep Theater.exe beside it. The [player guide](../../empires/PLAY.txt) covers the opening, controls, economic rules, victory paths and cooperative play.
 
 ## Playing the world
 
@@ -16,7 +16,7 @@ A new capital starts with one infantry soldier, one scout, one ranger and a work
 
 ### Formation limits
 
-Each nation starts with a three-soldier cap per hex. Research Writing and use **B** to build a Military academy for 48 work. This permanently trains the nation's officers and raises the cap to six. Steel raises it to nine and Engines to twelve. A full formation of twelve gains a general who adds one attack and defense while all twelve fight together. Ordinary academies are for science. **T** displays the base ratings per individual. The sidebar shows the formation on open ground and the battle council accounts for terrain and counters.
+Each nation starts with a three-soldier cap per hex. Research Writing and use **B** to build a Military academy for 48 work. This permanently trains the nation's officers and raises the cap to six. Steel raises it to nine and Engines to twelve. A full formation of twelve gains a general who adds one attack and defense while all twelve fight together. Ordinary academies are for science. **T** displays the base ratings per individual. The sidebar shows attack from this hex and defense in position. The battle council also accounts for the opponent’s troops and battlefield counters.
 
 | Type | Attack | Defense | Special action |
 | --- | ---: | ---: | --- |
@@ -30,7 +30,19 @@ Press **Q** after selecting a troop type. For bombardment, right-click the targe
 
 **U** lists the forces in the empire. **W** finds workers, **N** locates cities with a recent deployment and **Tab** cycles movable groups. Click a figure, its number or the matching sidebar card to command that type. **0** selects the whole army. Right-click a friendly or visible open tile to send the selection. Hold Shift to send one soldier or Ctrl to keep a guard. Marches reach four steps or seven after Engines. Scouts have three more steps and see three hexes. Repeat a distant order to take another leg. A hollow shield marks land with no defenders.
 
+Recruit at a city with **T**, or use Muster there for an immediate infantry batch at 24 credits, three ore and one civic order. Reinforcements in the field have to march from another hex. Fortifying never adds troops.
+
 **G** gathers reinforcements. Select the destination and troop type, press G, drag around the source hex centers with the left mouse button and release. Esc or right-click cancels. The preview reports combined field attack, unguarded tiles and skipped groups. The nearest reachable troops join first until the formation is full. Arrivals spend their move and residents keep theirs. Workers stay. **A** rallies only neighboring reserves and leaves a guard at each source.
+
+### Exploring and terrain
+
+Select a troop type (**2** for scouts) or the whole army (**0**) and choose **Auto explore** (**X**). The party moves now if everyone is ready, then at the end of each turn. The last guard can leave. Workers and settlers stay. Automated groups skip turn reminders. **U** marks them with X. Use X again to stop, **K** to fortify or issue a manual march. The active orders persist in the save.
+
+The party looks for a safe, visible land route that reveals new territory. When no nearby hex reveals more, it heads toward a useful lookout on its chart. The party remembers previously observed hostile borders and guards, updates the report on sight and keeps out of combat. It stops on contact with adjacent rival troops or when it has no safe route. It cannot explore across open water.
+
+Forest adds 2 defense. Highlands add 3 defense and one hex of sight. Attacking from dunes gives 2 extra attack. Tundra adds 1 defense, rising to 3 while fortified, on top of the usual 2 for fortifying. These are flat formation bonuses on both neutral and owned land. Existing class modifiers still apply. Rangers gain 2 each and tanks lose 3 each when fighting in forest or highlands.
+
+Outside cities, an owned grassland hex with troops or workers supplies 1 extra food per turn to its assigned city. A staffed coastal land hex earns 1 extra credit. Each hex pays once per turn, regardless of stack size. A local crisis suspends the bonus. Settlers alone do not provide it.
 
 Marching onto neutral land creates a camp with sight. Resources and construction rights require ownership. Select visible, unclaimed land adjoining your border or under your army. **L** buys it for 12 credits. **I** spends 10 culture. Each costs one order. Rival territory requires war or sanctuary conversion.
 
@@ -52,11 +64,11 @@ The victory tracker shows six goals. First to any goal wins. Large scales the Cl
 
 Right-click a visible rival within reach and confirm the attack in the battle council. Attacking is possible in every age. Permanent allies and active pacts are protected. An attack breaks trade and costs 22 opinion even on defeat. Occupying undefended territory avoids a battle. Check **D** for trade, peace and aid requirements. Auto-resolve weighs each class, terrain, technology, command policy, veterans and defenses. Scouts counter rangers and artillery. Rangers perform well against infantry and in rough terrain. Armor hits hardest on open ground. Artillery is strongest attacking cities and tanks. Losses are proportional across the participants. Each six supply costs a credit per turn. A tank uses three supply, a gun uses two, other soldiers use one and workers use none. Delegation costs 12 credits and adds up to twelve percentage points. Take command opens a separate four-minute battle against the computer. The [field controls](../../empires/battle/README.md) cover reinforcement waves, objective scoring and withdrawal. Strategic strength sets the tactical advantage. Theater retains its own vehicle rosters. City and army changes persist on the campaign map.
 
-In solo campaigns the camera stops at each incoming AI attack. **B** adds up to five defense for 10 credits or mobilizes two militia on empty land for 18 credits and one ore. **D** resolves without additional spending. Closing during the decision returns to the pre-handoff checkpoint on reload. Hotseat keeps the map private and resolves directly.
+In solo campaigns the camera stops at each incoming AI attack. **B** adds up to five defense for 10 credits or mobilizes two militia in an undefended city for 18 credits and one ore. **D** resolves without additional spending. Closing during the decision returns to the pre-handoff checkpoint on reload. Hotseat keeps the map private and resolves directly.
 
 On the map, click **AT WAR** or press **D**. Talks open three rounds after the first attack. A computer rival accepts at −10 opinion or higher, or at any opinion after six rounds. A human must accept the offer. Neither Philosophy nor lifting an embargo is required to end a war. The eight-round pact blocks hostility. Expiry leaves the nations at peace. Embargoes, sabotage and conversion attempts cost 12, 20 and 6 opinion respectively. When one of those actions brings opinion to −30 or lower, the AI declares war. Occupying unguarded land and bombardment both start wars immediately.
 
-The game writes `campaign-v4.sav` and `archive-v4.sav` under `%LOCALAPPDATA%\Abner Empires`. If a new slot is absent, the client looks for 1.2, 1.1 and 1.0 in that order. Legacy armies keep their troops as reserves and can deploy up to the current cap per order. Old ranks have unspent choices. Earlier saves have fresh moves, no active war history and automation off. The map, ownership, army types and active projects carry over. Original 1.0 garrisons become infantry and surviving capitals receive one worker each. New writes use separate files and leave the originals intact. Press F5 to replace the archive and F9 to load it. If a save is corrupt, try the other slot. Back up both with the game closed. Removing the portable game folder leaves saves intact.
+The game writes `campaign-v5.sav` and `archive-v5.sav` under `%LOCALAPPDATA%\Abner Empires`. If a new slot is absent, the client looks for 1.3, 1.2, 1.1 and 1.0 in that order. Auto exploration starts off for imports. Version 1.3 retains troop orders, veteran choices, automation and wars. Legacy armies keep their troops as reserves and can deploy up to the current cap per order. Versions through 1.2 have unspent rank choices, fresh moves, no active war history and automation off. The map, ownership, army types and active projects carry over. Original 1.0 garrisons become infantry and surviving capitals receive one worker each. New writes use separate files and leave the originals intact. Press F5 to replace the archive and F9 to load it. If a save is corrupt, try the other slot. Back up both with the game closed. Removing the portable game folder leaves saves intact.
 
 ## Build and verification
 
@@ -72,4 +84,4 @@ From the repository root, use Windows x64 with MSVC Build Tools, the Windows SDK
 
 The build stages both programs in `build/empires`. The optional quick build rebuilds the campaign alone. Run Empires.exe with `--verify` from an isolated writable directory to exercise the campaign and linked battle. Verification writes screenshots and a report under `empire-qa` relative to that directory. The packaging script refuses to replace a version already present. Use -Check to verify existing outputs. Do not overwrite Abner's version record.
 
-[Architecture](../decisions/0022-empires.md) | [Test record](../validation/unit-turns.md)
+[Architecture](../decisions/0022-empires.md) | [Test record](../validation/terrain.md)

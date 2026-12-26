@@ -1,4 +1,4 @@
-ABNER EMPIRES    /    1.3.0    /    WINDOWS x64
+ABNER EMPIRES    /    1.4.0    /    WINDOWS x64
 
 Extract the entire folder. Start Empires.exe and leave Theater.exe beside
 it. The second program runs the 3D battles. You need a Direct3D 11 capable
@@ -51,6 +51,35 @@ supply science. Iron and rare earth deposits last 42 productive turns.
 Nearby forests and hills add work. Terraces and residences support housing.
 Storms, droughts and blizzards disrupt output. Late in the campaign a
 stricken grassland city without terraces can turn to dunes or tundra.
+
+EXPLORING AND HOLDING GROUND
+
+Select your capital, press 2 for scouts and click Auto explore (X).
+Press 0 instead of 2 to send the entire mixed army. This can leave the
+city exposed. Workers and settlers stay home. A ready party moves now.
+If someone has already moved, the party waits until the next turn.
+It keeps exploring at turn end and skips the ready-unit reminders.
+
+Explorers look for new views and remember guarded borders. They use
+visible routes on land. They never attack, cross oceans or claim land.
+They stop beside a rival force or when no safe route to new ground
+remains. Check J for news and U to find exploring units marked X.
+Press X again to stop or K to fortify here. Both orders survive a save.
+
+Inspect the terrain before moving. Combat bonuses apply once to the
+formation, including on neutral ground. K adds 2 defense with no new
+soldiers. Press K again to release the group.
+
+  Forest       +2 defense.
+  Highlands    +3 defense and one extra hex of sight.
+  Dunes        +2 attack when marching into battle from this hex.
+  Tundra       +1 defense, rising to +3 when fortified, plus K's +2.
+  Grassland    +1 food for the local city each turn when staffed.
+  Coast        +1 credit for the treasury each turn when staffed.
+
+For food and credits, station at least one worker or soldier on owned
+land outside a city. Each hex pays once. Disasters suspend this income.
+Settlers alone and camps outside your borders earn no field income.
 
 TROOPS AND FIELD WORKERS
 
@@ -130,7 +159,10 @@ one each. Spending includes diplomacy, land purchases, founding, rushes
 and changing jobs. Movement, combat, worker projects, promotions and
 queue editing need no civic orders. March across friendly or neutral land
 up to four steps, seven with Engines. Navigation lets troops travel between ports.
-Rally pulls neighboring troops into one garrison. Muster buys a regiment.
+New soldiers come from cities. Use T to train them or Muster in a city
+for immediate infantry at a cost of 24 credits and 3 ore. Move them to
+the front, or use G or A to bring in existing troops. The guards around
+your starting capital are part of the initial deployment.
 Every six supply costs a credit per turn. Tanks use three, artillery two
 and other troops one. Workers use none. Insolvency costs troops.
 
@@ -174,7 +206,8 @@ Embargoes block trade. Negative opinion recovers one point per round.
 
 Solo incoming attacks pause and zoom to the threatened tile. Press B
 to spend 10 credits for up to +5 defense, or 18 credits and 1 ore for
-two militia on an undefended hex. D accepts the current defense.
+two militia in an undefended city. Empty fields must be reinforced
+before the attack. D accepts the current defense.
 Hotseat keeps the defending player's map private and resolves directly.
 
 Winning against defenders, or successfully repelling an attack, grants
@@ -233,10 +266,11 @@ exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
 the autosave after confirmation. Keep copies with the game closed.
 Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
 versions are separate. This game has no public server or network mode.
-New slots are campaign-v4.sav and archive-v4.sav. Each falls back to
-1.2, then 1.1, then 1.0 if missing. Old slots remain unchanged. Imported
-units start ready. Prior ranks grant choices. Older files have no war
-history or worker automation. Oversized garrisons retain their troops,
+New slots are campaign-v5.sav and archive-v5.sav. Each falls back to
+1.3, then 1.2, 1.1 and 1.0 if missing. Older slots remain unchanged.
+Exploration starts off for imports. A 1.3 campaign keeps its orders,
+wars and training. Earlier campaigns start with fresh moves, unspent
+rank choices and no war history. Oversized garrisons retain their troops,
 but field strength and departures use today's formation limit. Split
 them over several tiles. A 1.0 import gives each surviving capital a
 worker and converts its old garrisons to infantry.

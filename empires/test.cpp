@@ -409,7 +409,7 @@ void neutralGround(){
     assert(act(w,March,home,field,Scout).empty());
     assert(camp.camp==0&&camp.owner==-1&&land(w,0)==area&&visible(w,0,next));
     assert(income(w,0).money==y.money&&income(w,0).ore==y.ore);
-    blocked(w,Settle,field);blocked(w,Improve,field,Road);blocked(w,Fortify,field);
+    blocked(w,Settle,field);blocked(w,Improve,field,Road);blocked(w,Muster,field);
     blocked(w,BuyLand,field);blocked(w,InfluenceLand,field);assert(check(w,MoveWorker,home,field).empty());
     auto combined=reinforcement(w,home,field,-1,March);
     assert(fieldAttack(w,combined)>fieldAttack(w,camp));
@@ -736,7 +736,7 @@ void coastalWorks(){
     blocked(w,Build,town,Harbor);
     city.settlers=1;
     for(Action a:{March,MoveWorker,MoveSettler,Pave})blocked(w,a,town,bay);
-    blocked(w,Settle,bay);blocked(w,Fortify,bay);
+    blocked(w,Settle,bay);blocked(w,Muster,bay);
     blocked(w,Assault,town,foreign);blocked(w,BuyLand,foreign);
     assert(!act(w,Improve,town,Fishery,foreign).empty());
     assert(!act(w,Improve,town,Fishery,shore).empty());
@@ -786,6 +786,75 @@ void coastalWorks(){
     capitalTile.damage=0;order(w,SendFood,home,town);
     assert(capitalTile.food==5&&city.food==5);
 }
+void terrainBenefits(){
+    // The same formation receives one flat bonus for either seat. A dune
+    // aids the side launching the attack, not the side entering it.
+    for(int s:{0,1}){
+        auto w=opening();w.humans=1;w.active=s;
+        int from=w.home(s)+2,to=from+1;
+        auto& a=w.tiles[from];auto& b=w.tiles[to];
+        a={};a.camp=s;a.army=2;
+        b={};b.owner=1-s;b.army=2;
+        auto duel=[&]{return forecast(w,from,to);};
+        assert(duel().attack==6&&duel().defense==8);
+        b.terrain=3;assert(duel().attack==6);
+        a.terrain=3;b.terrain=1;
+        assert(fieldAttack(w,a)==8&&duel().attack==8);
+        assert(fieldDefense(w,b)==8&&positionDefense(w,b)==10&&duel().defense==10);
+        b.terrain=2;
+        assert(positionDefense(w,b)==11&&duel().defense==11);
+        b.terrain=5;
+        assert(duel().defense==9);
+        w.active=1-s;assert(fortifyGroup(w,to,-1));w.active=s;
+        assert(positionDefense(w,b)==13&&duel().defense==13);
+        b.pop=2;b.built=1<<Fort;
+        assert(positionDefense(w,b)==19&&duel().defense==19);
+        b.army=b.fortified=0;
+        assert(!positionDefense(w,b)&&!duel().defense);
+    }
+
+    // A worker can remain in camp, but the extra ring of sight goes away
+    // when the last soldier leaves, without erasing explored land.
+    for(int kind:{Infantry,Scout}){
+        auto w=opening();
+        int from=home+4,ridge=from+1,edge=ridge+(kind==Scout?4:2);
+        auto& a=w.tiles[from];auto& b=w.tiles[ridge];
+        a={};a.owner=0;a.army=1;a.workers=1;
+        if(kind==Scout)a.specialists[Scout-1]=1;
+        b={};b.terrain=2;
+        order(w,MoveWorker,from,ridge);
+        assert(!ground(b).sight&&!visible(w,0,edge));
+        order(w,March,from,ridge);
+        assert(b.owner<0&&ground(b).sight==1&&visible(w,0,edge)&&!visible(w,0,edge+1));
+        advance(w);advance(w);
+        order(w,March,ridge,from);
+        assert(b.workers&&!ground(b).sight&&!visible(w,0,edge)&&(w.tiles[edge].seen&1));
+    }
+
+    // A worker and two soldiers share one yield. Keep normal improvements
+    // after the last unit leaves and allocate food only to the local city.
+    const int town=home+5,plot=town-1;
+    for(int terrain:{0,4}){
+        auto w=coastalVillage(town);
+        auto& t=w.tiles[plot];t.terrain=terrain;t.improvement=Crops;t.paved=true;
+        int food=output(w,town).food,capitalFood=output(w,home).food,cash=income(w,0).money;
+        auto verify=[&](bool active){
+            int grain=active&&terrain==0,credit=active&&terrain==4;
+            assert(output(w,town).food==food+grain&&output(w,home).food==capitalFood);
+            assert(output(w,plot).money==2+credit&&income(w,0).money==cash+credit);
+        };
+        verify(false);
+        order(w,MoveWorker,town,plot);verify(true);
+        order(w,March,town,plot);verify(true);
+        Tile camp=t;camp.owner=-1;camp.camp=0;
+        assert(!ground(camp).food&&!ground(camp).credits);
+        t.disaster=1;assert(!ground(t).food&&!ground(t).credits);t.disaster=0;
+        advance(w);advance(w);
+        order(w,MoveWorker,plot,town);verify(true);
+        order(w,March,plot,town);verify(false);
+        t.settlers=1;verify(false);
+    }
+}
 void expansion(){
     World w=opening();
     int edge=-1,nearby=-1,site=-1;
@@ -795,7 +864,7 @@ void expansion(){
     assert(site>=0);
     blocked(w,Claim,home,home);assert(check(w,Claim,edge,nearby).empty());blocked(w,Claim,home,N);
     w.tiles[edge].settlers=1;blocked(w,Settle,edge); // Too close to the capital.
-    assert(check(w,March,home,nearby).empty());blocked(w,Fortify,home);
+    assert(check(w,March,home,nearby).empty());
     order(w,Rally,edge);
     assert(w.tiles[edge].army==3&&w.tiles[home].army==1);
     assert(readyCount(w.tiles[edge])==1&&readyCount(w.tiles[home])==1);
@@ -823,9 +892,15 @@ void expansion(){
     order(w,Settle,site);
     assert(towns(w,0)==2&&w.tiles[site].pop==1&&w.tiles[site].name!=w.tiles[home].name);
     assert(w.civ[0].money==funds&&w.civ[0].ore==ore&&!w.tiles[site].settlers);
-    order(w,Fortify,nearby);
+    // The old field recruitment order cannot add troops to occupied or
+    // empty land. Soldiers already here can still fortify in place.
+    assert(w.civ[0].money>=24&&w.civ[0].ore>=3);
+    blocked(w,Muster,nearby);
+    assert(fortifyGroup(w,nearby,-1)&&w.tiles[nearby].army==1);
+    order(w,March,nearby,edge);
+    blocked(w,Muster,nearby);
     order(w,Muster,site);
-    assert(w.tiles[nearby].army==3&&w.tiles[site].army==1+recruit(w,0));
+    assert(!w.tiles[nearby].army&&w.tiles[site].army==1+recruit(w,0));
 }
 
 void cities(){
@@ -944,14 +1019,14 @@ void armyCapacity(){
     advance(w);advance(w);
     assert(queueSize(city)==2&&city.army==3&&city.works==workCost(w,Army));
     order(w,MarchOne,home,field);
-    blocked(w,Muster,home);blocked(w,Fortify,field);blocked(w,Rush,home);
+    blocked(w,Muster,home);blocked(w,Muster,field);blocked(w,Rush,home);
     advance(w);advance(w);
     assert(queueSize(city)==2&&city.army==2&&city.project==Army&&price(w,city)==0);
     order(w,MarchOne,home,field);
     advance(w);advance(w);
     assert(city.army==3&&post.army==3&&city.ready==Infantry&&readyCount(city)==3);
     assert(city.project==Farm&&queueSize(city)==1&&city.works==0);
-    blocked(w,Fortify,field);blocked(w,Muster,home);blocked(w,Rally,home);
+    blocked(w,Muster,field);blocked(w,Muster,home);blocked(w,Rally,home);
 
     // Partial moves on a full front leave the remainder in place and ready.
     auto march=opening();
@@ -1154,7 +1229,7 @@ void relations(){
 void front(World& w,int defender=1){
     trainOfficers(w);trainOfficers(w,defender,9);
     auto& t=w.tiles[home+1];
-    t.owner=defender;t.pop=3;t.army=8;t.loyalty=75;t.name=5;t.terrain=0;
+    t.owner=defender;t.district=-1;t.pop=3;t.army=8;t.loyalty=75;t.name=5;t.terrain=0;
     w.tiles[home].army=11;
     w.tiles[home].specialists={}; // exercise the infantry reference odds
 }
@@ -1499,6 +1574,24 @@ void persistence(){
     fs::path dir=fs::path("tmp")/("empire-save-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directories(dir));
     auto one=dir/"one.sav",two=dir/"two.sav";
+    {
+        auto w=opening();
+        int i=toggleExplore(w,home,Scout).destination;
+        w.tiles[other].seen|=1;
+        w.tiles[other].chartBlocks=w.tiles[other].chartGuards=1;
+        World resumed;
+        assert(i>=0&&save(w,one.wstring())&&load(resumed,one.wstring()));
+        assert(resumed.tiles[i].exploring==(1<<Scout)&&!deployable(resumed.tiles[i]));
+        assert(resumed.tiles[other].chartGuards==1&&resumed.tiles[other].chartBlocks==1);
+        advance(resumed);advance(resumed);
+        assert(!readyCount(resumed.tiles[i])&&deployable(resumed.tiles[i])==1);
+        for(int mask:{1<<Worker,1<<Tank,1<<Scout}){
+            auto bad=w;
+            bad.tiles[i].exploring=mask;
+            if(mask==(1<<Scout))bad.tiles[i].fortified=mask;
+            assert(save(bad,one.wstring())&&!load(resumed,one.wstring()));
+        }
+    }
     for(int first=0;first<4;++first){
         World game=opening(4,true);game.first=game.active=first;game.humans=2;
         auto h=starts[first];
@@ -1757,8 +1850,16 @@ void persistence(){
 }
 }
 #include "tactics_test.inl"
+#include "exploration_test.inl"
 int main(int argc,char** argv){
     tacticsChecks();
+    explorationTests();
+    if(argc>=5){
+        World imported;
+        assert(load(imported,fs::path(argv[4]).wstring()));
+        for(auto& t:imported.tiles)assert(!t.exploring);
+        std::cout<<"Imported 1.3 campaign with auto exploration off.\n";
+    }
     auto legacyDefaults=[](const World& w){
         for(const auto& row:w.links)for(const auto& treaty:row)assert(!treaty.war&&!treaty.warStart);
         for(const auto& c:w.civ)assert(!c.officers);
@@ -1820,6 +1921,6 @@ int main(int argc,char** argv){
         assert(act(game,March,home,home+2,Scout).empty());
         assert(game.tiles[home+2].owner==-1&&game.tiles[home+2].side()==0&&game.civ[0].money==money);
     }
-    openMarches();unitTurns();fortifiedGroups();workerTurns();workerAutomation();groupOrders();neutralGround();cityQueues();researchQueues();roadNetwork();maps();armyProgression();armyCapacity();fieldArmies();settlers();coastalWorks();expansion();cities();relations();veteranRewards();wartimeDiplomacy();battles();victories();persistence();
+    openMarches();unitTurns();fortifiedGroups();workerTurns();workerAutomation();groupOrders();neutralGround();cityQueues();researchQueues();roadNetwork();maps();armyProgression();armyCapacity();fieldArmies();settlers();coastalWorks();terrainBenefits();expansion();cities();relations();veteranRewards();wartimeDiplomacy();battles();victories();persistence();
     std::cout<<"Passed 720 worlds, individual moves and holds, automatic workers, improvements, production, military academies and limits, mixed formations, counters, orders, research, diplomacy, tactical outcomes, seven endings and save recovery.\n";
 }

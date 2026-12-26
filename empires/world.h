@@ -15,7 +15,7 @@ constexpr const char* terrainNames[]={"Grassland","Forest","Highlands","Dunes","
 constexpr const char* resourceNames[]={"","Grain","Iron","Relics","Rare earths"};
 enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Settlers, WarCollege, Projects };
 enum Tech { Irrigation, Tools, Writing, Sailing, Steel, Philosophy, Banking, Electricity, Engines, Computing, Rocketry, Fusion, Stars, TechCount };
-enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Fortify, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine,
+enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine,
     MarchReserve, AdvanceReserve, AssaultReserve, DelegateReserve, MarchOne, AssaultOne, DelegateOne, Pave, BuyLand, InfluenceLand, MoveSettler, Assist, Special, SendFood };
 inline bool reserveOrder(Action a){return a==MarchReserve||a==AdvanceReserve||a==AssaultReserve||a==DelegateReserve;}
 inline bool singleOrder(Action a){return a==Claim||a==MarchOne||a==AssaultOne||a==DelegateOne;}
@@ -65,7 +65,7 @@ struct Tile {
     int workers=0,improvement=NoWork,ready=-1; // recent deployment for the owner's next turn
     // Only the active nation has turn marks. Held units can receive manual orders.
     std::array<int,Units> moved{},held{};
-    int settlers=0,district=-1,guard=0,fortified=0;
+    int settlers=0,district=-1,guard=0,fortified=0,exploring=0;
     bool autoWorkers=false;
     // Worker slots in order of movement state: moved, held, ready.
     std::array<int,6> builds{};
@@ -76,6 +76,8 @@ struct Tile {
     bool road()const{return improvement==Road||paved;}
     int food=0,works=0,project=0,built=0,loyalty=70,name=0,damage=0,veteran=0,traits=0;
     std::array<int,4> pending{}; // Ordered after project. Idle marks the first free slot.
+    // Explorer charts remember blocked land and nearby guards separately per nation.
+    int chartBlocks=0,chartGuards=0;
     int seen=0,disaster=0,influence=0,pressure=-1;
     bool has(int p)const{return (built&(1<<p))!=0;}
 };
@@ -110,6 +112,10 @@ struct World {
     std::array<std::vector<std::string>,4> log{};
     bool ally(int a,int b)const{return a>=0&&b>=0&&(a==b||(teams&&a/2==b/2));}
 };
+// Per occupied hex, independent of troop count. Never stored in saves.
+struct Ground {int attack=0,defense=0,sight=0,food=0,credits=0;};
+Ground ground(const Tile&);
+void sight(World&);
 struct Yield {int food=0,work=0,money=0,ore=0,science=0,culture=0;};
 struct Fight {int from=-1,to=-1,attack=0,defense=0,odds=0,kind=-1;bool reserve=false,one=false;};
 struct Item {const char* name;const char* effect;int cost,need;}; // production or research cost, tech prereq (-1 none)
@@ -170,6 +176,7 @@ int armyLimit(const World&,int side);
 bool hasGeneral(const World&,const Tile&);
 int fieldAttack(const World&,const Tile&);
 int fieldDefense(const World&,const Tile&);
+int positionDefense(const World&,const Tile&);
 Tile reinforcement(const World&,int from,int to,int kind,Action);
 struct Gathering {
     Tile stack;
@@ -192,7 +199,10 @@ int capital(const World&,int);
 void advance(World&); // end current seat and go to next living seat, AI explicitly via computer()
 struct Threat {Action action;int from,to,kind;int reserve=0,maneuvers=0,conversions=0;};
 bool computerUntilAttack(World&,Threat&,bool resume=false);
+int militaryMask(const Tile&,int kind);
 bool fortifyGroup(World&,int tile,int kind);
+struct Exploration {int destination=-1;std::string message;};
+Exploration toggleExplore(World&,int tile,int kind);
 void computer(World&); // play active seat without advancing
 int goal(const World&,int side,int ending); // percent toward each goal
 void notify(World&,int side,const std::string&);

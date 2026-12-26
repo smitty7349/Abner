@@ -183,6 +183,15 @@ void formations() {
     auto& city = blocked.tiles[home];
     city.project = Army;
     city.works = workCost(blocked,Army);
+    // Both exits are open. The later highland post gives more cover and
+    // sight than the forest that would win by iteration order alone.
+    auto posts = blocked;
+    posts.tiles[home+1].army = 0;
+    posts.tiles[home-1] = posts.tiles[home+1];
+    posts.tiles[home-1].terrain = 1;
+    posts.tiles[home+1].terrain = 2;
+    computer(posts);
+    assert(!posts.tiles[home-1].army && posts.tiles[home+1].army == 2);
     computer(blocked);
     assert(city.army == 1 && city.project == Army && blocked.tiles[home+1].army == 3);
     advance(blocked);
@@ -199,6 +208,19 @@ void formations() {
     assert(!post.army && steel.tiles[home+1].army == 2);
     advance(steel);
     assert(post.army == 3 && post.project == Idle);
+
+    // A threatened outpost cannot buy soldiers. With no spare troops and
+    // too little money for a city muster, both guards have to hold.
+    auto isolated = w;
+    isolated.ap = 1;
+    isolated.civ[0].money = 20;
+    isolated.tiles[home].army = 1;
+    isolated.tiles[town].owner = 1;
+    isolated.tiles[home+2] = isolated.tiles[town];
+    isolated.tiles[home+2].pop = 0;
+    isolated.tiles[home+2].seen = 0x11;
+    computer(isolated);
+    assert(isolated.tiles[home].army == 1 && isolated.tiles[home+1].army == 1);
 
     // An escorted town retains a guard, but an assembled field force
     // attacks at full strength and can benefit from its general.

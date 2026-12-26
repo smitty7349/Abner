@@ -813,7 +813,7 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
         }
         if(!current[i])hex(p,r,0x132737,.5f);
         else{
-            if(t.owner>=0)hex(p,r,colors[t.owner],.125f);
+            if(t.owner>=0)hex(p,r,colors[t.owner],t.terrain==6?.22f:.125f);
             if(t.disaster&&t.terrain!=6){
                 hex(p,r,0x9d3b27,.27f);
                 for(int j=-2;j<=2;++j){
@@ -833,6 +833,7 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
                 b.line(p.x,p.y-2,p.x,p.y+2,0x9bcbcc,1,.22f);
             }
         }else if(t.terrain!=6)hex(p,r,0x14352a,.3f,1);
+        else if(current[i]&&t.owner>=0)hex(p,r,colors[t.owner],.34f,1);
         if(!current[i]||t.owner<0)continue;
         for(int e=0;e<6;++e){
             int n=neighbor(i,e);
@@ -890,7 +891,7 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
             b.label(cache,l,name,banner(t));
         }
         bool alarm=t.damage||(t.disaster&&t.pop);
-        if(cache.shield&&r>=36&&t.owner>=0&&!t.army){
+        if(cache.shield&&r>=36&&t.owner>=0&&t.terrain!=6&&!t.army){
             Point at=p+Point{.56f,alarm?.20f:-.395f}*r;
             float size=std::clamp(.105f*r,5.4f,17.f);
             symbol(cache.shield.Get(),at,size,ink,.8f,0);

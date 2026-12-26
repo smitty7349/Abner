@@ -1,23 +1,37 @@
 #include "world.h"
 #include <windows.h>
+#include <bitset>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
 namespace empire {
 namespace {
-constexpr std::size_t maxSaveBytes=200000;
+// Bound even a Vast map with mixed stacks and four full, escaped journals.
+constexpr std::size_t maxSaveBytes=384*1024;
 std::string serialize(const World& w){
     std::ostringstream s;
     s<<w.seed<<' '<<w.climate<<' '<<w.players<<' '<<w.humans<<' '<<w.difficulty<<' '<<w.round<<' '<<w.active<<' '<<w.ap<<' '<<w.winner<<' '<<w.ending<<' '<<w.teams<<' '<<w.first<<' '<<w.rng<<' '<<w.cols<<' '<<w.rows<<'\n';
-    for(auto& c:w.civ)s<<c.money<<' '<<c.ore<<' '<<c.culture<<' '<<c.favor<<' '<<c.research<<' '<<c.studied<<' '<<c.tech<<' '<<c.govt<<' '<<c.faith<<' '<<c.tax<<' '<<c.stage<<' '<<c.era<<' '<<c.focus<<'\n';
-    for(auto& row:w.links)for(auto& l:row)s<<l.trade<<' '<<l.peace<<' '<<l.embargo<<' '<<l.intel<<' '<<l.opinion<<' '<<l.offer<<'\n';
+    for(auto& c:w.civ){
+        s<<c.money<<' '<<c.ore<<' '<<c.culture<<' '<<c.favor<<' '<<c.research<<' '<<c.studied<<' '<<c.tech<<' '<<c.govt<<' '<<c.faith<<' '<<c.tax<<' '<<c.stage<<' '<<c.era<<' '<<c.focus;
+        for(int topic:c.researchQueue)s<<' '<<topic;
+        s<<' '<<c.officers<<'\n';
+    }
+    for(auto& row:w.links)for(auto& l:row)s<<l.trade<<' '<<l.peace<<' '<<l.embargo<<' '<<l.intel<<' '<<l.opinion<<' '<<l.offer<<' '<<l.war<<' '<<l.warStart<<'\n';
     for(auto& t:w.tiles){
         s<<t.terrain<<' '<<t.resource<<' '<<t.owner<<' '<<t.army<<' '<<t.pop<<' '<<t.governor<<' '<<t.jobs<<' '<<t.mined<<' '<<t.food<<' '<<t.works<<' '<<t.project<<' '<<t.built<<' '<<t.loyalty<<' '<<t.name<<' '<<t.damage<<' '<<t.veteran<<' '<<t.seen<<' '<<t.disaster<<' '<<t.influence<<' '<<t.pressure;
         for(int n:t.specialists)s<<' '<<n;
-        s<<' '<<t.workers<<' '<<t.improvement<<' '<<t.ready<<' '<<t.paved<<' '<<t.camp;
+        s<<' '<<t.workers<<' '<<t.improvement<<' '<<t.settlers<<' '<<t.ready<<' '<<t.paved<<' '<<t.camp;
         for(int p:t.pending)s<<' '<<p;
-        s<<'\n';
+        // Most hexes have no orders. Store pairs only for affected unit types.
+        int mask=0;
+        for(int k=0;k<Units;++k)if(t.moved[k]||t.held[k])mask|=1<<k;
+        s<<' '<<mask;
+        for(int k=0;k<Units;++k)if(mask&(1<<k))s<<' '<<t.moved[k]<<' '<<t.held[k];
+        s<<' '<<t.autoWorkers<<' '<<t.guard;
+        // Keep each worker's usage in order: moved, then held, then ready.
+        for(int i=0;i<t.workers&&i<int(t.builds.size());++i)s<<' '<<t.builds[i];
+        s<<' '<<t.district<<' '<<t.fortified<<' '<<t.traits<<'\n';
     }
     for(auto& entries:w.log){
         s<<entries.size()<<'\n';
@@ -32,6 +46,9 @@ uint32_t checksum(const std::string& body){
 }
 bool valid(std::istream& s,World& w,int version){
     const bool legacy=version==1;
+    const int lastProject=legacy?Colony:version<4?Workers:WarCollege;
+    // Training and space projects between Grid and WarCollege never become buildings.
+    const int buildings=((1<<Army)-1)|(version>=4?1<<WarCollege:0);
     auto in=[](int n,int hi,int lo=0){return n>=lo&&n<=hi;};
     if(!(s>>w.seed>>w.climate>>w.players>>w.humans>>w.difficulty>>w.round>>w.active>>w.ap>>w.winner>>w.ending>>w.teams>>w.first>>w.rng)||
        w.seed<=0||!w.rng||!in(w.climate,2)||!in(w.players,4,2)||!in(w.humans,w.players,1)||!in(w.difficulty,2)||!in(w.round,Limit,1)||
@@ -46,9 +63,20 @@ bool valid(std::istream& s,World& w,int version){
         if(!(s>>c.money>>c.ore>>c.culture>>c.favor>>c.research>>c.studied>>c.tech>>c.govt>>c.faith>>c.tax>>c.stage>>c.era>>c.focus)||
            !in(c.money,10000000)||!in(c.ore,1000000)||!in(c.culture,1000000)||!in(c.favor,100000)||!in(c.research,TechCount-1,-1)||
            !in(c.studied,1000000)||!in(c.tech,(1<<TechCount)-1)||!in(c.govt,3)||!in(c.faith,3)||!in(c.tax,2)||!in(c.stage,3)||!in(c.era,5)||!in(c.focus,5))return false;
+        // Earlier saves have only an active topic. Keep the default empty queue.
+        if(version>=4){
+            for(int& topic:c.researchQueue)if(!(s>>topic)||!in(topic,TechCount-1,-1))return false;
+            if(!validResearch(c)||!(s>>c.officers)||(c.officers&&!c.knows(Writing)))return false;
+        }
     }
     for(auto& row:w.links)for(auto& l:row){
         if(!(s>>l.trade>>l.peace>>l.embargo>>l.intel>>l.opinion>>l.offer)||!in(l.trade,10)||!in(l.peace,8)||!in(l.embargo,6)||!in(l.intel,4)||!in(l.opinion,50,-50)||!in(l.offer,2))return false;
+        if(version>=4&&(!(s>>l.war>>l.warStart)||(l.war?!in(l.warStart,w.round,1):l.warStart!=0)))return false;
+    }
+    for(int a=0;a<Players;++a)for(int b=0;b<Players;++b){
+        const auto& treaty=w.links[a][b];
+        if(treaty.war&&(a>=w.players||b>=w.players||w.ally(a,b)||!w.links[b][a].war||treaty.warStart!=w.links[b][a].warStart||
+                        treaty.trade||treaty.peace||treaty.offer==1))return false;
     }
     std::array<bool,Players> hasCamp{};
     for(int i=0;i<N;++i){
@@ -56,27 +84,71 @@ bool valid(std::istream& s,World& w,int version){
         if(legacy&&!w.inside(i)){t.terrain=6;continue;}
         if(!(s>>t.terrain>>t.resource>>t.owner>>t.army>>t.pop>>t.governor>>t.jobs>>t.mined>>t.food>>t.works>>t.project>>t.built>>t.loyalty>>t.name>>t.damage>>t.veteran>>t.seen>>t.disaster>>t.influence>>t.pressure)||
            !in(t.terrain,6)||!in(t.resource,4)||!in(t.owner,w.players-1,-1)||!in(t.army,99)||!in(t.pop,12)||!in(t.jobs,4)||!in(t.mined,42)||!in(t.food,10000)||!in(t.works,workCost(w,Colony))||
-           !in(t.project,legacy?Colony:Projects-1)||!in(t.built,(1<<Army)-1)||!in(t.loyalty,100)||!in(t.name,100000)||!in(t.damage,3)||!in(t.veteran,3)||
+           !in(t.project,lastProject)||(t.built&~buildings)||
+           (t.has(WarCollege)&&(!t.pop||t.owner<0||!w.civ[t.owner].officers))||
+           !in(t.loyalty,100)||!in(t.name,100000)||!in(t.damage,3)||!in(t.veteran,3)||
            !in(t.seen,4095)||!in(t.disaster,3)||!in(t.influence,200)||!in(t.pressure,w.players-1,-1)||
-           (t.terrain==6&&(t.owner>=0||t.pop||t.army))||(t.project>=Station&&t.project<=Colony&&(t.owner<0||w.civ[t.owner].stage!=t.project-Station)))return false;
+           (t.terrain==6&&(t.pop||t.army||(t.owner>=0&&(version<4||!w.inside(i)))))||
+           (t.project>=Station&&t.project<=Colony&&(t.owner<0||w.civ[t.owner].stage!=t.project-Station)))return false;
         if(!legacy){
             for(auto& n:t.specialists)if(!(s>>n)||!in(n,t.army))return false;
-            if(!(s>>t.workers>>t.improvement>>t.ready)||!in(t.ready,Worker,-1)||
-                (t.ready>=0&&(!t.pop||!troops(t,t.ready)))||!in(t.workers,6)||!in(t.improvement,Road)||
-                troops(t,Infantry)<0||(t.improvement&&t.pop)||(t.terrain==6&&(t.workers||t.improvement))||
+            if(!(s>>t.workers>>t.improvement)||!in(t.workers,6)||!in(t.improvement,version>=4?Fishery:Road))return false;
+            if(version>=4&&(!(s>>t.settlers)||!in(t.settlers,6)))return false;
+            if(!(s>>t.ready)||!in(t.ready,version<4?Worker:Settler,-1)||
+                (t.ready>=0&&(!t.pop||!troops(t,t.ready)))||
+                troops(t,Infantry)<0||(t.improvement&&t.pop)||
+                (t.terrain==6&&(t.workers||t.settlers||(t.improvement&&t.improvement!=Fishery)))||
+                (t.improvement==Fishery&&(t.terrain!=6||t.owner<0))||
                 (!w.inside(i)&&t.terrain!=6))return false;
             // Earlier campaigns only had standalone roads. A second road
             // flag is valid exclusively on fields with an economic project.
             if(version>=3){
                 if(!(s>>t.paved>>t.camp)||!in(t.camp,w.players-1,-1))return false;
-                for(auto& p:t.pending)if(!(s>>p)||!in(p,Projects-1))return false;
+                for(auto& p:t.pending)if(!(s>>p)||!in(p,lastProject))return false;
                 if(t.paved&&t.improvement!=Crops&&t.improvement!=Quarry&&t.improvement!=Sawmill)return false;
                 if(t.camp>=0){
-                    if(t.owner!=-1||t.pop||!t.army||t.workers||t.terrain==6)return false;
+                    if(t.owner!=-1||t.pop||t.terrain==6||(!t.army&&!t.workers&&!t.settlers)||(version==3&&t.workers))return false;
                     hasCamp[t.camp]=true;
                 }
             }
+            // A revolt could strand civilian workers in an independent city in
+            // earlier campaigns. They have no nation to give them orders.
+            if(version<4&&t.workers&&t.side()<0){
+                t.workers=0;
+                if(t.ready==Worker)t.ready=-1;
+            }
+            // Earlier saves lack per-unit movement. Those units start ready.
+            if(version>=4){
+                int mask;
+                if(!(s>>mask)||!in(mask,(1<<Units)-1)||(mask&&t.side()!=w.active))return false;
+                for(int k=0;k<Units;++k)if(mask&(1<<k)){
+                    const int n=troops(t,k);
+                    if(!(s>>t.moved[k]>>t.held[k])||!in(t.moved[k],n)||
+                       !in(t.held[k],n-t.moved[k])||(!t.moved[k]&&!t.held[k]))return false;
+                }
+                // City policy persists across turns for every seat.
+                if(!(s>>t.autoWorkers)||(t.autoWorkers&&(!t.pop||t.owner<0)))return false;
+                if(!(s>>t.guard)||!in(t.guard,10)||(t.guard&&(!t.army||t.side()<0)))return false;
+                if((t.workers||t.settlers)&&t.side()<0)return false;
+                for(int j=0;j<t.workers;++j)
+                    if(!(s>>t.builds[j])||!in(t.builds[j],t.side()==w.active?3:0))return false;
+                if(!(s>>t.district>>t.fortified)||!in(t.district,N-1,-1)||!in(t.fortified,(1<<Worker)-1))return false;
+                // Older veterans keep their ranks and start with all choices unspent.
+                if(!(s>>t.traits)||!in(t.traits,7)||(t.traits&&(!t.army||t.side()<0))||
+                   std::bitset<3>(t.traits).count()>std::size_t(t.veteran))return false;
+                // Padding stays neutral. Each owned fishing ground belongs to a city.
+                if(t.terrain==6&&t.owner>=0&&t.district<0)return false;
+                // Fortification survives handoff but never outlives the garrison.
+                for(int k=Infantry;k<Worker;++k)
+                    if((t.fortified&(1<<k))&&(t.side()<0||!troops(t,k)))return false;
+            }
         }
+    }
+    // The assigned city can follow its district in map order.
+    if(version>=4)for(const auto& t:w.tiles)if(t.district>=0){
+        if(t.owner<0||t.pop||!w.inside(t.district))return false;
+        const auto& city=w.tiles[t.district];
+        if(!city.pop||city.owner!=t.owner)return false;
     }
     // Check coastal sites and nation-wide space reservations only once
     // neighboring terrain and all city queues are available.
@@ -97,7 +169,7 @@ bool valid(std::istream& s,World& w,int version){
 }
 bool save(const World& w,const std::wstring& path){
     auto body=serialize(w);auto tmp=path+L".writing";
-    auto header="EMPIRES-3 "+std::to_string(checksum(body))+'\n';
+    auto header="EMPIRES-4 "+std::to_string(checksum(body))+'\n';
     if(header.size()+body.size()>maxSaveBytes)return false;
     std::ofstream out(std::filesystem::path(tmp),std::ios::binary);
     out<<header<<body;
@@ -111,7 +183,7 @@ bool load(World& target,const std::wstring& path){
     file.seekg(0);
     std::string label;uint32_t key=0;
     if(!(file>>label>>key)||file.get()!='\n')return false;
-    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:0;
+    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:0;
     if(!version)return false;
     const std::streamoff offset=file.tellg();
     if(offset<0||offset>=size)return false;

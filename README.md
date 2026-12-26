@@ -6,9 +6,9 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 ## Abner Empires | Separate strategy game
 
-[Empires 1.2.0](docs/features/empires.md) is an offline sister game. Zoom from a 1,457-hex world into a town, train and deploy five troop types, and put workers to work on the frontier. Queue five projects per city, gather scattered troops, pave roads and expand your borders through purchase, influence or conquest. Settle cities across a procedural atlas, choose a research path, negotiate and take command of four-minute 3D battles. Play solo or pass the PC between up to four people. Two allied pairs can share vision and victory.
+[Empires 1.3.0](docs/features/empires.md) is an offline sister game for up to four local players. Lead a nation across a world of up to 1,457 hexes. Train settlers, develop coasts, share food and automate workers. Queue five city projects and five research topics. Rally armies, choose veteran traits and negotiate a truce or take command in a four-minute 3D battle.
 
-Run `empires\build.cmd` from this repository root and start `build\empires\Empires.exe`. Keep Theater.exe beside it. [Player guide](empires/PLAY.txt) | [Local verification](docs/validation/open-marches.md).
+Run `empires\build.cmd` from this repository root and start `build\empires\Empires.exe`. Keep Theater.exe beside it. [Player guide](empires/PLAY.txt) | [Local verification](docs/validation/unit-turns.md).
 
 ## Version 3.7.0 | Private teams
 

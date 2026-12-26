@@ -185,6 +185,50 @@ void worker(Pen& p,Color c,float a){
     p.line(-5,-2,-3,4,c,3);
     p.line(-8,4,-5,5,light,1);
 }
+// The cream canvas, high pennant and walking guide distinguish settlers from
+// both a mounted scout and a worker, even when their badges share one hex.
+void settler(Pen& p,Color c,float a){
+    p.rod(-33,6,-33,-28,bronze,2.5f);
+    p.shape(c,{{-33,-27},{-24,-29},{-10,-26+a*2},{-17,-22+a},{-11,-17+a*2},{-24,-19},{-33,-16}},3);
+    p.shape(light,{{-29,-23},{-25,-27},{-21,-23},{-25,-20}});
+    p.disc(-33,-28,2,sun);
+    // Covered handcart with canvas hoops, a timber bed and iron-rimmed wheels.
+    p.disc(-5,15,8,leather);
+    p.rod(-4,11,14,9,bronze,3);
+    p.shape(0xf7e1b3,{{-38,5},{-36,-5},{-32,-10},{-26,-12},{-9,-14},{-3,-11},{1,-5},{2,5},{-12,9}},4);
+    p.shape(0xfff5d1,{{-33,-5},{-28,-9},{-11,-11},{-15,-6},{-33,-2}});
+    p.shape(leather,{{-12,5},{-11,-5},{-8,-10},{-4,-8},{-1,-3},{0,5}},2);
+    p.shape(outline,{{-10,4},{-8,-5},{-6,-7},{-3,-4},{-2,4}});
+    for(float x:{-32.f,-22.f}){
+        p.line(x,4,x+1,-5,bronze,2);
+        p.line(x+1,-5,x+5,-11,bronze,2);
+    }
+    p.shape(0xb97139,{{-38,3},{-11,5},{3,2},{2,12},{-11,17},{-37,14}},4);
+    p.shape(c,{{-37,4},{-12,6},{-12,11},{-36,9}});
+    p.line(-36,4,-13,6,light,1.3f);
+    p.disc(-23,17,11,shade);p.disc(-23,17,8,leather);
+    for(int i=0;i<3;++i){
+        float angle=i*1.0472f+a*.14f;
+        float dx=8*std::cos(angle),dy=8*std::sin(angle);
+        p.line(-23-dx,17-dy,-23+dx,17+dy,sun,2);
+    }
+    p.disc(-23,17,3,c);
+    // A rolled blanket sits across the pack. The team scarf trails in the wind.
+    p.rod(19,12,14+a,25,leather,5);p.rod(24,12,28-a,25,shade,5);
+    p.oval(15+a,26,6,3,outline);p.oval(30-a,26,6,3,outline);
+    p.shape(c,{{14,-2},{26,-1},{31,15},{13,16}},4);
+    p.line(15,11,29,9,leather,3);
+    p.shape(0xa25a31,{{4,-6},{16,-5},{14,12},{3,10}},3);
+    p.rod(5,-5,13,-5,0xd79950,7);p.disc(5,-5,3.5f,light);
+    p.line(8,-1,8,10,sun,1.6f);
+    p.rod(22,1,12,9,c,6);p.disc(12,9,3,skin);
+    face(p,21,-9);
+    p.shape(0xc38c4a,{{12,-13},{15,-21},{24,-22},{30,-14}},3);
+    p.rod(7,-12,35,-15,sun,3);
+    p.shape(c,{{16,-4},{27,-3},{21,3},{11,-1},{5,2+a*2},{10,-5+a}},2);
+    p.rod(28,2,34,6,leather,4);p.rod(33,26,36,-5,bronze,2.5f);
+    p.disc(35,6,3,skin);
+}
 void scout(Pen& p,Color c,float a){
     p.shape(0x4a322e,{{-14,1},{-25,-1},{-33,6},{-36,19+a},{-26,12},{-20,12}},3);
     p.rod(-10,10,-5,24,leather,5);p.rod(11,8,22,18,leather,5);
@@ -289,6 +333,7 @@ void pose(Pen& p,int kind,Color c,float a){
         case Tank:tank(p,c,a);break;
         case Gun:gun(p,c,a);break;
         case Worker:worker(p,c,a);break;
+        case Settler:settler(p,c,a);break;
     }
 }
 
@@ -298,7 +343,7 @@ constexpr float cellW=352,cellH=264;
 struct Figures {
     ComPtr<ID2D1RenderTarget> device;
     ComPtr<ID2D1Bitmap> images[4];
-    ComPtr<IDWriteTextFormat> labels[3];
+    ComPtr<IDWriteTextFormat> labels[4];
     void prepare(ID2D1RenderTarget* rt){
         if(device.Get()==rt)return;
         device=rt;
@@ -326,9 +371,10 @@ struct Figures {
         }
     }
     IDWriteTextFormat* label(IDWriteFactory* fonts,int index){
+        constexpr float fontSizes[]={8.f,11.f,13.f,16.f};
         auto& f=labels[index];
         if(!f&&SUCCEEDED(fonts->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_BOLD,
-            DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,index==0?11.f:index==1?13.f:16.f,
+            DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,fontSizes[index],
             L"en-us",&f))){
             f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -408,7 +454,48 @@ void sawmill(Pen& p){
         p.oval(x,y,1,1,bronze);
     }
 }
-void improve(Pen& pen,P pos,const Tile& t,float r){
+// A fishing boat moored to a net pen. Water has no troops, so use the
+// whole center of the hex and keep the sail recognizable at atlas zoom.
+void fishery(Pen& p,Color flag,float r,float phase){
+    if(r<40){
+        p.shape(light,{{-5,-27},{-5,0},{-26,0}},6);
+        p.shape(flag,{{1,-22},{19,0},{1,0}},5);
+        p.shape(bronze,{{-31,5},{29,5},{16,17},{-19,17}},6);
+        p.line(-19,21,18,21,0xb4f8e6,3);
+        return;
+    }
+    p.oval(-6,10,26,6,outline,.45f);
+    p.line(-33,10,-24,10,0xb4f8e6,1.6f);
+    p.line(-24,15,-8,15,0xb4f8e6,1.3f);
+    float waterline=p.at.y;
+    p.at.y+=p.k*1.3f*std::sin(phase);
+    p.rod(-8,4,-8,-26,bronze,1.7f);
+    p.shape(flag,{{-7,-27},{8,-23},{-7,-19}},2.7f);
+    p.shape(light,{{-10,-23},{-11,-2},{-30,-4}},2.9f);
+    p.shape(0xe7b47a,{{-10,-23},{-11,-2},{-16,-3}});
+    p.shape(0xffdfa3,{{-5,-17},{11,-2},{-5,-1}},2.6f);
+    p.shape(leather,{{-32,-1},{-10,3},{17,-2},{11,8},{-9,12},{-24,9}},3.5f);
+    p.shape(bronze,{{-10,3},{17,-2},{11,7},{-9,10}});
+    p.line(-32,-1,-10,3,sun,2);p.line(-10,3,17,-2,light,2);
+    p.at.y=waterline;
+    p.shape(0x1a6873,{{-4,17},{17,8},{32,14},{11,23}},3);
+    for(int j=1;j<5;++j){
+        float f=j*.2f;
+        p.line(-4+21*f,17-9*f,11+21*f,23-9*f,light,.9f,.78f);
+        p.line(-4+15*f,17+6*f,17+15*f,8+6*f,light,.9f,.78f);
+    }
+    p.disc(-4,17,1.7f,sun);p.disc(11,23,1.7f,sun);p.disc(17,8,1.7f,sun);
+    p.rod(32,14,32,5,light,2);
+    p.disc(32,6,3.3f,0xff7548);
+    p.line(29,6,35,6,light,1.7f);
+}
+void improve(Pen& pen,P pos,const Tile& t,float r,float phase){
+    if(t.improvement==Fishery){
+        pen.at=pos;pen.k=r/70;pen.relief=r>90;
+        fishery(pen,team(t.owner),r,phase);
+        pen.k=1;pen.at={};pen.relief=false;
+        return;
+    }
     if(!t.improvement||r<30)return;
     pen.at={pos.x,pos.y-.465f*r};pen.k=r/100;pen.relief=r>90;
     if(t.improvement!=Road)pen.oval(3,3,29,12,outline,.24f);
@@ -492,7 +579,7 @@ void drawSlot(Pen& p,IDWriteFactory* fonts,const Slot& s,const Tile& t,float tim
         float stagger=s.rows()>1?.08f*((row%2)?1.f:-1.f):0.f;
         float x=s.x+(file-.5f*(count-1)+stagger)*s.height*s.aspect();
         float y=s.top+s.height*(.5f+row*.68f);
-        float shadeW=s.height*(s.kind==Tank||s.kind==Scout||s.kind==Gun?.57f:.35f);
+        float shadeW=s.height*(s.kind==Tank||s.kind==Scout||s.kind==Gun||s.kind==Settler?.57f:.35f);
         p.oval(x+s.height*.14f,y+s.height*.455f,shadeW*1.11f,s.height*.145f,outline,.24f);
         p.oval(x+s.height*.08f,y+s.height*.455f,shadeW,s.height*.115f,outline,.29f);
         p.oval(x,y+s.height*.455f,shadeW*.81f,s.height*.075f,outline,.50f);
@@ -500,29 +587,45 @@ void drawSlot(Pen& p,IDWriteFactory* fonts,const Slot& s,const Tile& t,float tim
         float lift=s.kind==Tank||s.kind==Gun?0:s.height*.014f*std::sin(phase*2.1f);
         figure(p.rt,s.kind,t.side(),x,y+lift,s.height,phase);
     }
-    int font=s.badgeH<15?0:s.badgeH<19?1:2;
     float d=s.badgeH*.5f,w=std::min(s.width*.47f,d*(s.count>=10?1.44f:1.06f));
-    if(w<5)return;
+    if(w<4)return;
+    // Seven different units can share the same hex. Narrow badges need
+    // compact digits until the next zoom step gives each formation room.
+    int font=s.badgeH<15?1:s.badgeH<19?2:3;
+    if(s.count>=10)font=std::min(font,w<7?0:w<8?1:w<10?2:3);
     D2D1_RECT_F rect{s.x-w,s.badgeY-d,s.x+w,s.badgeY+d};
     D2D1_ROUNDED_RECT box{rect,d*.43f,d*.43f};
+    // Preserve the unit count and distinguish fully moved and held groups.
+    bool used=t.moved[s.kind]==s.count;
+    bool holding=(t.held[s.kind]>0||(t.fortified&(1<<s.kind)))&&!readyCount(t,s.kind);
+    if(used)c=0x798f95;
+    else if(holding)c=sun;
     p.rt->FillRoundedRectangle(box,p.color(selected?light:outline));
     p.rt->DrawRoundedRectangle(box,p.color(selected?outline:hovered?light:c),selected?2.f:1.35f);
     if(veteran&&s.width>2*w+13)p.disc(s.x-w-3,s.badgeY-3,3.2f,sun);
     if(auto format=gallery().label(fonts,font)){
         auto number=std::to_wstring(s.count);
-        p.rt->DrawText(number.c_str(),UINT32(number.size()),format,rect,p.color(selected?outline:0xffffff));
+        p.rt->DrawText(number.c_str(),UINT32(number.size()),format,rect,p.color(selected?outline:used?0xa8b6bd:holding?sun:0xffffff));
     }
 }
 void strategic(Pen& pen,P point,const Tile& t,float r){
-    // At map scale keep workers and garrisons distinct, even on city tiles.
+    // A formation leader and separate civilian silhouettes at atlas zoom.
     float h=t.pop?.285f*r:0.f;
-    float size=std::min(r*.85f,31.f);
+    int groups=(t.army>0)+(t.workers>0)+(t.settlers>0);
+    float spacing=groups==3?.55f*r:.68f*r;
+    float size=std::min(r*(groups==3?.44f:groups==2?.61f:.85f),31.f);
+    float x=point.x-.5f*(groups-1)*spacing;
     if(t.army){
         int kind=Infantry;
         for(int k=Scout;k<Worker;++k)if(troops(t,k)>troops(t,kind))kind=k;
-        figure(pen.rt,kind,t.side(),point.x-(t.workers?.34f*r:0),point.y+h,size,0);
+        figure(pen.rt,kind,t.side(),x,point.y+h,size,0);
+        x+=spacing;
     }
-    if(t.workers)figure(pen.rt,Worker,t.side(),point.x+(t.army?.34f*r:0),point.y+h,size,0);
+    if(t.workers){
+        figure(pen.rt,Worker,t.side(),x,point.y+h,size,0);
+        x+=spacing;
+    }
+    if(t.settlers)figure(pen.rt,Settler,t.side(),x,point.y+h,size,0);
 }
 } // namespace
 
@@ -549,10 +652,19 @@ void drawMinis(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
     for(int row=0;row<w.rows;++row)for(int col=0;col<w.cols;++col){
         int i=row*Cols+col;
         const auto& t=i==arriving?march->stationed:w.tiles[i];
-        if((!t.army&&!t.workers&&!t.improvement)||!visible(w,viewer,i))continue;
+        if((!t.army&&!t.workers&&!t.settlers&&!t.improvement)||!visible(w,viewer,i))continue;
         auto p=center(cam,i);
         if(p.x < -r||p.y < -r||p.x>1440+r||p.y>900+r)continue;
-        improve(pen,p,t,r);
+        improve(pen,p,t,r,time*1.8f+i*.37f);
+        if(hasGeneral(w,t)){
+            // Twin chevrons stay distinct from the veteran dot and team border.
+            const float u=std::clamp(.095f*r,2.f,11.f),x=p.x+.44f*r,y=p.y-.44f*r;
+            pen.disc(x,y,1.22f*u,outline);
+            for(float h:{-.17f,.43f}){
+                D2D1_POINT_2F top{x,y+(h-.42f)*u};
+                for(float d:{-1.f,1.f})rt->DrawLine(top,{x+d*.68f*u,y+h*u},pen.color(sun),std::max(1.f,.26f*u));
+            }
+        }
         if(r<44){strategic(pen,p,t,r);continue;}
         Deployment group(t,p,r);
         for(int j=0;j<group.types;++j){

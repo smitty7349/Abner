@@ -21,7 +21,7 @@ struct Intel {
     std::array<int, N> danger{};
     std::array<int, Players> border{};
     std::array<int, Units> ranks{};
-    std::vector<int> own, cities, settlements, rivals, contacts, crews;
+    std::vector<int> own, cities, settlements, rivals, contacts, crews, builders, reserves, settlers;
     int roads = 0;
     bool site = false;
     explicit Intel(const World& w) {
@@ -29,12 +29,18 @@ struct Intel {
         for (int y=0; y<w.rows; ++y) for (int i=y*Cols; i<y*Cols+w.cols; ++i) {
             const Tile& t = w.tiles[i];
             seen[i] = t.owner == me || visible(w,me,i);
-            if (!seen[i]) continue;
+            // Coastal waters can be owned, but are never land objectives.
+            if (!seen[i] || t.terrain == 6) continue;
             const int side = t.side();
             if (side == me) {
                 own.push_back(i);
                 if (t.pop) cities.push_back(i);
-                if (t.workers) crews.push_back(i);
+                if (t.workers && buildsLeft(t)) {
+                    builders.push_back(i);
+                    if (deployable(t,Worker)) crews.push_back(i);
+                }
+                if (deployable(t) >= 2) reserves.push_back(i);
+                if (deployable(t,Settler)) settlers.push_back(i);
                 if (t.owner == me && t.road()) ++roads;
                 for (int k = 0; k < Units; ++k) ranks[k] += troops(t,k);
                 int job = trainedKind(t.project);
@@ -49,7 +55,7 @@ struct Intel {
         for (int i : own) {
             if (w.tiles[i].owner == me && nearestCity(i) >= 3) site = true;
             for (int j : neighbors(i)) {
-                if (!seen[j]) continue;
+                if (!seen[j] || w.tiles[j].terrain == 6) continue;
                 const Tile& t = w.tiles[j];
                 const int side = t.side();
                 if (side < 0 || w.ally(me, side)) continue;
@@ -59,7 +65,7 @@ struct Intel {
             }
         }
         // A visible column can now cross open ground and enter a city in
-        // one order. Estimate the pressure using sightings, not enemy tech.
+        // one move. Estimate the pressure using sightings, not enemy tech.
         for (int i : cities) for (int j : contacts) {
             if (distance(i,j) <= 4) danger[i] = std::max(danger[i],w.tiles[j].army);
         }
@@ -96,10 +102,17 @@ void research(World& w, Ending aim) {
     }
 }
 
+int cityTarget(const World& w, Ending aim) {
+    return (aim == Science ? 5 : 4) + (w.cols > widths[0]) + (w.cols > widths[1]);
+}
+
 // Keep production moving without erasing progress when threats change.
 // A completed city can keep training soldiers for the frontier.
 void build(World& w, const Intel& info, Ending aim) {
     const int count = int(info.cities.size());
+    const int limit = armyLimit(w,w.active);
+    bool academy = w.civ[w.active].officers;
+    for (int i : info.cities) if (w.tiles[i].project == WarCollege) academy = true;
     auto ranks = info.ranks; // include orders placed earlier in this pass
     for (int i : info.cities) {
         const Tile& t = w.tiles[i];
@@ -115,6 +128,8 @@ void build(World& w, const Intel& info, Ending aim) {
         };
         consider(Mill, 100);
         consider(Fort, frontier ? 140 : (force ? 80 : 25));
+        // One academy permanently raises the limit for all cities.
+        if (!academy) consider(WarCollege, force ? 113 : frontier ? 107 : 92);
         consider(School, aim == Science || aim == Space ? 98 : 74);
         consider(Market, aim == Wealth || aim == Council ? 94 : 72);
         consider(Temple, aim == Culture || t.loyalty < 50 ? 106 : 50);
@@ -123,7 +138,11 @@ void build(World& w, const Intel& info, Ending aim) {
         consider(Harbor, aim == Wealth ? 92 : 65);
         consider(Grid, 96);
         if (ranks[Worker] < 1 + count/3) consider(Workers, ranks[Worker] ? 69 : 97);
-        if (t.army < (force ? 24 : 12)) {
+        // Count existing settlers and those already in production. Staff one
+        // expedition at a time so an obstructed frontier cannot stall every city.
+        if (count < cityTarget(w,aim) && !ranks[Settler])
+            consider(Settlers, count == 1 ? 114 : info.site ? 103 : 89);
+        if (t.army < limit) {
             // Visible local forces matter more than a distant intelligence
             // contact. Avoid committing every idle city to the same counter.
             std::array<int, Worker> foe{};
@@ -134,15 +153,19 @@ void build(World& w, const Intel& info, Ending aim) {
                 const int weight = range < 3 ? 2 : 1;
                 for (int k=0;k<Worker;++k) foe[k] += weight*troops(enemy,k);
             }
-            const int urgency = frontier && t.army < 5 ? 123 :
-                force && t.army < 9 ? 83 : t.army <= 2 ? 65 : 15;
+            const int urgency = frontier && t.army < std::max(3,limit/2) ? 123 :
+                force && t.army < std::max(2,3*limit/4) ? 83 : t.army <= 2 ? 65 : 15;
             const bool rough = t.terrain == 1 || t.terrain == 2;
             auto train = [&](Project project, int priority) {
                 const int kind = trainedKind(project);
                 int excess = std::max(0,ranks[kind]/count-2);
                 consider(project,urgency+priority-std::min(6,excess));
             };
-            train(Army, 4 + (t.army < 3 ? 2 : 0));
+            // A remote sentry cannot defend this city. Fill thin, quiet
+            // garrisons in batches before training individual specialists.
+            if (!frontier && troops(t,Infantry) < 2)
+                consider(Army,urgency+6+recruit(w,w.active));
+            else train(Army, 4 + (t.army < 3 ? 2 : 0));
             train(Rangers, (rough ? 5 : 3) + std::min(9,foe[Infantry]));
             train(Scouts, (ranks[Scout] < count ? 5 : 1) + std::min(10,foe[Gun]+foe[Ranger]));
             train(Tanks, (rough ? 3 : 6) + std::min(11,foe[Ranger]));
@@ -152,6 +175,7 @@ void build(World& w, const Intel& info, Ending aim) {
             for (Project p : {Colony, Moon, Station}) consider(p, 120);
         }
         if (best != Idle && act(w, Build, i, best).empty()) {
+            if (best == WarCollege) academy = true;
             const int kind = trainedKind(best);
             if (kind >= 0) ranks[kind] += batch(w,w.active,kind);
         }
@@ -161,7 +185,7 @@ void build(World& w, const Intel& info, Ending aim) {
 struct Order {
     int priority = 0;
     Action kind = Claim;
-    int i = -1, j = 0;
+    int i = -1, j = 0, site = -1;
 };
 
 // Score only legal orders. Each choice is committed before rescoring,
@@ -172,21 +196,48 @@ struct Planner {
     const Ending aim;
     const int me;
     const Nation& civ;
-    const int count, target;
+    const int count, target, limit;
     const bool saving;
     const int conversions;
-    const bool campaign;
+    const bool campaign, civic, field;
     Order best;
 
-    Planner(const World& world, const Intel& intel, Ending plan, int converts)
+    Planner(const World& world, const Intel& intel, Ending plan, int converts, bool civilOrders, bool maneuvers)
         : w(world), info(intel), aim(plan), me(w.active), civ(w.civ[me]),
-          count(int(info.cities.size())), target((aim == Science ? 5 : 4)+(w.cols>widths[0])+(w.cols>widths[1])),
+          count(int(info.cities.size())), target(cityTarget(w,aim)), limit(armyLimit(w,me)),
           saving((aim == Wealth && count >= 3) || (aim == Space && civ.knows(Rocketry))),
-          conversions(converts), campaign(aim == Domination && count >= 2) {}
+          conversions(converts), campaign(aim == Domination && count >= 2),
+          civic(civilOrders), field(maneuvers) {}
 
-    void offer(int weight, Action what, int i, int j = 0) {
-        if (weight > best.priority && check(w, what, i, j).empty())
-            best = {weight, what, i, j};
+    int incoming(const Tile& t) const {
+        int kind = trainedKind(t.project);
+        return kind >= 0 && kind < Worker ? batch(w,me,kind) : 0;
+    }
+
+    void offer(int weight, Action what, int i, int j = 0, int site = -1) {
+        if (weight <= best.priority || !(usesCivicOrder(what) ? civic : field)) return;
+        // Do not crowd out recruits with a muster or a transfer.
+        if ((what == Muster || what == Rally) && incoming(w.tiles[i])) return;
+        if (baseOrder(what) == March && incoming(w.tiles[j])) return;
+        if (check(w, what, i, j, site).empty())
+            best = {weight, what, i, j, site};
+    }
+
+    // A conquest or a larger batch after researching Steel can fill a city
+    // after training began. Move the garrison out without canceling the job.
+    void clearRoom(int i) {
+        const auto& t = w.tiles[i];
+        int needed = t.army + incoming(t) - limit;
+        if (!field || needed <= 0 || !deployable(t)) return;
+        // Steel can bring a batch up to the entire pre-academy limit.
+        // Only release the last guard once replacements are ready.
+        if (t.army == 1 && (t.damage || t.works < workCost(w,t.project))) return;
+        for (int j : neighbors(i)) {
+            const auto& dest = w.tiles[j];
+            if (!info.seen[j] || dest.terrain == 6 || dest.army >= limit || dest.pop) continue;
+            if (dest.side() != me && !dest.openLand()) continue;
+            offer(dest.side() == me ? 104 : 87,needed == 1 ? MarchOne : MarchReserve,i,j);
+        }
     }
 
     void city(int i) {
@@ -196,7 +247,7 @@ struct Planner {
         if (t.project >= Station && t.project <= Colony) offer(139, Rush, i);
         else if (t.project && trainedKind(t.project) < 0 && !saving && civ.money >= price(w,t)+70)
             offer(79, Rush, i);
-        if (t.army < 5 && (count == 1 || info.danger[i] || aim == Domination))
+        if (t.army < std::max(2,limit/2) && (count == 1 || info.danger[i] || aim == Domination))
             offer(info.danger[i] ? 110 : 38, Muster, i);
         if (t.has(Temple) && civ.culture > 45 && aim != Culture && aim != Council &&
             conversions < (w.difficulty == 2 ? 2 : 1)) {
@@ -209,12 +260,17 @@ struct Planner {
         }
     }
 
+    int improvementBudget() const {
+        // Leave room to settle a city, fund a savings goal or muster a defense.
+        return civ.money - (count < target ? 45 : saving ? 40 : 24);
+    }
+
     // Pay for a complete connection when a worker can reach another city.
     // The same route as the player uses includes existing roads and allows
     // farms, sawmills and mines to keep working under a new road.
     void connectCities() {
         if (count < 2 || info.roads >= count*3 || best.priority >= 96) return;
-        const int budget = civ.money - (count < target ? 45 : 0);
+        const int budget = improvementBudget();
         if (budget < 8) return;
         for (int i : info.crews) {
             if (info.danger[i]) continue;
@@ -230,13 +286,35 @@ struct Planner {
         }
     }
 
-    // Send one worker to a safe, useful site. Re-score on arrival, and
-    // preserve settlement money instead of carpeting idle land with roads.
+    // One fishery feeds a growing coastal city without tying up every crew
+    // on its waterfront. Workers stay on the adjacent shore.
+    void fishery(int city) {
+        const auto& town = w.tiles[city];
+        const int priority = w.round == 1 && aim != Council ? 124 : 69;
+        if (best.priority >= priority || info.danger[city] || town.pop >= capacity(town)) return;
+        int worker = -1, site = -1;
+        for (int i : neighbors(city)) {
+            const auto& water = w.tiles[i];
+            if (water.owner != me || water.terrain != 6 || (water.district >= 0 && water.district != city)) continue;
+            if (water.improvement == Fishery) return;
+            if (water.disaster || worker >= 0) continue;
+            for (int j : neighbors(i)) {
+                const auto& shore = w.tiles[j];
+                if (shore.owner != me || shore.terrain == 6 || info.danger[j] || !buildsLeft(shore)) continue;
+                worker = j;
+                site = i;
+                break;
+            }
+        }
+        if (worker >= 0) offer(priority,Improve,worker,Fishery,site);
+    }
+
+    // Work locally before relocating. A crew can spend its remaining builds
+    // after its one move. Only owned sites are eligible for improvements.
     void develop(int i) {
         const auto& t = w.tiles[i];
         if (t.owner != me || t.pop || (t.improvement && t.improvement != Road) ||
-            t.disaster || info.danger[i] || info.crews.empty()) return;
-        if (civ.money < (count < 3 ? 53 : 8)) return;
+            t.disaster || info.danger[i]) return;
         bool city = false, growing = false;
         for (int j : neighbors(i)) {
             const auto& b = w.tiles[j];
@@ -262,9 +340,12 @@ struct Planner {
         if (!priority) return;
         // Secure a productive tile before the first expansion drains the treasury.
         if (w.round == 1 && city && aim != Council) priority += 55;
-        if (t.workers) offer(priority+8,Improve,i,work);
-        else for (int origin : info.crews)
-            offer(priority-distance(origin,i),MoveWorker,origin,i);
+        for (int origin : info.builders) {
+            if (info.danger[origin]) continue;
+            int steps = distance(origin,i);
+            if (steps <= 1) offer(priority+8-steps,Improve,origin,work,i);
+            else if (deployable(w.tiles[origin],Worker)) offer(priority-steps,MoveWorker,origin,i);
+        }
     }
 
     void diplomacy() {
@@ -282,13 +363,24 @@ struct Planner {
             if (w.ally(me, side)) continue;
             const Treaty& link = w.links[me][side];
             bool hostile = info.border[side] && (aim == Domination || link.opinion < 0);
-            bool seekPeace = aim == Council || (saving && info.border[side] && !hostile);
+            const int elapsed = w.round-link.warStart;
+            bool seekPeace = aim == Council || (saving && (link.war || (info.border[side] && !hostile))) ||
+                (link.war && aim != Domination && elapsed >= warFatigue);
             // One outstanding proposal per player. A human may take several
             // rounds to decide. Never alternate offers and overwrite it.
-            if (!link.offer && (!hostile || aim == Council)) {
-                if (!link.trade) offer(aim == Council ? 95 : 58, Trade, side);
-                if (seekPeace && !link.peace && link.trade) offer(91, Peace, side);
+            if (!link.offer) {
+                if (!link.war && !link.trade && (!hostile || aim == Council))
+                    offer(aim == Council ? 95 : 58, Trade, side);
+                if (seekPeace && !link.peace && (link.war || link.trade)) {
+                    offer(91, Peace, side);
+                    // Aid can unblock talks before war weariness sets in.
+                    // Humans decide on a truce for themselves.
+                    if (link.war && !w.human(side) && elapsed >= truceDelay &&
+                        elapsed < warFatigue && link.opinion < truceOpinion && civ.money > 90)
+                        offer(76, Aid, side);
+                }
             }
+            if (link.war && seekPeace) continue;
             if (aim == Council && civ.money > 90 && civ.favor < w.scaled(100) && !link.embargo &&
                 (link.opinion < 30 || (link.peace && link.trade && civ.money > 200)))
                 offer(55 - link.opinion / 5, Aid, side);
@@ -313,7 +405,7 @@ struct Planner {
 
     bool hold(int i) const {
         const auto& t = w.tiles[i];
-        return t.pop || t.workers || t.improvement || t.resource || info.danger[i];
+        return t.pop || t.workers || t.settlers || t.improvement || t.resource || info.danger[i];
     }
 
     // Consider a strike only on a real sighting. The order check still
@@ -321,25 +413,27 @@ struct Planner {
     void attack(int i, int j) {
         const auto& t = w.tiles[i];
         const auto& b = w.tiles[j];
-        const bool reserve = hold(i);
+        // A full field formation can take its general into battle. Keep a
+        // guard behind in towns and with civilians even at full strength.
+        const bool reserve = hold(i) && (t.pop || t.workers || t.settlers || deployable(t)<limit);
+        const int available = sentCount(t,-1,reserve ? AssaultReserve : Assault);
         if (b.side() >= 0) {
             const Treaty& p = w.links[me][b.side()];
             if (p.peace) return;
             bool peaceful = aim != Domination && p.opinion >= 0;
             if (peaceful && (p.trade || aim == Council || saving)) return;
             if (p.opinion >= 0 && w.round < 13 - 3*w.difficulty) return;
-            if (campaign && b.pop && b.army && distance(i,j)==1 &&
-                t.army < b.army + b.pop + 10 + (b.has(Fort) ? 8 : 0)) {
+            if (campaign && b.pop && b.army && distance(i,j)==1 && t.army < limit) {
                 offer(105, t.pop ? Muster : Fortify, i);
-                if (t.army < 9) offer(106, Rally, i);
+                offer(106, Rally, i);
             }
         }
-        if (t.army <= int(reserve)) return;
+        if (!available || !field) return;
         if (!b.army) {
             // Do not pay a general for an empty hex. Occupy a town in force,
             // but a single sentry is enough to claim an unguarded field.
-            if (b.pop) offer(158+std::min(t.army,20),reserve ? AssaultReserve : Assault,i,j);
-            else offer(b.workers ? 116 : b.improvement ? 101 : 84,AssaultOne,i,j);
+            if (b.pop) offer(158+available,reserve ? AssaultReserve : Assault,i,j);
+            else offer(b.settlers ? 122 : b.workers ? 116 : b.improvement ? 101 : 84,AssaultOne,i,j);
             return;
         }
         const auto f = forecast(w, i, j, -1, reserve);
@@ -357,20 +451,32 @@ struct Planner {
         const Tile& t = w.tiles[i];
         const int threat = info.danger[i];
         const bool influence = civ.money < 57 && aim != Culture && civ.culture >= 10;
-        if (t.pop) city(i);
-        else if (t.camp == me) {
+        if (field && t.camp == me && !t.army && threat && (deployable(t,Worker) || deployable(t,Settler))) {
+            for (int j : info.own) {
+                const auto& refuge = w.tiles[j];
+                if (refuge.owner != me || info.danger[j] || !refuge.army) continue;
+                int priority = 125 + int(refuge.pop>0)*6 - distance(i,j);
+                if (deployable(t,Settler)) offer(priority+1,MoveSettler,i,j);
+                if (deployable(t,Worker)) offer(priority,MoveWorker,i,j);
+            }
+        }
+        if (t.pop) {
+            if (civic) city(i);
+            if (t.project) clearRoom(i);
+        }
+        else if (civic && t.camp == me) {
             // Expeditions scout for free. Only pay to keep a promising
             // settlement site or a valuable deposit after seeing the area.
-            if (count < target && info.nearestCity(i) >= 3 && !info.site)
-                offer(103+landValue(i),influence ? InfluenceLand : BuyLand,i);
+            if (count < target && info.nearestCity(i) >= 3 && (!info.site || t.settlers))
+                offer((t.settlers ? 122 : 103)+landValue(i),influence ? InfluenceLand : BuyLand,i);
             else if (t.resource && !saving && (influence || civ.money >= 57))
                 offer(42+landValue(i),influence ? InfluenceLand : BuyLand,i);
         }
-        else if (count < target && info.nearestCity(i) >= 3) {
+        else if (civic && t.settlers && count < target && info.nearestCity(i) >= 3) {
             offer(120 + landValue(i), Settle, i);
             // A blocked settlement can indicate a city just beyond the fog.
             // Pay the scouting cost before targeting anything in that area.
-            if (civ.money >= 53 && civ.ore >= 5 && best.priority < 75)
+            if (civ.money >= 8 && best.priority < 75)
                 for (int k = 0; k < N; ++k) if (w.inside(k) && !info.seen[k] && distance(i,k) == 2) {
                     offer(75, Survey, i);
                     break;
@@ -381,11 +487,12 @@ struct Planner {
             offer(t.pop ? 128 : 63, t.pop ? Muster : Fortify, i);
         }
         const bool reserve = hold(i);
-        if (t.army > int(reserve)) {
+        if (field && sentCount(t,-1,reserve ? AssaultReserve : Assault)) {
+            const int reach = 2*moveRange(w,i,-1,reserve ? AssaultReserve : Assault);
             for (int j : info.contacts) {
                 int d = distance(i,j);
                 const auto& b = w.tiles[j];
-                if (d > 1 && d <= moveRange(w,i,-1)*2 && (b.pop || b.camp >= 0 || !b.army)) attack(i,j);
+                if (d > 1 && d <= reach && (b.pop || b.camp >= 0 || !b.army)) attack(i,j);
             }
         }
         for (int j : neighbors(i)) {
@@ -393,6 +500,7 @@ struct Planner {
             const Tile& b = w.tiles[j];
             if (b.terrain == 6 || w.ally(me,b.side())) continue;
             if (b.openLand()) {
+                if (!civic) continue;
                 if (influence && t.owner == me && count < target && !info.site && !threat)
                     offer(40+15*std::min(3,info.nearestCity(j))+landValue(j),InfluenceLand,j);
                 if (reserve && t.army == 1) continue;
@@ -414,10 +522,48 @@ struct Planner {
         }
     }
 
+    // Head for a visible site. Prefer a purchased site or a friendly escort.
+    // Settle and claim are separate civic decisions, rescored after arrival.
+    void colonize(int origin) {
+        if (count >= target || best.priority >= 125) return;
+        if (info.nearestCity(origin) >= 3 && !info.danger[origin]) return;
+        const int range = moveRange(w,origin,Settler);
+        const Routes routes(w,origin,range,true);
+        const bool canBuy = civ.money >= 12 || (aim != Culture && civ.culture >= 10);
+        int distant = -1;
+        for (int i=0; i<N; ++i) {
+            if (!info.seen[i] || i == origin) continue;
+            const auto& t = w.tiles[i];
+            if (t.terrain == 6 || t.settlers || t.pop || t.disaster) continue;
+            if (t.owner != me && (!canBuy || (t.camp != me && !t.openLand()))) continue;
+            if (info.nearestCity(i) < 3) continue;
+            if (!routes.previous[i]) {
+                if (t.owner == me && (distant < 0 || distance(origin,i) < distance(origin,distant))) distant = i;
+                continue;
+            }
+            bool exposed = false;
+            for (int j : neighbors(i)) if (info.seen[j] && w.tiles[j].army && !w.ally(me,w.tiles[j].side())) {
+                exposed = true;
+                break;
+            }
+            if (exposed) continue;
+            const int value = 99 + landValue(i) + (t.owner == me ? 11 : 0) + (t.army ? 6 : 0);
+            offer(value-distance(i,origin),MoveSettler,origin,i);
+        }
+        if (distant < 0 || best.priority >= 89) return;
+        auto path = marchPath(w,origin,distant,N,true);
+        for (auto it=path.rbegin(); it!=path.rend(); ++it) {
+            int i = *it;
+            if (i == origin || !routes.previous[i] || info.danger[i] || w.tiles[i].settlers) continue;
+            offer(89,MoveSettler,origin,i);
+            break;
+        }
+    }
+
     // On larger maps send an expedition towards the central resource belt.
     // Route backwards from the objective, treating unexplored land as
     // passable. Replan after each order as scouts uncover the real terrain.
-    void expedition(const std::array<bool,N>& moved) {
+    void expedition() {
         if (w.cols == widths[0] || count < 2 || best.priority >= 94) return;
         const bool pursue = campaign && !info.contacts.empty();
         const int middle = (w.rows/2)*Cols+w.cols/2;
@@ -456,13 +602,15 @@ struct Planner {
             for (int i : neighbors(j)) {
                 if (visited[i] || !w.inside(i)) continue;
                 const auto& t = w.tiles[i];
+                if (info.seen[i] && t.terrain == 6) continue;
                 if (info.seen[i] && t.side() == me) {
                     if (!info.seen[j] || !w.tiles[j].openLand() || info.danger[i]) continue;
-                    if (t.army >= 2) offer(90,hold(i) ? MarchReserve : March,i,j);
+                    if (deployable(t) >= 2) offer(90,hold(i) ? MarchReserve : March,i,j);
                     else {
-                        for (int origin : info.own) {
-                            if (moved[origin] || info.danger[origin] || w.tiles[origin].army < 3) continue;
-                            int bonus = troops(w.tiles[origin],Scout) ? 3 : 0;
+                        if (t.army >= 3) continue;
+                        for (int origin : info.reserves) {
+                            if (info.danger[origin]) continue;
+                            int bonus = deployable(w.tiles[origin],Scout) ? 3 : 0;
                             offer(88+bonus,hold(origin) ? MarchReserve : March,origin,i);
                         }
                         offer(86,t.pop ? Muster : Fortify,i);
@@ -484,44 +632,48 @@ struct Planner {
         next.fill(-1);
         std::array<int,N> queue;
         int tail = 0;
-        for (int i : info.own) if (info.danger[i] && w.tiles[i].army < 24) {
+        for (int i : info.own) if (info.danger[i] && w.tiles[i].army < limit && !incoming(w.tiles[i])) {
             next[i] = i;
             queue[tail++] = i;
         }
         for (int n=0;n<tail;++n) {
             const int i = queue[n];
-            for (int j : neighbors(i)) if (next[j] < 0 && info.seen[j] && w.tiles[j].side() == me) {
+            for (int j : neighbors(i)) if (next[j] < 0 && info.seen[j] &&
+                                           w.tiles[j].terrain != 6 && w.tiles[j].side() == me) {
                 next[j] = i;
                 queue[tail++] = j;
             }
             const auto& t = w.tiles[i];
-            if (info.danger[i] || t.army < 8) continue;
-            const int priority = 100+std::min(30,t.army+troops(t,Gun));
+            int available = deployable(t);
+            if (info.danger[i] || available < std::max(3,limit/2)) continue;
+            const int priority = 100+available+deployable(t,Gun);
             if (priority <= best.priority) continue;
-            int dest = i;
+            int dest = i, step = i;
             int budget = 2*moveRange(w,i,-1);
-            while (next[dest] != dest) {
-                budget -= roadLink(w,dest,next[dest]) ? 1 : 2;
+            while (next[step] != step) {
+                budget -= roadLink(w,step,next[step]) ? 1 : 2;
                 if (budget < 0) break;
-                dest = next[dest];
+                step = next[step];
+                if (w.tiles[step].army < limit && !incoming(w.tiles[step])) dest = step;
             }
-            if (next[dest] != dest && t.army < w.tiles[dest].army/2) continue;
+            if (dest == i) continue;
             offer(priority,hold(i) ? MarchReserve : March,i,dest);
         }
     }
 
     // Concentrate reserves just behind the threatened frontier. Also move
     // troops out to new territory, so cities can keep growing in peacetime.
-    void march(int dest, const std::array<bool,N>& moved) {
+    void march(int dest) {
         const Tile& t = w.tiles[dest];
+        if (t.army >= limit || incoming(t)) return;
         const int threat = info.danger[dest];
         int priority = 0;
-        if (threat && (t.army < threat || (aim == Domination && t.army < threat + 6)))
+        if (threat && (t.army <= threat || aim == Domination))
             priority = t.pop ? 123 : aim == Domination ? 96 : 75;
         if (campaign && !info.rivals.empty()) {
             int dist = info.nearestRival(dest);
-            if (dist == 1 && t.army < 22) priority = 114;
-            if (!priority && !threat && t.army < 4) {
+            if (dist == 1) priority = 114;
+            if (!priority && !threat && t.army < std::max(2,limit/3)) {
                 for (int j : neighbors(dest)) {
                     if (info.seen[j] && w.tiles[j].openLand() &&
                         info.nearestRival(j) < dist) priority = 65 - dist;
@@ -535,37 +687,79 @@ struct Planner {
             }
         }
         if (!priority) return;
-        for (int i : info.own) {
+        for (int i : info.reserves) {
             const Tile& origin = w.tiles[i];
-            if (i == dest || moved[i] || origin.army < 3 || info.danger[i]) continue;
-            offer(priority + std::min(origin.army,12), hold(i) ? MarchReserve : March, i, dest);
+            if (i == dest || info.danger[i]) continue;
+            offer(priority + deployable(origin), hold(i) ? MarchReserve : March, i, dest);
         }
     }
 };
-}
 
-void computer(World& w) {
-    if (w.winner >= 0 || !towns(w,w.active)) return;
+bool runTurn(World& w, Threat* threat, bool resume) {
+    if (w.winner >= 0 || !towns(w,w.active)) return false;
     const Ending aim = Ending(std::clamp(w.civ[w.active].focus,0,5));
-    research(w, aim);
-    std::array<bool,N> moved{};
-    int conversions = 0;
-    const int budget = std::max(1, w.ap - (w.difficulty == 0 ? 2 : 0));
-    for (int step = 0; step < budget && w.ap > 0 && w.winner < 0; ++step) {
+    if (!resume) {
+        research(w, aim);
+        for (int i=0;i<N;++i) {
+            const auto& t=w.tiles[i];
+            if (t.side()!=w.active || !t.army || choicesLeft(t)<=0) continue;
+            // Guard cities first. Field armies favor mobility after a costly fight.
+            for (int trait : {t.pop?Bulwark:Medics,Vanguard,t.pop?Medics:Bulwark}) {
+                if (choicesLeft(t)<=0) break;
+                if (!(t.traits&trait)) promote(w,i,trait);
+            }
+        }
+    }
+    int conversions = resume ? threat->conversions : 0;
+    // Keep Easy's civic restraint. Allow separate moves even at zero orders.
+    // Bound rescoring by the number of groups, with room for new recruits
+    // and split commands such as sending one soldier to an exposed outpost.
+    const int reserve = resume ? threat->reserve : w.difficulty == 0 ? std::clamp(w.ap-1,0,2) : 0;
+    int maneuvers = resume ? threat->maneuvers : w.ap * 2;
+    if (!resume) for (const auto& t : w.tiles) if (t.side() == w.active) {
+        maneuvers += deployable(t,Worker) + buildsLeft(t) + deployable(t,Settler);
+        for (int k=0;k<Worker;++k) maneuvers += deployable(t,k)>0;
+    }
+    while ((w.ap > reserve || maneuvers > 0) && w.winner < 0) {
         Intel info(w);
-        Planner plan(w, info, aim, conversions);
+        Planner plan(w, info, aim, conversions, w.ap > reserve, maneuvers > 0);
         for (int i : info.own) plan.territory(i);
-        plan.diplomacy();
-        plan.connectCities();
-        for (int i : info.own) plan.develop(i);
-        for (int i : info.own) plan.march(i, moved);
-        plan.reinforce();
-        plan.expedition(moved);
+        if (plan.civic) plan.diplomacy();
+        if (plan.field && !info.builders.empty() && plan.improvementBudget() >= 8) {
+            plan.connectCities();
+            for (int city : info.cities) plan.fishery(city);
+            for (int i : info.own) plan.develop(i);
+        }
+        if (plan.field) {
+            for (int origin : info.settlers) plan.colonize(origin);
+            if (!info.reserves.empty()) for (int i : info.own) plan.march(i);
+            plan.reinforce();
+            plan.expedition();
+        }
         const auto& pick = plan.best;
-        if (pick.i < 0 || !act(w, pick.kind, pick.i, pick.j).empty()) break;
-        if (baseOrder(pick.kind) == March) moved[pick.j] = true;
+        if (pick.i < 0) break;
+        if (!usesCivicOrder(pick.kind)) --maneuvers;
+        // Pause after the legality check, before any roll, payment or loss.
+        // The caller resolves the strike and resumes this turn's same budget.
+        const Action action = baseOrder(pick.kind);
+        if (threat && w.humans == 1 && (action == Assault || action == Delegate) &&
+            w.tiles[pick.j].side() >= 0 && w.human(w.tiles[pick.j].side())) {
+            *threat = {pick.kind,pick.i,pick.j,pick.site,reserve,maneuvers,conversions};
+            return true;
+        }
+        if (!act(w, pick.kind, pick.i, pick.j, pick.site).empty()) break;
         if (pick.kind == Convert) ++conversions;
     }
     if (w.winner < 0) build(w, Intel(w), aim);
+    return false;
+}
+}
+
+bool computerUntilAttack(World& w, Threat& threat, bool resume) {
+    return runTurn(w,&threat,resume);
+}
+
+void computer(World& w) {
+    runTurn(w,nullptr,false);
 }
 }

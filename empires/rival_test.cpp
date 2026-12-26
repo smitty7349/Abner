@@ -11,29 +11,34 @@ namespace {
 void orders() {
     World w;
     start(w, 921, 0, 4, 1, false, 1);
-    // One order and a decisive advantage. The rival should take an
+    // No civic orders and a decisive advantage. The rival should take an
     // identified city but never strike the same target through a truce.
     int a = starts[0], b = a+1;
     w.round = 25;
-    w.ap = 1;
+    w.ap = 0;
     w.civ[0].focus = Domination;
-    w.tiles[a].army = 39;
+    w.civ[0].officers = true;
+    w.civ[0].tech = (1<<Writing)|(1<<Tools)|(1<<Steel);
+    const int strikeSize = armyLimit(w,0);
+    w.tiles[a].army = strikeSize;
+    w.tiles[a].workers = 0; // Isolate the cost of hiring a general.
     Tile& city = w.tiles[b];
     city.terrain = 0;
     city.owner = 1;
     city.pop = 2;
     city.army = 1;
-    city.seen = 0;
+    // Isolate the initial sighting from any new discovery through expansion.
+    for (auto& t : w.tiles) if (t.owner != 0) t.seen = 0;
     assert(!visible(w,0,b));
 
     auto hidden = w;
     auto other = w;
-    other.tiles[b].army = 80;
+    other.tiles[b].army = armyLimit(other,1);
     other.civ[1].money = 500;
     computer(hidden);
     computer(other);
     assert(hidden.tiles[b].owner == 1 && hidden.tiles[b].army == 1);
-    assert(other.tiles[b].owner == 1 && other.tiles[b].army == 80);
+    assert(other.tiles[b].owner == 1 && other.tiles[b].army == armyLimit(other,1));
     assert(hidden.log[0] == other.log[0] && hidden.rng == other.rng);
     assert(hidden.ap == other.ap && hidden.civ[0].money == other.civ[0].money);
     for (int i=0;i<N;++i) if (i != b) {
@@ -56,10 +61,35 @@ void orders() {
     ally.teams = true;
     computer(ally);
     assert(ally.tiles[b].owner == 1 && ally.tiles[b].army == 1);
+    Threat attack{};
+    auto rivalTarget = w; // The human seat is not the target.
+    rivalTarget.first = 2;
+    assert(!computerUntilAttack(rivalTarget,attack));
+    assert(rivalTarget.tiles[a].army < strikeSize);
+    auto independent = w;
+    independent.first = independent.players-1;
+    independent.tiles[b].owner = -1;
+    independent.tiles[b].pop = 0;
+    independent.tiles[b].seen = 0x11;
+    assert(!computerUntilAttack(independent,attack));
+    assert(independent.tiles[a].army < strikeSize); // A neutral guard never prompts a human.
+    auto warned = w;
+    warned.first = 1; // Solo player in the second seat.
+    auto hotseat = warned;
+    hotseat.humans = 2;
+    assert(!computerUntilAttack(hotseat,attack));
+    assert(computerUntilAttack(warned,attack));
+    assert(attack.action == DelegateReserve && attack.from == a && attack.to == b && attack.kind == -1);
+    assert(warned.rng == w.rng && warned.civ[0].money == w.civ[0].money);
+    assert(warned.tiles[b].owner == 1 && warned.tiles[a].army == strikeSize);
+    assert(act(warned,attack.action,attack.from,attack.to,attack.kind).empty());
+    assert(!computerUntilAttack(warned,attack,true));
     computer(w);
+    assert(warned.rng == w.rng && warned.civ[0].money == w.civ[0].money);
+    assert(warned.tiles[b].owner == w.tiles[b].owner && warned.tiles[a].army == w.tiles[a].army);
     assert(w.active == 0 && w.round == 25 && !w.ap);
     assert(w.civ[0].money == 115-12); // paid for a general
-    assert(w.tiles[a].army < 39 && (w.tiles[b].owner == 0 || w.tiles[b].damage));
+    assert(w.tiles[a].army < strikeSize && (w.tiles[b].owner == 0 || w.tiles[b].damage));
 
     start(w, 75, 2, 3, 1, false, 1);
     w.active = 1;
@@ -81,15 +111,17 @@ void recruitment() {
     int a = w.home(0), b = a+1;
     w.civ[0].focus = Science;
     w.civ[0].tech = (1 << (Engines+1))-1;
+    w.civ[0].officers = true;
     w.ap = 0; // production is free
     Tile& city = w.tiles[a];
     for (int p=Farm; p<=Grid; ++p) city.built |= 1<<p;
     city.army = 2;
     city.specialists = {};
+    city.moved[Infantry] = city.army; // Hold the sighting fixed while comparing production choices.
     Tile& threat = w.tiles[b];
     threat.owner = 1;
     threat.terrain = 0;
-    threat.army = 8;
+    threat.army = armyLimit(w,1);
     auto trainingOrder = [&](int hostile) {
         threat.specialists = {};
         if (hostile != Infantry) threat.specialists[hostile-1] = threat.army;
@@ -119,21 +151,263 @@ void recruitment() {
     }
 }
 
+void formations() {
+    World w;
+    start(w,17,0,2,1,false,1);
+    const int home = w.home(0), town = home+3;
+    w.ap = 0;
+    w.civ[0].focus = Domination;
+    for (auto& t : w.tiles) { t = {}; t.terrain = 6; }
+    for (int i : {home,town,w.home(1)}) {
+        auto& t = w.tiles[i];
+        t.terrain = 0;
+        t.owner = i == w.home(1) ? 1 : 0;
+        t.pop = 3;
+        t.army = 3;
+    }
+    // Writing unlocks a single academy for the whole nation.
+    auto school = w;
+    school.civ[0].tech = 1<<Writing;
+    computer(school);
+    assert(school.tiles[home].project == WarCollege && school.tiles[town].project != WarCollege);
+    school.tiles[home].works = workCost(school,WarCollege)-1;
+    advance(school);
+    assert(school.civ[0].officers && armyLimit(school,0) == 6);
+
+    // A full city must clear room for a finished batch before the turn ends.
+    auto& gate = w.tiles[home+1];
+    gate.terrain = 0;
+    gate.owner = 0;
+    gate.army = 1;
+    auto blocked = w;
+    auto& city = blocked.tiles[home];
+    city.project = Army;
+    city.works = workCost(blocked,Army);
+    computer(blocked);
+    assert(city.army == 1 && city.project == Army && blocked.tiles[home+1].army == 3);
+    advance(blocked);
+    assert(city.army == 3 && city.project == Idle);
+
+    auto steel = w;
+    steel.civ[0].tech = (1<<Tools)|(1<<Steel);
+    auto& post = steel.tiles[home];
+    post.army = 1;
+    post.project = Army;
+    post.works = workCost(steel,Army);
+    assert(recruit(steel,0) == armyLimit(steel,0));
+    computer(steel);
+    assert(!post.army && steel.tiles[home+1].army == 2);
+    advance(steel);
+    assert(post.army == 3 && post.project == Idle);
+
+    // An escorted town retains a guard, but an assembled field force
+    // attacks at full strength and can benefit from its general.
+    w.first = 1;
+    w.round = 25;
+    w.civ[0].officers = true;
+    w.civ[0].tech = (1<<Writing)|(1<<Tools)|(1<<Steel)|(1<<Engines);
+    gate.army = armyLimit(w,0);
+    auto& target = w.tiles[home+2];
+    target.terrain = 0;
+    target.owner = 1;
+    target.army = 1;
+    target.seen = 0x11;
+    Threat strike{};
+    assert(hasGeneral(w,gate) && computerUntilAttack(w,strike));
+    assert(strike.from == home+1 && strike.to == home+2);
+    assert(sentCount(gate,strike.kind,strike.action) == 12);
+}
+
+void truce() {
+    World w;
+    start(w,75,0,2,1,false,1);
+    w.first = 1;
+    w.civ[0].focus = Council;
+    w.civ[0].money = 0;
+    w.ap = 1;
+    auto& link = w.links[0][1];
+    link.war = true;
+    link.warStart = 5;
+    link.opinion = -40;
+    w.links[1][0] = link;
+    w.round = link.warStart + truceDelay - 1;
+    auto early = w;
+    computer(early);
+    assert(!early.links[0][1].offer);
+    ++w.round;
+    auto ai = w;
+    computer(w);
+    assert(link.war && link.offer == 2 && !link.peace); // Human must accept.
+    ai.first = 0;
+    ai.round = link.warStart + warFatigue;
+    computer(ai);
+    assert(!ai.links[0][1].war && ai.links[0][1].peace == 8);
+}
+
+void independentMoves() {
+    // Six mutually isolated fronts plus a worker. Each guard may take its
+    // target once, even when the player has no civic orders. A seventh
+    // front has only a tired unit and must stay put.
+    for (int difficulty=0;difficulty<3;++difficulty) for (int ap : {0,1}) {
+        World w;
+        start(w, 17, 0, 2, 1, false, difficulty);
+        w.round = 25;
+        w.ap = ap;
+        w.civ[0].focus = Domination;
+        w.civ[0].ore = 0;
+        for (auto& t : w.tiles) { t = {}; t.terrain = 6; }
+        auto landTile = [&](int i, int owner) -> Tile& {
+            auto& t = w.tiles[i];
+            t.terrain = 0;
+            t.owner = owner;
+            t.seen = 0x11;
+            return t;
+        };
+        const int home = w.home(0);
+        auto& city = landTile(home,0);
+        city.pop = 3;
+        city.damage = ap;
+        landTile(home-2,0).workers = 1;
+        landTile(home-1,-1);
+        landTile(home+1,0).terrain = 1;
+        landTile(w.home(1),1).pop = 3;
+        auto front = [](int n) { return (6 + 2*(n/6))*Cols + 3*(n%6); };
+        for (int n=0;n<7;++n) {
+            int i = front(n);
+            auto& garrison = landTile(i,0);
+            garrison.army = n==6 ? 1 : 2;
+            garrison.moved[Infantry] = 1;
+            landTile(i+1,1);
+        }
+        // Pausing on several incoming orders must leave enough time to
+        // finish the civilian work, without granting any extra actions.
+        auto paused = w;
+        paused.first = 1;
+        Threat attack{};
+        int alerts = 0;
+        while (computerUntilAttack(paused,attack,alerts > 0)) {
+            ++alerts;
+            assert(alerts <= 6 && attack.action == AssaultOne);
+            assert(paused.tiles[attack.to].owner == 1);
+            auto error = act(paused,attack.action,attack.from,attack.to,attack.kind);
+            assert(error.empty());
+        }
+        assert(alerts == 6);
+        computer(w);
+        assert(paused.ap == w.ap && paused.civ[0].money == w.civ[0].money && paused.rng == w.rng);
+        assert(paused.tiles[home].project == city.project && paused.tiles[home+1].improvement == Sawmill);
+        assert(w.active == 0 && !w.ap && !city.damage && !w.tiles[home-2].workers);
+        assert(w.tiles[home-1].openLand());
+        const auto& forest = w.tiles[home+1];
+        assert(forest.workers == 1 && !deployable(forest,Worker));
+        assert(forest.improvement == Sawmill);
+        for (int n=0;n<7;++n) {
+            int i = front(n);
+            assert(w.tiles[i].army == 1 && !deployable(w.tiles[i]));
+            auto& target = w.tiles[i+1];
+            assert(target.owner == (n==6 ? 1 : 0));
+            assert(target.army == (n==6 ? 0 : 1) && !deployable(target));
+        }
+    }
+}
+
 void labor() {
     World w;
     start(w, 2103, 2, 3, 1, false, 1, 1);
     w.civ[0].focus = Science;
-    const int home = w.home(0), forest = home+1;
-    w.tiles[forest].terrain = 1;
-    for (int i:nearTiles(home)) if (i != forest) w.tiles[i].improvement = Road;
-    w.ap = 1;
+    const int home = w.home(0);
+    for (int i:nearTiles(home)) w.tiles[i].terrain = 1;
+    w.ap = 0;
+    auto saving = w;
+    saving.civ[0].money = 53;
+    const int works = output(w,home).work;
+    computer(saving);
+    assert(saving.civ[0].money == 45 && output(saving,home).work == works+2);
+    int money = w.civ[0].money;
     computer(w);
-    assert(w.tiles[home].workers == 0 && w.tiles[forest].workers == 1);
-    int money = w.civ[0].money, works = output(w,home).work;
-    w.ap = 1;
+    assert(!w.ap && deployable(w.tiles[home],Worker) == 1 && !buildsLeft(w.tiles[home]));
+    assert(w.civ[0].money == money-24 && output(w,home).work == works+6);
     computer(w);
-    assert(w.tiles[forest].improvement == Sawmill);
-    assert(w.civ[0].money == money-8 && output(w,home).work == works+2);
+    assert(w.civ[0].money == money-24 && output(w,home).work == works+6);
+}
+
+void fisheries() {
+    World w;
+    start(w,51,0,2,1,false,1);
+    w.ap = 0;
+    w.civ[0].focus = Science;
+    for (auto& t : w.tiles) { t = {}; t.terrain = 6; }
+    const int home = w.home(0);
+    for (int s = 0; s < 2; ++s) {
+        auto& city = w.tiles[w.home(s)];
+        city.terrain = 4;
+        city.owner = s;
+        city.pop = 3;
+    }
+    auto& city = w.tiles[home];
+    city.army = 3;
+    city.workers = city.settlers = 1;
+    for (int i : {home-1,home+1}) {
+        w.tiles[i].owner = 0;
+        w.tiles[i].district = home;
+    }
+    const int before = output(w,home).food;
+    auto saving = w;
+    saving.civ[0].money = 52;
+    computer(saving);
+    assert(saving.civ[0].money == 52 && output(saving,home).food == before);
+    w.civ[0].money = 61;
+    computer(w);
+    assert(!w.ap && w.civ[0].money == 53 && output(w,home).food == before+2);
+    assert(!city.has(Harbor) && buildsLeft(city) == 2 && deployable(city,Worker) == 1);
+    assert(city.army == 3 && city.settlers == 1);
+    int sites = 0;
+    for (int i : nearTiles(home)) {
+        const auto& water = w.tiles[i];
+        assert(!water.army && !water.workers && !water.settlers && !water.pop);
+        if (water.improvement == Fishery) { assert(water.owner == 0); ++sites; }
+    }
+    assert(sites == 1);
+}
+
+void settlement() {
+    World w;
+    start(w, 51, 0, 2, 1, false, 1);
+    w.civ[0].focus = Science;
+    w.civ[0].money = 12;
+    w.civ[0].ore = 0;
+    w.ap = 0;
+    const int home = w.home(0), site = home + 3;
+    // A fresh nation must train its founders before it can expand.
+    assert(!w.tiles[home].settlers);
+    auto fresh = w;
+    computer(fresh);
+    assert(fresh.tiles[home].project == Settlers && towns(fresh,0) == 1);
+    for (auto& t : w.tiles) if (t.owner < 0) t.terrain = 6;
+    for (int i=home+2; i<=site; ++i) {
+        w.tiles[i] = {};
+        w.tiles[i].seen = 0x11;
+    }
+    w.tiles[home].settlers = 1;
+    auto waiting = w;
+    computer(waiting);
+    assert(!waiting.tiles[home].settlers && waiting.tiles[site].settlers == 1);
+    assert(waiting.tiles[site].owner == -1 && waiting.tiles[site].camp == 0);
+    assert(!deployable(waiting.tiles[site],Settler) && towns(waiting,0) == 1);
+    // A worker can hold a neutral site, but can never found a city.
+    auto workers = waiting;
+    auto& camp = workers.tiles[site];
+    camp.settlers = 0;
+    camp.moved[Settler] = 0;
+    camp.workers = 1;
+    workers.ap = 2;
+    computer(workers);
+    assert(camp.owner == 0 && !camp.pop && towns(workers,0) == 1);
+    w.ap = 2;
+    computer(w);
+    assert(!w.ap && w.civ[0].money == 0 && w.civ[0].ore == 0);
+    assert(w.tiles[site].owner == 0 && w.tiles[site].pop && !w.tiles[site].settlers);
+    assert(towns(w,0) == 2);
 }
 
 void openBorders() {
@@ -141,11 +415,12 @@ void openBorders() {
     start(w, 148, 0, 2, 1, false, 1);
     const int home = w.home(0), edge = home+1, town = home+2;
     w.round = 24;
-    w.ap = 1;
+    w.ap = 0;
     w.civ[0].focus = Domination;
     for (int i : nearTiles(home)) w.tiles[i].army = 0;
     w.tiles[home].army = 1;
     w.tiles[home].specialists = {};
+    w.tiles[home].workers = 0; // Isolate the cost of the occupation.
     w.tiles[edge].army = 1;
     w.tiles[edge].resource = 0;
     auto& b = w.tiles[town];
@@ -163,6 +438,7 @@ void openBorders() {
     assert(!raid.ap && raid.tiles[home].army == 1 && !raid.tiles[edge].army);
     assert(raid.tiles[town].owner == 0 && raid.tiles[town].army == 1);
     assert(raid.tiles[town].workers == 1 && raid.civ[0].money == funds);
+    assert(!deployable(raid.tiles[town]) && !deployable(raid.tiles[town],Worker));
     auto hidden = w;
     hidden.tiles[town].seen = 0;
     computer(hidden);
@@ -173,7 +449,7 @@ void openBorders() {
     assert(truce.tiles[town].owner == 1);
     // From farther back, keep a city guard and use the same path check as
     // the player. A coastal gap without a land route blocks the advance.
-    w.tiles[home].army = 10;
+    w.tiles[home].army = 3;
     w.tiles[edge].army = 0;
     auto blocked = w;
     for (int i : nearTiles(town)) {
@@ -184,14 +460,14 @@ void openBorders() {
     computer(blocked);
     assert(blocked.tiles[town].owner == 1);
     computer(w);
-    assert(w.tiles[home].army == 1 && w.tiles[town].owner == 0 && w.tiles[town].army == 9);
+    assert(w.tiles[home].army == 1 && w.tiles[town].owner == 0 && w.tiles[town].army == 2);
 }
 
 void roads() {
     World w;
     start(w, 51, 0, 2, 1, false, 1);
     const int home = w.home(0), town = home+3;
-    w.ap = 1;
+    w.ap = 0;
     w.civ[0].focus = Wealth;
     for (int i : nearTiles(home)) w.tiles[i].improvement = Crops;
     for (int i=home+1; i<=town; ++i) {
@@ -199,13 +475,14 @@ void roads() {
         t.terrain = 0;
         t.owner = 0;
         t.seen = 0x11;
-        t.army = 5;
+        t.army = 3;
     }
     w.tiles[town].pop = 3;
     w.tiles[town-1].improvement = Crops;
     const int money = w.civ[0].money;
     computer(w);
     assert(!w.ap && w.civ[0].money == money-16);
+    assert(w.tiles[town].workers == 1 && !deployable(w.tiles[town],Worker));
     for (int i=home; i<town; ++i) assert(roadLink(w,i,i+1));
     assert(w.tiles[town-1].improvement == Crops);
 }
@@ -224,27 +501,30 @@ void frontier() {
     b.terrain = 0;
     b.resource = 4;
     b.seen = 0x11;
-    w.tiles[edge].army = 35;
+    w.tiles[edge].army = 3;
     w.civ[0].culture = 10;
     w.civ[0].money = 0;
     auto influence = w;
+    // No further expansion sites to stage troops for after acquiring the resource.
+    for (int i : nearTiles(border)) if (influence.tiles[i].owner < 0) influence.tiles[i].terrain = 6;
     computer(influence);
     assert(influence.tiles[border].owner == 0 && !influence.tiles[border].army);
     assert(!influence.civ[0].culture && !influence.civ[0].money);
     b.camp = 1;
     b.army = 1;
-    w.tiles[home].army = 5;
+    w.tiles[home].army = 3;
     w.tiles[home].specialists = {};
+    w.ap = 0;
     auto peace = w;
     peace.links[0][1].peace = 3;
     computer(peace);
-    assert(peace.tiles[border].camp == 1 && peace.tiles[edge].army == 35);
+    assert(peace.tiles[border].camp == 1 && peace.tiles[edge].army == 3);
     auto blind = w;
     blind.tiles[border].seen = 0;
     computer(blind);
-    assert(blind.tiles[border].camp == 1 && blind.tiles[edge].army == 35);
+    assert(blind.tiles[border].camp == 1 && blind.tiles[edge].army == 3);
     computer(w);
-    assert(!w.ap && w.tiles[edge].army < 35 && w.civ[0].culture == 10);
+    assert(!w.ap && w.tiles[edge].army < 3 && w.civ[0].culture == 10);
     assert(w.links[0][1].opinion < 0);
 }
 
@@ -261,22 +541,22 @@ void expedition() {
         t.seen = 0x11;
     }
     w.tiles[middle-4].pop = 3;
-    w.tiles[middle-4].army = 5;
-    w.tiles[dest-1].army = 5;
+    w.tiles[middle-4].army = 3;
+    w.tiles[dest-1].army = 3;
     w.round = 12; // A second town and a central expedition after the opening.
     w.civ[0].focus = Science;
     w.civ[0].money = 0;
-    w.ap = 1;
+    w.ap = 0;
     const int before = land(w,0);
     computer(w);
     const auto& camp = w.tiles[dest];
-    assert(!w.ap && camp.camp == 0 && camp.owner == -1 && camp.army == 5);
+    assert(!w.ap && camp.camp == 0 && camp.owner == -1 && camp.army == 3);
     assert(land(w,0) == before && !w.civ[0].money);
     // The expedition can later purchase the site for a new settlement.
     w.civ[0].money = 60;
     w.ap = 1;
     computer(w);
-    assert(camp.owner == 0 && camp.camp == -1 && camp.army == 5);
+    assert(camp.owner == 0 && camp.camp == -1 && camp.army == 3);
     assert(land(w,0) == before+1 && w.civ[0].money == 48);
 }
 
@@ -287,26 +567,29 @@ void reinforcements() {
     start(w, 198, 0, 2, 1, false, 1, 2);
     const int home = w.home(0);
     w.civ[0].focus = Domination;
-    w.ap = 1;
+    w.ap = 0;
     w.round = 24;
     for (int i=home+1;i<=home+9;++i) {
         auto& t = w.tiles[i];
         t.terrain = 0;
         t.owner = i == home+9 ? 1 : 0;
-        t.army = t.owner ? 6 : 1;
+        t.army = t.owner ? 3 : 1;
         t.seen = 0x11;
     }
     w.tiles[home+3].pop = 2;
-    w.tiles[home].army = 30;
-    w.tiles[home].specialists = {2,2,0,8};
+    w.civ[0].officers = true;
+    w.civ[0].tech = (1<<Tools)|(1<<Writing)|(1<<Steel);
+    w.tiles[home].army = 9;
+    w.tiles[home].specialists = {2,2,0,4};
     auto paved = w;
     for (int i=home+1; i<=home+8; ++i) if (!paved.tiles[i].pop) paved.tiles[i].improvement = Road;
     computer(paved);
     assert(!paved.ap && paved.tiles[home].army == 1);
-    assert(paved.tiles[home+8].army == 30 && troops(paved.tiles[home+8],Gun) == 8);
+    assert(paved.tiles[home+8].army == 9 && troops(paved.tiles[home+8],Gun) == 4);
     computer(w);
     assert(w.tiles[home].army == 1);
-    assert(w.tiles[home+4].army == 30 && troops(w.tiles[home+4],Gun) == 8);
+    assert(w.tiles[home+4].army == 9 && troops(w.tiles[home+4],Gun) == 4);
+    assert(deployable(w.tiles[home+4]) == 1);
     assert(!w.ap && w.tiles[home+8].army == 1);
 }
 
@@ -337,9 +620,10 @@ void campaigns(int size, int samples) {
                 const auto& t = w.tiles[i];
                 assert(t.owner >= -1 && t.owner < w.players);
                 assert(t.camp >= -1 && t.camp < w.players);
-                if (t.camp >= 0) assert(t.owner == -1 && t.army && !t.pop && t.terrain != 6);
-                assert(t.army >= 0 && t.army <= 99);
+                if (t.camp >= 0) assert(t.owner == -1 && (t.army || t.workers || t.settlers) && !t.pop && t.terrain != 6);
+                assert(t.army >= 0 && t.army <= armyLimit(w,t.side()));
                 assert(t.workers >= 0 && t.workers <= 6);
+                assert(t.settlers >= 0 && t.settlers <= 6);
                 assert(troops(t,Infantry) >= 0);
                 if(t.ready>=0)assert(t.pop&&troops(t,t.ready)>0);
                 for (int n:t.specialists) assert(n >= 0);
@@ -347,6 +631,8 @@ void campaigns(int size, int samples) {
                 assert(t.loyalty >= 0 && t.loyalty <= 100);
                 if (!contact && visible(w,s,i) && t.side() >= 0 && !w.ally(s,t.side())) contact = true;
                 if (t.improvement != NoWork) improved = true;
+                if (t.side() == s) for (int type=0;type<Units;++type)
+                    assert(t.moved[type] >= 0 && t.moved[type] <= troops(t,type));
                 if (t.project) {
                     int unit = trainedKind(t.project);
                     if (unit >= 0) queued[unit] = true;
@@ -384,7 +670,12 @@ void campaigns(int size, int samples) {
 int main() {
     orders();
     recruitment();
+    formations();
+    truce();
+    independentMoves();
     labor();
+    fisheries();
+    settlement();
     openBorders();
     frontier();
     expedition();

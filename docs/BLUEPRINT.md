@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v35 | Windows x64 | 2026-12-24 | Abner v3.7.0 and Empires v1.2.0 candidates
+Blueprint v36 | Windows x64 | 2026-12-25 | Abner v3.7.0 and Empires v1.3.0 candidates
 
 ## 1. Overview
 
@@ -36,7 +36,7 @@ The 3.5.0 build includes battalion plans, supply chains, destructible bridges, f
 
 **M8** | Run [private 3D matches](features/private-duels.md) with two to four command seats, allied pairs, AI and an optional spectator. [ADR 0021](decisions/0021-private-teams.md) defines the seat, team and visibility boundaries.
 
-**Empires 1.2** | [Abner Empires](features/empires.md) runs a separate turn-based campaign with local multiplayer and optional 3D tactical missions. The atlas spans three sizes. Each city runs a five-slot queue. Workers connect roads, armies can gather into stacks or leave a garrison empty, and camps on neutral land grant sight while ownership requires purchase, influence or conquest. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
+**Empires 1.3** | [Abner Empires](features/empires.md) runs a turn-based campaign with local multiplayer and optional 3D tactical missions. Units move independently of civic orders. Workers can automate local projects. Settlers found cities. National research and city production each have five slots. Military academies, veteran choices, solo defense decisions and timed peace talks shape wars. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
 
 ## 3. Strategy and architecture review
 

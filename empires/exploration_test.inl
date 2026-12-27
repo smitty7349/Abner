@@ -16,7 +16,7 @@ static void explorationTests(){
         assert(w.inside(dst)&&dst!=home&&distance(home,dst)<=7);
         const auto& scout=w.tiles[dst];
         assert(scout.exploring==(1<<Scout)&&scout.moved[Scout]==1&&!deployable(scout,Scout));
-        assert(!city.exploring&&city.army==2&&readyCount(city)==2&&readyCount(city,Worker)==1);
+        assert(!city.exploring&&city.army==2&&readyCount(city)==2&&readyCount(city,Worker)==2);
         assert(known(w)>before&&land(w,0)==area&&!w.ap);
         // Cancelling and reissuing after a move can only schedule the next turn.
         assert(toggleExplore(w,dst,Scout).destination==-1&&!scout.exploring);
@@ -62,6 +62,10 @@ static void explorationTests(){
         auto& barrier=w.tiles[home+1];barrier.owner=1;barrier.army=defenders;
         assert(toggleExplore(w,home,-1).destination==-1);
         assert(!w.tiles[home].exploring&&readyCount(w.tiles[home])==3);
+        assert(!w.links[0][1].war&&barrier.owner==1&&barrier.army==defenders);
+        w.links[0][1].trade=w.links[1][0].trade=w.links[0][1].open=w.links[1][0].open=10;
+        int destination=toggleExplore(w,home,-1).destination;
+        assert(defenders?destination==-1:destination>home+1);
         assert(!w.links[0][1].war&&barrier.owner==1&&barrier.army==defenders);
     }
     auto w=lane;

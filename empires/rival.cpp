@@ -132,11 +132,13 @@ void build(World& w, const Intel& info, Ending aim) {
         if (!academy) consider(WarCollege, force ? 113 : frontier ? 107 : 92);
         consider(School, aim == Science || aim == Space ? 98 : 74);
         consider(Market, aim == Wealth || aim == Council ? 94 : 72);
+        consider(Bank, aim == Wealth || w.civ[w.active].money < 80 ? 93 : 68);
         consider(Temple, aim == Culture || t.loyalty < 50 ? 106 : 50);
         consider(Farm, t.pop < 4 ? 84 : 40);
         consider(House, t.pop >= 5 ? 91 : 33);
         consider(Harbor, aim == Wealth ? 92 : 65);
         consider(Grid, 96);
+        consider(Factory, aim == Space || force ? 99 : 90);
         if (ranks[Worker] < 1 + count/3) consider(Workers, ranks[Worker] ? 69 : 97);
         // Count existing settlers and those already in production. Staff one
         // expedition at a time so an obstructed frontier cannot stall every city.
@@ -380,9 +382,19 @@ struct Planner {
             // One outstanding proposal per player. A human may take several
             // rounds to decide. Never alternate offers and overwrite it.
             if (!link.offer) {
-                if (!link.war && !link.trade && (!hostile || aim == Council))
+                // Vary the invitation window by campaign and pair, without
+                // rerolling on every AI order or pestering a player each round.
+                unsigned pairSeed = unsigned(w.seed) + 3*me + 5*side;
+                unsigned cycle = (w.round-1)/9;
+                unsigned jitter = (pairSeed*cycle*2654435761u)>>30;
+                unsigned window = (pairSeed + w.round + jitter) % 9;
+                if (!link.war && !link.open && !hostile && link.opinion >= 0 &&
+                    window == 0 && (link.trade || info.border[side] || aim == Council))
+                    offer(aim == Council ? 97 : 79, OpenBorders, side);
+                bool approach = !w.human(side) || w.round == 1 || window == 0 || window == 4;
+                if (approach && !link.war && !link.trade && (!hostile || aim == Council))
                     offer(aim == Council ? 95 : 58, Trade, side);
-                if (seekPeace && !link.peace && (link.war || link.trade)) {
+                if (seekPeace && !link.peace && (link.war || (approach && link.trade))) {
                     offer(91, Peace, side);
                     // Aid can unblock talks before war weariness sets in.
                     // Humans decide on a truce for themselves.

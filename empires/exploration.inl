@@ -5,6 +5,8 @@ static int exploreDestination(World& w,int from,int range,int radius){
 
     World chart;
     chart.cols=w.cols;chart.rows=w.rows;chart.active=side;chart.teams=w.teams;
+    // Honor reciprocal passage. Auto exploration never chooses a war corridor.
+    for(int r=0;r<w.players;++r)chart.links[side][r].open=w.links[side][r].open;
     std::array<bool,N> live{},known{},danger{};
     for(int i=0;i<N;++i)if(w.inside(i)){
         auto& t=w.tiles[i];
@@ -27,7 +29,7 @@ static int exploreDestination(World& w,int from,int range,int radius){
         cell.terrain=6;
         if(!live[i]||(danger[i]&&i!=from))continue;
         const auto& t=w.tiles[i];
-        if(w.ally(side,t.side())||t.openLand())cell=t;
+        if(w.ally(side,t.side())||t.openLand()||(t.owner>=0&&w.links[side][t.owner].open))cell=t;
     }
     Routes reach(chart,from,range);
     auto stop=[&](int i){

@@ -107,7 +107,7 @@ static void hostilities(World& w,int attacker,int defender,bool attack=true){
         news(w,string(nations[attacker])+" declared war on "+nations[defender]+(attack?".":" after repeated provocations."));
     }
     p.war=q.war=true;
-    p.trade=q.trade=p.offer=q.offer=0;
+    p.open=q.open=p.trade=q.trade=p.offer=q.offer=0;
     if(attack)p.opinion=q.opinion=max(-50,p.opinion-grievance(Assault));
 }
 static void provoke(World& w,int target,Action a){

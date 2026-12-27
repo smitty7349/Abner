@@ -19,8 +19,8 @@ void Client::cityWorks(){
     const string name=city<0?"Field crew":cityName(w.tiles[city]);
     text(230,235,470,name+"    /    Hex "+num(src+1),23,paper,2);
     button({701,216,154,39},"Local works",[this]{worksPage=0;},aid?0:2);
-    button({865,216,150,39},"Food aid",city>=0?Fn([this]{worksPage=1;}):Fn{},aid?2:0,
-        city>=0?"Transfer food from "+name+" to another city.":"Choose workers on your own land or select a city.");
+    button({865,216,150,39},"Supplies",city>=0?Fn([this]{worksPage=1;}):Fn{},aid?2:0,
+        city>=0?"Inspect automatic road support or send food from "+name+".":"Choose workers on your own land or select a city.");
     button({1025,216,185,39},city>=0?string("Jobs   /   ")+jobs[w.tiles[city].jobs]:"City jobs",
         city>=0?Fn([this,city]{focus(city);show(Labor);}):Fn{},0,
         city>=0?"Change how "+name+" allocates labor and prioritizes automatic builds.":"Choose a city first.",15);
@@ -36,7 +36,10 @@ void Client::cityWorks(){
     if(aid){
         const auto& town=w.tiles[city];
         text(230,287,980,name+" stores "+num(town.food)+" food    /    "+num(w.ap)+" civic orders left    /    Send 5 food for 1 order.",18,gold,1);
-        text(230,317,980,"Link cities with continuous owned land or research Sailing and keep a working port in each city.",16,muted);
+        const auto plan=roadPlan(w,w.active);
+        const auto& aidHere=plan[city];
+        string summary=aidHere.partners?"Road partners "+num(aidHere.partners)+"    /    "+name+"    "+sign(aidHere.food)+" food    "+sign(aidHere.work)+" work":"No road partners. Pave an unbroken route between cities on your land.";
+        text(230,317,980,summary,16,aidHere.partners?mint:muted,1);
         std::vector<int> townsHere;
         for(int j=0;j<N;++j)if(j!=city&&w.tiles[j].owner==w.active&&w.tiles[j].pop)townsHere.push_back(j);
         if(townsHere.empty()){
@@ -49,7 +52,7 @@ void Client::cityWorks(){
         text(246,357,230,"DESTINATION",14,muted,1);
         text(485,357,170,"FOOD STORED",14,muted,1);
         text(660,357,122,"PER TURN",14,muted,1);
-        text(788,357,239,"DELIVERY",14,muted,1);
+        text(788,357,239,"ROAD AID    /    FOOD, WORK",14,muted,1);
         for(int r=0;r<perPage;++r){
             int idx=(worksPage-1)*perPage+r;
             if(idx>=count)break;
@@ -63,12 +66,15 @@ void Client::cityWorks(){
             text(660,y+23,119,sign(rate),17,rate<0?red:mint,1);
             string why=check(w,SendFood,city,dst);
             string state=why.empty()?"Ready":!w.ap?"No civic orders":!connected(w,city,dst)?"No route":why;
-            text(788,y+23,239,state,15,why.empty()?mint:muted);
+            const auto& aidTo=plan[dst];
+            string aidLine=aidTo.partners?sign(aidTo.food)+" food    "+sign(aidTo.work)+" work":"No road partners";
+            text(788,y+23,239,aidLine,15,aidTo.partners?mint:muted,1);
             Fn send;
             if(why.empty())send=[issue,city,dst]{issue(SendFood,city,dst);};
-            button({1041,y+5,158,37},"Send 5 food",send,send?2:0,
+            button({1041,y+5,158,37},send?"Send 5 food":state,send,send?2:0,
                 send?name+" will have "+num(town.food-5)+" food left.":why,15);
         }
+        text(pages>1?657.f:230.f,738,pages>1?550.f:980.f,"Roads automatically share up to 3 spare food and 3 work per city. Plus receives, minus sends. Manual food can also travel by owned land or working ports.",15,muted,0,0,51);
         if(pages>1){
             button({230,735,146,42},"Previous",worksPage>1?Fn([this]{--worksPage;}):Fn{});
             text(376,756,122,num(worksPage)+" / "+num(pages),16,paper,1,1);

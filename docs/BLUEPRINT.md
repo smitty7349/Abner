@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v38 | Windows x64 | 2026-12-26 | Abner v3.7.0 and Empires v1.5.0 candidates
+Blueprint v39 | Windows x64 | 2026-12-26 | Abner v3.7.0 and Empires v1.6.0 candidates
 
 ## 1. Overview
 
@@ -36,7 +36,7 @@ The 3.5.0 build includes battalion plans, supply chains, destructible bridges, f
 
 **M8** | Run [private 3D matches](features/private-duels.md) with two to four command seats, allied pairs, AI and an optional spectator. [ADR 0021](decisions/0021-private-teams.md) defines the seat, team and visibility boundaries.
 
-**Empires 1.5** | [Abner Empires](features/empires.md) runs a turn-based campaign with local multiplayer and optional 3D tactical missions. Units move independently of civic orders. Troops can explore automatically or fortify a position. Terrain affects combat, sight and local income. Cities recruit soldiers and existing troops reinforce field positions. Workers can automate local projects. Settlers found cities. National research and city production each have five slots. City alerts surface stalled training. Public victory progress and recorded final captures explain how a campaign ended. Military academies, veteran choices, solo defense decisions and timed peace talks shape wars. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
+**Empires 1.6** | [Abner Empires](features/empires.md) runs a turn-based campaign with local multiplayer and optional 3D tactical missions. Units move independently of civic orders. Troops can explore automatically or fortify a position. Terrain affects combat, sight and local income. Cities recruit soldiers and existing troops reinforce field positions. Workers can automate local projects. Settlers found cities with workers and a garrison. Banking and Engines unlock city buildings. Domestic roads distribute food and spare work. Rivals can negotiate reciprocal passage alongside trade. National research and city production each have five slots. City alerts surface stalled training. Public victory progress and recorded final captures explain how a campaign ended. Military academies, veteran choices, solo defense decisions and timed peace talks shape wars. [ADR 0022](decisions/0022-empires.md) covers isolation, persistence and the field command process.
 
 ## 3. Strategy and architecture review
 

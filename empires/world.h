@@ -13,10 +13,10 @@ constexpr unsigned colors[]={0x54e4dd,0xffbf57,0xff7868,0xb6a4ff};
 constexpr const char* nations[]={"Tideborn","Verdant","Dominion","Meridian"};
 constexpr const char* terrainNames[]={"Grassland","Forest","Highlands","Dunes","Coast","Tundra","Ocean"};
 constexpr const char* resourceNames[]={"","Grain","Iron","Relics","Rare earths"};
-enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Settlers, WarCollege, Projects };
+enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Settlers, WarCollege, Bank, Factory, Projects };
 enum Tech { Irrigation, Tools, Writing, Sailing, Steel, Philosophy, Banking, Electricity, Engines, Computing, Rocketry, Fusion, Stars, TechCount };
 enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine,
-    MarchReserve, AdvanceReserve, AssaultReserve, DelegateReserve, MarchOne, AssaultOne, DelegateOne, Pave, BuyLand, InfluenceLand, MoveSettler, Assist, Special, SendFood };
+    MarchReserve, AdvanceReserve, AssaultReserve, DelegateReserve, MarchOne, AssaultOne, DelegateOne, Pave, BuyLand, InfluenceLand, MoveSettler, Assist, Special, SendFood, DeclareWar, OpenBorders, DeclineOffer };
 inline bool reserveOrder(Action a){return a==MarchReserve||a==AdvanceReserve||a==AssaultReserve||a==DelegateReserve;}
 inline bool singleOrder(Action a){return a==Claim||a==MarchOne||a==AssaultOne||a==DelegateOne;}
 inline Action baseOrder(Action a){
@@ -31,7 +31,7 @@ inline Action baseOrder(Action a){
 // Movement is paid by the units taking part. AdvanceLine also buys land.
 inline bool usesCivicOrder(Action request){
     switch(baseOrder(request)){
-    case Research:case Build:case March:case MoveWorker:case Pave:case MoveSettler:case Improve:case Assist:case Special:
+    case DeclineOffer:case Research:case Build:case March:case MoveWorker:case Pave:case MoveSettler:case Improve:case Assist:case Special:
     case Assault:case Delegate:case Rally:return false;
     default:return true;
     }
@@ -90,7 +90,7 @@ struct Nation {
     std::array<int,4> researchQueue{-1,-1,-1,-1}; // Upcoming topics after research. Irrigation is ID zero.
     bool knows(int k)const{return (tech&(1<<k))!=0;}
 };
-struct Treaty {int trade=0,peace=0,embargo=0,intel=0,opinion=0,offer=0;bool war=false;int warStart=0;}; // turns remaining, intel directional
+struct Treaty {int trade=0,peace=0,embargo=0,intel=0,opinion=0,offer=0;bool war=false;int warStart=0,open=0;}; // offer 1 trade, 2 peace, 3 trade with reciprocal passage
 constexpr int truceDelay=3,warFatigue=6,truceOpinion=-10,outrage=-30;
 constexpr int grievance(Action a){return a==Sanction?12:a==Sabotage?20:a==Convert?6:22;}
 struct World {
@@ -117,6 +117,8 @@ struct World {
 // Per occupied hex, independent of troop count. Never stored in saves.
 struct Ground {int attack=0,defense=0,sight=0,food=0,credits=0;};
 Ground ground(const Tile&);
+// Return a copy with the city's starting crew. Keep escorts and their orders.
+Tile foundingCrew(const Nation&,Tile);
 void sight(World&);
 struct Yield {int food=0,work=0,money=0,ore=0,science=0,culture=0;};
 struct Fight {int from=-1,to=-1,attack=0,defense=0,odds=0,kind=-1;bool reserve=false,one=false;};
@@ -131,6 +133,9 @@ int land(const World&,int side);
 int score(const World&,int side);
 std::string cityName(const Tile&);
 Yield output(const World&,int i);
+struct RoadAid {int partners=0,food=0,work=0;};
+using RoadPlan=std::array<RoadAid,N>;
+RoadPlan roadPlan(const World&,int side);
 Yield income(const World&,int side);
 void generate(World&);
 void start(World&,int seed,int climate,int players,int humans,bool teams,int difficulty,int size=0);

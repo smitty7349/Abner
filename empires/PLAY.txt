@@ -1,4 +1,4 @@
-ABNER EMPIRES    /    1.5.0    /    WINDOWS x64
+ABNER EMPIRES    /    1.6.0    /    WINDOWS x64
 
 Extract the entire folder. Start Empires.exe and leave Theater.exe beside
 it. The second program runs the 3D battles. You need a Direct3D 11 capable
@@ -15,7 +15,7 @@ Tideborn earns an extra credit per city. Verdant grows more food.
 Dominion produces more work. Meridian learns faster.
 
 1. Select your capital. Press B for buildings or T to train units.
-   Both share a five-slot city queue. Try Terraces, a Worker and a
+   Both share a five-slot city queue. Try Terraces, Ramparts and a
    Settler. Move troops out to make room before trained batches arrive.
 2. R opens national research. Choose Research now to switch to Writing
    and keep existing science. Append up to four more topics. Prerequisites
@@ -28,7 +28,13 @@ Dominion produces more work. Meridian learns faster.
    may be a hidden city nearby. Right-click neutral ground. Camp at
    least three hexes from any city. L buys the land for 12 credits or I
    spends 10 culture. Use Found city on your land. Only a settler can
-   do this. Send an escort if you need protection.
+   do this. Escort the settler if the route is dangerous.
+
+   Your capital and each city you found start with at least two workers
+   and three soldiers. The city keeps any workers and escorts there
+   and fills empty places. It picks different unlocked troop types by
+   combined attack and defense on the site. Check the founding party
+   in the sidebar. Capturing a city gives no free troops.
 5. Tab visits ready units. Enter reviews outstanding moves. S holds a
    group this turn. K fortifies troops for +2 defense until released
    or moved. Esc returns to orders. Press Enter again to finish.
@@ -97,6 +103,11 @@ soldiers. Press K again to release the group.
   Grassland    +1 food for the local city each turn when staffed.
   Coast        +1 credit for the treasury each turn when staffed.
 
+Forests and highlands also give each ranger +2 power and each tank
+-3 when fighting there. They do not slow movement or conceal troops.
+Guard a city to benefit from the defense bonus. A highland city also
+earns 1 ore per turn outside a disaster.
+
 For food and credits, station at least one worker or soldier on owned
 land outside a city. Each hex pays once. Disasters suspend this income.
 Settlers alone and camps outside your borders earn no field income.
@@ -154,6 +165,17 @@ Shift + right-click with a worker to pave along a friendly route. Each
 new road section costs a build and 8 credits. Connected roads and city
 entrances halve movement cost. Founding a city clears improvements.
 
+F > Supplies shows automatic transfers. Pave every intervening land
+hex between cities in your country. Cities serve as junctions. A gap,
+foreign road or sea crossing breaks the link. Plus means received,
+minus means sent. Output already includes this support.
+
+Each turn a linked city can send or receive up to 3 food and 3 work.
+Donors keep at least 2 food per turn. The lowest food rate has priority.
+Idle cities and productive cities with spare work help slow projects.
+Busy donors keep enough work to finish their current project on time
+at today's rates. Automatic aid costs no civic orders or credits.
+
 Military and civilian groups can cross unclaimed land without owning it.
 Buy adjacent neutral land or claim it by influence. New purchases supply
 the nearest friendly city. Founding claims free neighboring coast water.
@@ -163,6 +185,16 @@ to another city connected by friendly land or two active ports for one
 civic order. Credits, culture, ore and science are shared nationally.
 
 ORDERS AND CITIES
+
+R opens research. After Writing, research Banking for an Exchange
+(5 credits per turn plus 2 per trade route) and a Bank (8 credits
+per turn). Banking also adds 4 credits to each national trade route.
+Build either or both in each city. Credits are your national currency.
+
+Metallurgy unlocks a Foundry (+4 work, +1 ore). Continue through Steel
+to Engines for a Factory (+7 work) or Electricity for a Power grid
+(+5 work, +3 science). Build all three to add 16 work per turn to
+construction and training. Damage pauses building bonuses.
 
 Each city has five slots including the current project. Press B for
 buildings and T for training. Switch between them freely. Click the same
@@ -193,8 +225,23 @@ no other city instead loses half its garrison and treasury. Captured
 cities lose residents and need repairs. Newly captured buildings recover
 over time. You can also pay 12 credits to restore them immediately.
 
-D opens relations. Trade brings income for ten rounds. Peace prevents
-attacks and conversion for eight. Both with the same rival earn favor.
+D opens Relations. Select a nation and choose Trade route for income
+only, or Trade + open borders for income and two-way passage. Both last
+ten rounds. Adding passage to an active route refreshes the route.
+A rival can approach you. Press D to accept, decline or counter. One
+proposal per pair can be pending. Sending, accepting or countering costs
+one civic order. Declining or withdrawing is free. AI rivals consider
+passage at 0 opinion or higher. Each human must agree in hotseat.
+
+A border is closed until an agreement or a war. Right-click BEYOND
+the border to cross visible empty fields with troops or civilians.
+Finish on friendly or neutral ground this move. Cities and occupied
+hexes are obstacles. Right-clicking a rival tile directly with troops
+reviews an attack. War and embargo cancel open borders. The agreement
+never transfers land. Allies allow military transit throughout play.
+
+A peace pact prevents attacks and conversion for eight rounds.
+Trade and peace with the same rival together earn favor.
 Aid improves relations. Embargo breaks trade. Computing unlocks spying
 and sabotage. To convert a nearby rival tile without a battle, select an
 active sanctuary city and right-click that tile. Conversion costs culture.
@@ -202,7 +249,9 @@ Repeat until the residents join you. A final city cannot be converted.
 
 WAR
 
-In any age, select soldiers and right-click a visible rival in reach.
+In any age, use D and confirm Declare war for one civic order or
+select soldiers and right-click a visible rival in reach. Troops at
+war can cross empty, visible enemy fields. Civilians cannot.
 The battle council confirms the attack. Esc backs out without a penalty.
 Allies and active peace pacts block attacks. An attack, bombardment or
 occupation starts a war, ends trade and costs 22 opinion. The red notice
@@ -230,7 +279,8 @@ Solo incoming attacks pause and zoom to the threatened tile. Press B
 to spend 10 credits for up to +5 defense, or 18 credits and 1 ore for
 two militia in an undefended city. Empty fields must be reinforced
 before the attack. Compare your chance to hold with and without the
-extra defense before spending. D accepts the current defense. On empty
+extra defense before spending. Your reserves show what you have.
+D defends as is or yields just that tile. Both are free. On empty
 land, Y yields this tile and skips further empty tiles lost to that rival
 this turn. Attacks on cities and units still pause. J shows the losses.
 Hotseat keeps the defending player's map private and resolves directly.
@@ -298,9 +348,10 @@ exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
 the autosave after confirmation. Keep copies with the game closed.
 Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
 versions are separate. This game has no public server or network mode.
-New slots are campaign-v6.sav and archive-v6.sav. Each falls back to
-1.4, then 1.3, 1.2, 1.1 and 1.0 if missing. Older slots remain unchanged.
-Earlier saves lack past elimination details. Version 1.4 retains active
+New slots are campaign-v7.sav and archive-v7.sav. Each falls back to
+1.5, then 1.4, 1.3, 1.2, 1.1 and 1.0 if missing. Older files stay intact.
+Imports keep their existing cities. Earlier trade routes grant no
+passage. Saves before 1.5 lack elimination details. Version 1.4 retains active
 exploration. A 1.3 campaign starts with exploration off and keeps orders,
 wars and training. Earlier campaigns start with fresh moves, unspent
 rank choices and no war history. Oversized garrisons retain their troops,

@@ -47,6 +47,7 @@
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
 - Empires 1.1 | [T-043 Field armies and expanded worlds](tasks/T-043-field-armies.md) | high | local candidate
 - Empires 1.2 | [T-044 Open marches and city production](tasks/T-044-open-marches.md) | high | local candidate
+- Empires 1.6 | [T-048 Founding crews, trade and road support](tasks/T-048-city-starts.md) | high | local candidate
 - Empires 1.5 | [T-047 Campaign playthrough, city alerts and results](tasks/T-047-playthrough.md) | high | local candidate
 - Empires 1.4 | [T-046 Terrain, exploration and city reinforcements](tasks/T-046-terrain.md) | high | local candidate
 - Empires 1.3 | [T-045 Unit turns, formations and diplomacy](tasks/T-045-unit-turns.md) | high | local candidate

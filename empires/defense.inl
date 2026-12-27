@@ -27,7 +27,7 @@ void Client::incoming(){
     auto& c=w.civ[side];
     bool can=army?c.money>=cost&&t.guard<10:t.pop&&c.money>=cost&&c.ore>=1;
     box({1098,76,342,824},bg);box({1098,76,3,824},red);
-    text(1125,121,283,(t.pop&&towns(w,side)==1?"LAST CITY    /    ":"YOUR POSITION    /    ")+num(threat.to+1),15,gold,1);
+    text(1125,121,283,(t.pop&&towns(w,side)==1?"LAST CITY    /    ":"YOUR TILE    /    ")+num(threat.to+1),15,gold,1);
     text(1125,165,283,t.pop?cityName(t):terrainNames[t.terrain],27,paper,2);
     text(1125,209,282,string(nations[side])+" vs "+nations[w.active],19,red,1);
     text(1125,238,285,w.links[side][w.active].war?"AT WAR":"WAR DECLARATION",15,red,2);
@@ -44,16 +44,23 @@ void Client::incoming(){
         auto boosted=forecast(w,threat.from,threat.to,threat.kind,reserveOrder(threat.action),singleOrder(threat.action),true);
         odds+=(army?"    /    Brace ":"    /    Militia ")+num(holdChance(boosted))+"%";
     }
-    text(1125,553,282,odds,18,mint,1);
-    text(1125,386,281,army?num(t.army)+(t.army==1?" defender":" defenders"):"No guards. This tile will fall.",17,army?paper:gold);
-    if(army&&ground(t).defense)text(1125,413,281,terrainBenefit(t),15,gold,1);
-    text(1125,440,283,army?"Brace to add up to 5 defense here until your next turn. Temporary defense caps at 10.":t.pop?"The city can raise two militia. They remain if they survive.":"Only cities raise militia. Reinforce open land before the enemy reaches it.",17,muted,0,0,110);
-    text(1125,582,281,num(c.money)+" credits     /     "+num(c.ore)+" ore",16,gold,1);
+    text(1125,363,282,odds,17,mint,1);
+    text(1125,404,281,army?num(t.army)+(t.army==1?" defender":" defenders"):
+         t.pop&&can?"No guards. Raise militia or yield.":"No guards. This tile will fall.",17,army?paper:gold);
+    if(army&&ground(t).defense)text(1125,428,281,terrainBenefit(t),15,gold,1);
+    string impact=army?"Brace adds up to 5 defense here until your turn. Temporary defense caps at 10.":
+        t.pop?"Only cities can raise two militia. Survivors stay in the city.":
+        !emptyField(t)?"Yielding surrenders the civilians here. Your reserves are safe.":
+        "You lose the tile and any income it provides. You keep your stored credits and ore.";
+    text(1125,447,283,impact,16,muted,0,0,87);
+    box({1125,543,281,61},navy);
+    text(1137,559,257,"YOUR RESERVES",13,muted,1);
+    text(1137,584,257,num(c.money)+" credits     /     "+num(c.ore)+" ore",16,paper,1);
     if(army||t.pop)button({1125,617,281,51},army?"Brace    10 cr    B":"Militia    18 cr + 1 ore    B",can?Fn([&]{defend(true);}):Fn{},1,can?"":t.guard>=10?"Already at full guard.":"Insufficient reserves.");
-    if(emptyField(t))button({1125,617,281,51},"Yield empty land    Y",[&]{yieldFields();},0,
+    if(emptyField(t))button({1125,617,281,51},"Yield empty tiles    /    Free    Y",[&]{yieldFields();},0,
         "Skip other empty fields against this nation for the rest of this turn.");
-    button({1125,682,281,51},army?"Defend as is    D":"Yield tile    D",[&]{defend(false);},2);
-    text(1125,772,279,emptyField(t)?"Y yields empty tiles to this rival this turn. Cities and units still pause. J lists losses on your turn.":"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
+    button({1125,682,281,51},army?"Defend as is    /    Free    D":"Yield this tile    /    Free    D",[&]{defend(false);},2);
+    text(1125,772,279,emptyField(t)?string("Y also yields other empty tiles attacked by ")+nations[w.active]+" this turn. Cities and units still pause. J lists losses.":"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
 }
 void Client::defend(bool boost){
     if(panel!=Incoming)return;

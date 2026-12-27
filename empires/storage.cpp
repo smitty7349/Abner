@@ -17,7 +17,7 @@ std::string serialize(const World& w){
         for(int topic:c.researchQueue)s<<' '<<topic;
         s<<' '<<c.officers<<' '<<c.lostRound<<' '<<c.lostTo<<' '<<c.lostCity<<'\n';
     }
-    for(auto& row:w.links)for(auto& l:row)s<<l.trade<<' '<<l.peace<<' '<<l.embargo<<' '<<l.intel<<' '<<l.opinion<<' '<<l.offer<<' '<<l.war<<' '<<l.warStart<<'\n';
+    for(auto& row:w.links)for(auto& l:row)s<<l.trade<<' '<<l.peace<<' '<<l.embargo<<' '<<l.intel<<' '<<l.opinion<<' '<<l.offer<<' '<<l.war<<' '<<l.warStart<<' '<<l.open<<'\n';
     for(auto& t:w.tiles){
         s<<t.terrain<<' '<<t.resource<<' '<<t.owner<<' '<<t.army<<' '<<t.pop<<' '<<t.governor<<' '<<t.jobs<<' '<<t.mined<<' '<<t.food<<' '<<t.works<<' '<<t.project<<' '<<t.built<<' '<<t.loyalty<<' '<<t.name<<' '<<t.damage<<' '<<t.veteran<<' '<<t.seen<<' '<<t.disaster<<' '<<t.influence<<' '<<t.pressure;
         for(int n:t.specialists)s<<' '<<n;
@@ -46,9 +46,10 @@ uint32_t checksum(const std::string& body){
 }
 bool valid(std::istream& s,World& w,int version){
     const bool legacy=version==1;
-    const int lastProject=legacy?Colony:version<4?Workers:WarCollege;
+    const int lastProject=legacy?Colony:version<4?Workers:version<7?WarCollege:Factory;
     // Training and space projects between Grid and WarCollege never become buildings.
-    const int buildings=((1<<Army)-1)|(version>=4?1<<WarCollege:0);
+    const int industry=(1<<Bank)|(1<<Factory);
+    const int buildings=((1<<Army)-1)|(version>=4?1<<WarCollege:0)|(version>=7?industry:0);
     auto in=[](int n,int hi,int lo=0){return n>=lo&&n<=hi;};
     if(!(s>>w.seed>>w.climate>>w.players>>w.humans>>w.difficulty>>w.round>>w.active>>w.ap>>w.winner>>w.ending>>w.teams>>w.first>>w.rng)||
        w.seed<=0||!w.rng||!in(w.climate,2)||!in(w.players,4,2)||!in(w.humans,w.players,1)||!in(w.difficulty,2)||!in(w.round,Limit,1)||
@@ -71,13 +72,20 @@ bool valid(std::istream& s,World& w,int version){
         }
     }
     for(auto& row:w.links)for(auto& l:row){
-        if(!(s>>l.trade>>l.peace>>l.embargo>>l.intel>>l.opinion>>l.offer)||!in(l.trade,10)||!in(l.peace,8)||!in(l.embargo,6)||!in(l.intel,4)||!in(l.opinion,50,-50)||!in(l.offer,2))return false;
+        if(!(s>>l.trade>>l.peace>>l.embargo>>l.intel>>l.opinion>>l.offer)||!in(l.trade,10)||!in(l.peace,8)||!in(l.embargo,6)||!in(l.intel,4)||!in(l.opinion,50,-50)||!in(l.offer,version>=7?3:2))return false;
         if(version>=4&&(!(s>>l.war>>l.warStart)||(l.war?!in(l.warStart,w.round,1):l.warStart!=0)))return false;
+        // Existing routes grant no border access when imported.
+        if(version>=7&&(!(s>>l.open)||!in(l.open,l.trade)))return false;
     }
     for(int a=0;a<Players;++a)for(int b=0;b<Players;++b){
         const auto& treaty=w.links[a][b];
         if(treaty.war&&(a>=w.players||b>=w.players||w.ally(a,b)||!w.links[b][a].war||treaty.warStart!=w.links[b][a].warStart||
                         treaty.trade||treaty.peace||treaty.offer==1))return false;
+        if(treaty.open||treaty.offer==3){
+            const auto& reverse=w.links[b][a];
+            if(a>=w.players||b>=w.players||w.ally(a,b)||treaty.war||treaty.embargo||reverse.embargo||
+               treaty.open!=reverse.open||(treaty.open&&treaty.offer==3))return false;
+        }
     }
     std::array<bool,Players> hasCamp{};
     for(int i=0;i<N;++i){
@@ -85,7 +93,7 @@ bool valid(std::istream& s,World& w,int version){
         if(legacy&&!w.inside(i)){t.terrain=6;continue;}
         if(!(s>>t.terrain>>t.resource>>t.owner>>t.army>>t.pop>>t.governor>>t.jobs>>t.mined>>t.food>>t.works>>t.project>>t.built>>t.loyalty>>t.name>>t.damage>>t.veteran>>t.seen>>t.disaster>>t.influence>>t.pressure)||
            !in(t.terrain,6)||!in(t.resource,4)||!in(t.owner,w.players-1,-1)||!in(t.army,99)||!in(t.pop,12)||!in(t.jobs,4)||!in(t.mined,42)||!in(t.food,10000)||!in(t.works,workCost(w,Colony))||
-           !in(t.project,lastProject)||(t.built&~buildings)||
+           !in(t.project,lastProject)||(t.built&~buildings)||((t.built&industry)&&!t.pop)||
            (t.has(WarCollege)&&(!t.pop||t.owner<0||!w.civ[t.owner].officers))||
            !in(t.loyalty,100)||!in(t.name,100000)||!in(t.damage,3)||!in(t.veteran,3)||
            !in(t.seen,4095)||!in(t.disaster,3)||!in(t.influence,200)||!in(t.pressure,w.players-1,-1)||
@@ -155,6 +163,10 @@ bool valid(std::istream& s,World& w,int version){
     }
     for(int side=0;side<Players;++side){
         const auto& c=w.civ[side];
+        for(int other=0;other<w.players;++other){
+            const auto& link=w.links[side][other];
+            if((link.open||link.offer==3)&&(!towns(w,side)||!towns(w,other)))return false;
+        }
         if(!c.lostRound){
             if(c.lostCity!=-1||c.lostTo!=-1)return false;
         }else if(side>=w.players||!in(c.lostTo,w.players-1)||w.ally(side,c.lostTo)||
@@ -185,7 +197,7 @@ bool valid(std::istream& s,World& w,int version){
 }
 bool save(const World& w,const std::wstring& path){
     auto body=serialize(w);auto tmp=path+L".writing";
-    auto header="EMPIRES-6 "+std::to_string(checksum(body))+'\n';
+    auto header="EMPIRES-7 "+std::to_string(checksum(body))+'\n';
     if(header.size()+body.size()>maxSaveBytes)return false;
     std::ofstream out(std::filesystem::path(tmp),std::ios::binary);
     out<<header<<body;
@@ -199,8 +211,8 @@ bool load(World& target,const std::wstring& path){
     file.seekg(0);
     std::string label;uint32_t key=0;
     if(!(file>>label>>key)||file.get()!='\n')return false;
-    const int version=label=="EMPIRES-1"?1:label=="EMPIRES-2"?2:label=="EMPIRES-3"?3:label=="EMPIRES-4"?4:label=="EMPIRES-5"?5:label=="EMPIRES-6"?6:0;
-    if(!version)return false;
+    if(label.size()!=9||label.compare(0,8,"EMPIRES-")!=0||label[8]<'1'||label[8]>'7')return false;
+    const int version=label[8]-'0';
     const std::streamoff offset=file.tellg();
     if(offset<0||offset>=size)return false;
     std::string body(static_cast<std::size_t>(size-offset),'\0');

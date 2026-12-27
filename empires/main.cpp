@@ -67,7 +67,7 @@ struct Client {
     int worksPage=0,journalPage=0;
     void cityOverview();
     int guardReady(bool commit);
-    bool redirect=false;
+    bool redirect=false,confirmWar=false;
     std::vector<WorkerPlan> worksForecast;
     Threat threat{};
     int outgoing=-1;
@@ -102,10 +102,11 @@ struct Client {
         else seed=10000+int(GetTickCount64()%90000);
         preview();
     }
-    std::wstring autosave()const{return (folder/L"campaign-v6.sav").wstring();}
-    std::wstring manual()const{return (folder/L"archive-v6.sav").wstring();}
+    std::wstring autosave()const{return (folder/L"campaign-v7.sav").wstring();}
+    std::wstring manual()const{return (folder/L"archive-v7.sav").wstring();}
     std::wstring readPath(bool archive)const{
         auto path=archive?manual():autosave();
+        if(!fs::exists(path))path=(folder/(archive?L"archive-v6.sav":L"campaign-v6.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v5.sav":L"campaign-v5.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v4.sav":L"campaign-v4.sav")).wstring();
         if(!fs::exists(path))path=(folder/(archive?L"archive-v3.sav":L"campaign-v3.sav")).wstring();
@@ -311,7 +312,7 @@ void Client::mainMenu(){
         button({82,y+71,176,47},"Field guide",[&]{show(Guide);});
         button({271,y+71,176,47},"Load archive",fs::exists(readPath(true))?Fn([&]{open(true);}):Fn{});
         button({82,780,122,41},"Exit",[&]{PostQuitMessage(0);});
-        text(230,800,291,"WINDOWS   /   v1.5.0",14,muted,3);
+        text(230,800,291,"WINDOWS   /   v1.6.0",14,muted,3);
         text(1060,831,310,"ATLAS    /    "+num(seed),15,paper,3,2);
         return;
     }
@@ -401,8 +402,8 @@ static string terrainBenefit(const Tile& t){
         if(g.food||g.credits)return "Staffed   /   "+yield+" per turn";
         return (t.owner<0?"Claim and staff   /   ":"Staff this hex   /   ")+yield;
     }
-    case 1:return "Forest cover   /   +2 DEF";
-    case 2:return "High ground   /   +3 DEF, +1 sight";
+    case 1:return t.pop&&!t.army?"Garrison for +2 forest DEF":"Forest cover   /   +2 DEF";
+    case 2:return t.pop&&!t.army?"Garrison for +3 DEF, +1 sight":"High ground   /   +3 DEF, +1 sight";
     case 3:return "Strike from here   /   +2 ATK";
     case 5:return g.defense==3?"Tundra   /   +3 DEF, fortified +2":"Tundra   /   +1 DEF, +3 if fortified";
     default:return "Fishery   /   +2 food for a coastal city";
@@ -508,7 +509,7 @@ void Client::board(){
                 text(273,top+17,556,info,15,paper,1,1);
                 if(live){
                     bool founding=detachment==Settler&&w.inside(selection)&&w.tiles[selection].side()==s;
-                    text(273,top+41,556,founding?settlementHint(w,hovered):terrainBenefit(t),15,mint,1,1);
+                    text(273,top+41,556,founding?settlementHint(w,hovered)+(t.terrain==1?" / +2 DEF":t.terrain==2?" / +3 DEF, +1 sight":""):terrainBenefit(t),15,mint,1,1);
                 }
             }
         }
@@ -651,7 +652,7 @@ void Client::popup(){
         button({230,659,454,55},"Save and exit",[&]{SendMessage(hwnd,WM_CLOSE,0,0);});
         text(737,328,431,"A record of your reign",23,gold,2);
         text(737,373,424,"Empires autosaves after each handoff. A manual archive is separate and stays until you replace it. Loading an archive returns to that turn.",18,muted,0,0,166);
-        text(737,598,424,"Local play    /    Abner Empires 1.5.0",16,mint,1);break;
+        text(737,598,424,"Local play    /    Abner Empires 1.6.0",16,mint,1);break;
     }
     default:break;
     }
@@ -703,23 +704,25 @@ void Client::queuePanel(){
 }
 void Client::projectsPanel(){
     auto& t=w.tiles[selection];
-    text(230,226,979,cityName(t)+"    /    "+num(output(w,selection).work)+" work per turn    /    Click to add to this city's queue.",17,muted);
-    button({728,599,174,53},"Train units    T",[&]{show(Train);},1);
-    button({913,599,297,53},t.governor?"Governor on    /    Manual":"Enable idle governor",[&]{
+    text(230,226,979,cityName(t)+"    /    "+num(output(w,selection).work)+" work per turn    /    Choose a project. R opens research.",17,muted);
+    button({728,602,174,47},"Train units    T",[&]{show(Train);},1);
+    button({913,602,297,47},t.governor?"Governor on    /    Manual":"Enable idle governor",[&]{
         auto& local=w.tiles[selection];local.governor=!local.governor;
     },t.governor?2:0,"Automatically builds domestic projects. Never spends credits or replaces a chosen project.");
-    for(int slot=1;slot<=Colony;++slot){
-        float x=229.f+499*((slot-1)%2),y=245.f+59*((slot-1)/2);
-        int i=slot==Army?WarCollege:slot;
-        auto& p=projects[i];Rect r{x,y,482,53};
+    constexpr int choices[]={Farm,Mill,Market,School,Fort,Temple,House,Harbor,Grid,WarCollege,Bank,Factory,Station,Moon,Colony};
+    int slot=0;
+    for(int i:choices){
+        float x=229.f+499*(slot%2),y=245.f+51*(slot/2);
+        ++slot;
+        auto& p=projects[i];Rect r{x,y,482,47};
         string why=queueCheck(w,selection,i);
         bool active=t.project==i;
         bool able=why.empty()&&!active;
         box(r,active?0x154940:r.has(mouse)?slate:navy);
-        if(able||active)box({x,y,3,53},active?mint:gold);
+        if(able||active)box({x,y,3,47},active?mint:gold);
         text(x+17,y+16,218,p.name,17,able||active?paper:muted,1);
         text(x+212,y+16,255,active?"In production":t.has(i)?"Built":able?num(workCost(w,i))+" work":why,14,active?mint:able?gold:muted,1,2);
-        text(x+17,y+37,454,p.effect,14,muted);
+        text(x+17,y+33,454,p.effect,14,muted);
         hits.push_back({r,able?Fn([=]{addProject(i);}):Fn{},why});
     }
 }
@@ -789,19 +792,31 @@ void Client::relations(){
     int s=w.active;
     int k=0;
     for(int i=0;i<w.players;++i)if(i!=s){
-        button({229.f+331*k++,229,318,48},string(nations[i])+(w.ally(s,i)?"   /   Ally":!towns(w,i)?"   /   Defeated":w.links[i][s].war?"   /   AT WAR":w.links[i][s].offer?"   /   Offer":w.links[s][i].peace&&w.links[s][i].peace<=2?"   /   Pact ending":""),[=]{rival=i;},i==rival?2:0);
+        button({229.f+331*k++,229,318,48},string(nations[i])+(w.ally(s,i)?"   /   Ally":!towns(w,i)?"   /   Defeated":w.links[i][s].war?"   /   AT WAR":w.links[i][s].offer?"   /   Offer":w.links[s][i].peace&&w.links[s][i].peace<=2?"   /   Pact ending":""),[=]{rival=i;confirmWar=false;},i==rival?2:0);
     }
     int r=rival;auto& p=w.links[s][r];
     text(230,326,744,p.war?string(nations[s])+"  vs  "+nations[r]+"     /     AT WAR":string(nations[r])+"    /    "+(towns(w,r)?cities(towns(w,r)):"Defeated"),26,p.war?red:colors[r],2);
     text(966,326,239,"Opinion    "+sign(p.opinion),18,p.opinion<0?red:mint,1,2);
     auto duration=[](int n){return num(n)+(n==1?" turn":" turns");};
-    text(230,374,977,"Trade   "+duration(p.trade)+"      /      Peace   "+duration(p.peace)+"      /      Embargo   "+duration(p.embargo)+"      /      Intel   "+duration(p.intel),17,muted);
+    string borders=w.ally(s,r)?"Allied":p.war?"Military only":p.open?"Open "+duration(p.open):"Closed";
+    text(230,371,977,"Borders    "+borders+"     /     Trade   "+duration(p.trade)+"     /     Peace   "+duration(p.peace)+"     /     Embargo   "+duration(p.embargo)+"     /     Intel   "+duration(p.intel),16,p.open?mint:muted,1);
+    if(confirmWar){
+        text(230,465,979,"Declare war on "+string(nations[r])+"?",32,red,2,1);
+        text(230,529,979,"One civic order. Lose 22 opinion. Trade, passage and pending offers end.",19,paper,1,1);
+        text(230,569,979,"Troops can cross visible empty fields. You can ask for a truce after three rounds.",18,muted,0,1);
+        button({343,642,356,57},"Cancel",[&]{confirmWar=false;},2);
+        action({739,642,356,57},"Confirm declaration",DeclareWar,r,0,1);
+        return;
+    }
+    int incoming=w.links[r][s].offer;
+    bool negotiation=incoming||p.offer;
+    bool diplomatic=!w.ally(s,r)&&towns(w,r);
     int elapsed=w.round-p.warStart;
     bool rivalOffer=w.links[r][s].offer==2;
     const char* labels[]={"Trade route",p.war?(rivalOffer?"truce":w.human(r)?"Offer truce":"Make peace"):"Peace pact","Send aid    35 cr","Embargo","Spy    45 cr","Sabotage    55 cr"};
-    const char* effects[]={"Earn income for 10 rounds. Attacking breaks the route.","Block attacks and conversion for 8 rounds.","Gain 12 opinion and 2 favor with a rival.","End trade for six rounds. Lose 12 opinion.","Reveal territory for 4 rounds and steal research.","Damage the capital and halve its work. Lose 20 opinion."};
+    const char* effects[]={"Income for 10 rounds. No passage included.","Block attacks and conversion for 8 rounds.","Gain 12 opinion and 2 favor with a rival.","End trade for six rounds. Lose 12 opinion.","Reveal territory for 4 rounds and steal research.","Damage the capital and halve its work. Lose 20 opinion."};
     for(int i=0;i<6;++i){
-        float x=230+498.f*(i%2),y=422+94.f*(i/2);
+        float x=230+498.f*(i%2),y=404+79.f*(i/2);
         bool accept=i<2&&w.links[r][s].offer==i+1;
         auto choice=Action(Trade+i);
         bool truce=p.war&&choice==Peace;
@@ -823,18 +838,39 @@ void Client::relations(){
         bool danger=(choice==Sanction||choice==Sabotage)&&!w.human(r)&&!p.war&&
             p.opinion-grievance(choice)<=outrage&&check(w,choice,r).empty();
         if(danger)desc="Declares war on you at "+sign(max(-50,p.opinion-grievance(choice)))+" opinion.";
-        action({x,y,479,44},(accept?"Accept    ":"")+string(labels[i]),choice,r,0,accept||truce?1:0);
-        text(x,y+65,482,desc,15,danger?red:truce?gold:muted, danger?1:0);
+        string prefix=accept?"Accept    ":incoming&&i<2&&!p.war&&check(w,choice,r).empty()?"Counter    ":"";
+        action({x,y,479,44},prefix+labels[i],choice,r,0,accept||truce?1:0);
+        text(x,y+60,482,desc,15,danger?red:truce?gold:muted, danger?1:0);
+    }
+    string deal="Trade + open borders";
+    if(incoming==3)deal="Accept    "+deal;
+    else if(incoming&&!p.war&&!p.open)deal="Counter    "+deal;
+    else if(p.open)deal="Open borders    /    "+duration(p.open);
+    action({230,641,479,44},deal,OpenBorders,r,0,incoming==3?1:2,"Both nations get 10 rounds of trade and passage. A new deal refreshes an existing trade route.");
+    if(negotiation)action({728,641,232,44},incoming?"Decline offer":"Withdraw offer",DeclineOffer,r);
+    else text(728,663,232,p.war?"Trade suspended":p.embargo?"Under embargo":!diplomatic?"":p.open?"Reciprocal":w.human(r)?"Mutual consent":"Needs 0 opinion",15,muted,1,1);
+    if(!p.war&&diplomatic){
+        auto why=check(w,DeclareWar,r);
+        button({975,641,232,44},"Declare war...",why.empty()?Fn([&]{confirmWar=true;}):Fn{},0,why.empty()?"Review the consequences first.":why);
     }
     string war=!towns(w,r)?"Defeated. No remaining capital.":w.ally(s,r)?"Permanent ally. Attacks are blocked for the campaign.":
         p.war?"War began in round "+num(p.warStart)+"    /    "+(elapsed<truceDelay?"Negotiations open in "+num(truceDelay-elapsed)+(truceDelay-elapsed==1?" round":" rounds"):
             rivalOffer?"A truce is on the table. Select Accept.":p.offer==2?"Waiting for a reply. Combat is still possible.":"Negotiations open. Peace costs one civic order."):
         p.peace&&p.peace<=2?"Peace expires in round "+num(w.round+p.peace)+". Protect your border. You can negotiate a new pact after expiry.":
         p.peace?"Peace for "+num(p.peace)+" rounds. Attacks, embargoes, conversion and sabotage are blocked.":
-        "Select troops and right-click visible rival land. Attacking ends trade and costs 22 opinion.";
+        "Closed borders. A trade route alone grants income. Attack only after reviewing the declaration of war.";
+    if(!p.war&&diplomatic){
+        if(negotiation){
+            int terms=incoming?incoming:p.offer;
+            string name=terms==1?"Trade only, 10 rounds":terms==2?"Peace, 8 rounds":"Trade and reciprocal passage, 10 rounds";
+            war=string(incoming?"Incoming offer    /    ":"Awaiting reply    /    ")+name+". Other terms replace this offer.";
+        }else if(p.open)war="Open both ways. Choose a destination beyond visible, empty foreign land. Stopping inside requires an attack.";
+        else if(!p.embargo&&!p.peace)war="Trade alone keeps borders closed. Trade + open borders grants both sides passage for 10 rounds.";
+    }
     text(230,716,976,war,16,gold,1);
     text(230,751,972,p.war?(w.human(r)?string("Both players must agree. Attacking again cancels a pending offer."):
-        elapsed>=warFatigue?"Your opponent is ready for peace at any opinion.":"AI accepts at -10 opinion or better once talks open, or at any opinion from round "+num(p.warStart+warFatigue)+"."):p.intel?"Intelligence    /    "+string(wins[w.civ[r].focus])+" ambition    /    "+num(w.civ[r].money)+" credits":
+        elapsed>=warFatigue?"Your opponent is ready for peace at any opinion.":"AI accepts at -10 opinion or better once talks open, or at any opinion from round "+num(p.warStart+warFatigue)+"."):diplomatic&&(p.open||incoming==3||p.offer==3)?"Troops, workers and settlers can cross. Cities and occupied tiles block passage. War or embargo cancels the deal.":
+        p.intel?"Intelligence    /    "+string(wins[w.civ[r].focus])+" ambition    /    "+num(w.civ[r].money)+" credits":
         w.human(r)?"Human partners accept proposals here. Trade and peace together earn 1 favor per turn.":
         "AI trade needs -10. Pacts need +3 and Philosophy. Provoking AI to -30 can start a war.",16,muted);
 }
@@ -847,10 +883,10 @@ void Client::tutorial(){
         {"Click a tile to inspect it. Colored borders mark ownership. Badges count each group. Dark terrain is remembered. Deep blue hides unexplored land. Writing unlocks surveys.",
         "Gold wheat feeds cities. Brown iron yields ore. Ruins earn culture. Violet crystals speed research. Nearby forests and hills boost work. Stripes mark a temporary disaster.",
         "Scroll to zoom. Drag to pan. Press M for the atlas, H for your capital and Space to hide the sidebar. C shows city alerts and queues. J opens the journal. Esc closes a panel."},
-        {"Reassign the workforce to specialize. Terraces and residences add room. Queue five projects with B or T. Iron and rare earths last 42 productive turns.",
+        {"Press R to research Banking for Banks (+8 credits) or Engines for Factories (+7 work). Select a city and press B to build them. Each city starts with two workers and three troops.",
         "Every six supply costs one credit per turn. Tanks use three, guns two, other soldiers one. Running a deficit with no cash shrinks armies.",
         "High taxes, crowding and disasters lower loyalty. Low loyalty cuts output. Hold festivals or build residences to prevent revolts. Repair damaged cities or wait."},
-        {"D opens Relations. The red war notice names your enemies. Fighting ends trade. Both nations must agree to peace before trading again. Aid improves opinion.",
+        {"Press D for Relations. Trade alone keeps borders closed. Trade + open borders grants both sides 10 rounds of passage across visible empty land. Accept, decline or counter an offer.",
         "Use P for taxes, government and beliefs. A republic creates culture. Build a sanctuary, then right-click a nearby rival tile to convert it over several orders.",
         "D opens truce talks after 3 rounds at war. AI accepts at -10 opinion or better, or any opinion after 6. Peace lasts 8 rounds. Philosophy unlocks peacetime pacts."},
         {"Right-click visible rival land to attack in any age. Check D for peace or allies. Each attack ends trade and costs 22 opinion, even if you lose.",
@@ -866,7 +902,7 @@ void Client::tutorial(){
         "Keys 1 to 7 select a type. 0 selects the army. Right-click to send those with moves left. Ctrl leaves a guard. Shift sends one. Open land stays neutral when you camp.",
         "A hollow shield means no defenders. Green marks friendly moves, white neutral camps, gold paving and red attacks. A rallies adjacent reserves and leaves one guard."},
         {"W finds a worker. F shows local jobs. Each worker has three builds and one move. Improve this or an adjacent hex for 8 credits, or add 3 work to a nearby city building.",
-        "O toggles automation for workers here. Set city jobs to guide them. Review planned work before ending your turn. Use F in a city to send 5 food to a connected city.",
+        "O automates workers. Shift + right-click to pave roads on your land. Link cities for automatic food and work support. F opens City works, where you can inspect aid or send 5 food.",
         "Coastal cities can claim water. Buy more shore water with L. A worker on land can build a fishery for 2 food per turn. Research Navigation for ports."},
         {"Win a battle on attack or defense to gain a rank, up to three. Occupying empty land earns none. Press E on your formation to choose one trait per rank.",
         "U finds armies with training available. Splitting keeps traits. A merger averages rank by troop count, keeping the larger group's choices up to the new rank.",
@@ -921,7 +957,7 @@ void Client::fightPanel(){
     if(t.side()>=0&&why.empty()){
         auto& p=w.links[w.active][t.side()];
         string consequence=string(p.war?"AT WAR":"DECLARES WAR")+"   /   "+nations[t.side()]+"    /    Opinion  "+sign(p.opinion)+"  to  "+sign(max(-50,p.opinion-22));
-        if(p.trade)consequence+="     /     Ends trade";
+        if(p.trade)consequence+=p.open?"     /     Ends trade and passage":"     /     Ends trade";
         if(p.offer||w.links[t.side()][w.active].offer)consequence+="     /     Cancels offers";
         text(230,604,974,consequence,17,red,1);
         text(230,634,974,"Attacking uses the troops’ move even on defeat. Esc cancels without spending it.",16,muted);
@@ -940,6 +976,7 @@ void Client::fightPanel(){
 void Client::show(Panel p){
     if((p==Industry||p==Train)&&(selection<0||w.tiles[selection].owner!=w.active||!w.tiles[selection].pop)){toast("Select one of your cities to produce.");return;}
     if(p==Foreign){
+        confirmWar=false;
         if(rival>=w.players||rival==w.active)rival=(w.active+1)%w.players;
         int priority=urgentRelation(w);
         if(priority>=0&&!w.links[w.active][rival].war)rival=priority;
@@ -1052,7 +1089,10 @@ void Client::order(Action request,int i,int j){
     if(a==Build&&trainedKind(j)>=0)toast(cityName(w.tiles[i])+" is training "+string(projects[j].name)+".");
     if(detachment>=0&&!troops(w.tiles[selection],detachment))detachment=-1;
     if(a==Assault||a==Delegate||a==Settle)toast(w.log[w.active].front());
-    if(a==Peace||a==Trade)toast(w.log[w.active].front());
+    if(a==Peace||a==Trade||a==OpenBorders||a==DeclineOffer||a==DeclareWar){
+        confirmWar=false;
+        toast(w.log[w.active].front());
+    }
     if(a==Convert&&w.tiles[j].owner!=w.active)toast("Border influence    "+num(w.tiles[j].influence)+" / "+num(50+(w.tiles[j].pop?w.tiles[j].loyalty:0)));
     if(w.winner>=0){enter();saveTurn();}
 }
@@ -1122,7 +1162,8 @@ void Client::key(int k){
         if(k==VK_ESCAPE)panel=None;
         else if(panel==Roster&&(k==VK_TAB||k=='W'))nextUnit(k=='W'?Worker:-1);
         else if(k=='T'&&panel==Industry)show(Train);
-        else if(k=='B'&&panel==Train)show(Industry);
+        else if(k=='B'&&(panel==Train||panel==Study))show(Industry);
+        else if(k=='R'&&(panel==Industry||panel==Train))show(Study);
         return;
     }
     if(page==Pass){if(k==VK_RETURN)enter();return;}
@@ -1282,11 +1323,11 @@ int Client::verify(){
     key('L');expect(w.tiles[dst].owner==0&&w.tiles[dst].camp==-1&&w.ap==2,"Explicit purchase after arrival");
     key('M');expect(overview,"Atlas overview");key('M');
     key(VK_F5);key(VK_RETURN);
-    expect(panel==ReviewMoves&&w.round==1&&remainingMoves()==7,"End turn checks soldiers and workers still ready");
+    expect(panel==ReviewMoves&&w.round==1&&remainingMoves()==8,"End turn checks soldiers and workers still ready");
     photo(L"review-moves.png");key('6');
     expect(panel==None&&detachment==Worker&&selection==startTile,"Visit the ready worker from review");
-    key('S');expect(remainingMoves()==6&&w.tiles[startTile].held[Worker]==1,"Hold only the selected workers");
-    key('S');expect(remainingMoves()==7,"Release a held group");
+    key('S');expect(remainingMoves()==6&&w.tiles[startTile].held[Worker]==2,"Hold only the selected workers");
+    key('S');expect(remainingMoves()==8,"Release a held group");
     key(VK_RETURN);key(VK_TAB);
     expect(panel==None&&readyCount(w.tiles[selection],detachment)>0,"Tab jumps from review to a ready army");
     key(VK_RETURN);key(VK_ESCAPE);expect(panel==None&&w.round==1,"Cancel turn review without advancing");
@@ -1298,13 +1339,13 @@ int Client::verify(){
     while(remainingMoves()&&idleGroups<12){
         key(VK_TAB);key('S');++idleGroups;
     }
-    expect(!remainingMoves()&&idleGroups==10,"Cycle six single guards, capital army and worker at zero civic orders");
+    expect(!remainingMoves()&&idleGroups==10,"Cycle six single guards, capital army and workers at zero civic orders");
     key(VK_RETURN);
     expect(page==Pass&&w.active==1,"Private hotseat handoff");key(VK_RETURN);
     expect(page==Map&&selection==starts[1],"Ally capital focus");
     key(VK_RETURN);key(VK_RETURN);expect(w.round==2&&w.active==0,"Two computer opponents respond");
     key(VK_RETURN);
-    expect(remainingMoves()==10,"Hotseat movement refreshes only on a new turn");
+    expect(remainingMoves()==11,"Hotseat movement refreshes only on a new turn");
     int a=selection,b=nearTiles(a).front();w.tiles[b].owner=2;w.tiles[b].district=-1;w.tiles[b].army=3;
     engage(b);expect(panel==Conflict,"Tactical choices");photo(L"council.png");
     int ap=w.ap;
@@ -1322,13 +1363,37 @@ int Client::verify(){
     w.round+=warFatigue-truceDelay;message.clear();photo(L"truce.png");click({903,445});
     expect(!w.links[0][2].war&&w.links[0][2].peace==8&&w.ap==ap-1,"Make peace through Relations at any opinion after six rounds");
     key(VK_ESCAPE);
+    // Exercise incoming terms, safe transit and a separate war confirmation.
+    start(w,77,0,2,1,false,1);enter();
+    const int port=w.home(0);
+    w.tiles[port+1]={};w.tiles[port+1].owner=1;
+    w.tiles[port+2]={};sight(w);
+    w.links[1][0].offer=3;
+    key('D');render();photo(L"passage-offer.png");
+    click({827,659});expect(!w.links[1][0].offer&&!w.links[0][1].open&&w.ap==4,"Decline an offer without spending an order");
+    w.links[1][0].offer=1;render();click({406,659});
+    expect(w.links[1][0].open==10&&w.links[0][1].trade==10&&w.ap==3,"Counter a trade proposal with two-way passage");
+    message.clear();photo(L"open-borders.png");key(VK_ESCAPE);
+    key('6');engage(port+2);
+    expect(selection==port+2&&transit.path.size()==3&&w.tiles[port+1].owner==1&&!w.links[0][1].war,"Cross through a partner without taking land");
+    key('D');render();click({1081,662});render();click({399,672});
+    expect(!confirmWar&&!w.links[0][1].war&&w.links[0][1].open==10,"Back out of a declaration without losing passage");
+    render();click({1081,662});render();click({877,672});
+    expect(!confirmWar&&w.links[0][1].war&&!w.links[0][1].open&&!w.links[1][0].trade&&w.ap==2,"Declare war explicitly and cancel access");
+    key(VK_ESCAPE);focus(port);
+    w.civ[0].tech=(1<<Writing)|(1<<Banking)|(1<<Tools)|(1<<Steel)|(1<<Engines);
+    key('B');render();click({341,516});render();click({877,516});
+    expect(w.tiles[port].project==Bank&&queuedProject(w.tiles[port],1)==Factory,"Bank and Factory share the normal production queue");
+    message.clear();photo(L"industry.png");key('R');
+    expect(panel==Study,"Open research directly from a city queue");
+    key('B');expect(panel==Industry&&selection==port,"Return to the same building queue");key(VK_ESCAPE);
     start(w,51703,0,4,1,false,1,2);enter();
     int home=w.home(0);
-    expect(w.cols==47&&w.rows==31&&w.tiles[home].workers==1,"Vast founding worker");
+    expect(w.cols==47&&w.rows==31&&w.tiles[home].workers==2,"Vast founding workers");
     key('T');photo(L"train.png");click({391,331});
     expect(panel==Train&&w.tiles[home].project==Workers,"Train a worker");key(VK_ESCAPE);
     for(int q=0;q<8&&w.tiles[home].project;++q)endTurn();
-    key('N');expect(detachment==Worker&&selection==home&&w.tiles[home].workers==2,"Find new workers after AI handoff");
+    key('N');expect(detachment==Worker&&selection==home&&w.tiles[home].workers==3,"Find new workers after AI handoff");
     key('U');photo(L"roster.png");key(VK_ESCAPE);
     key('Z');photo(L"close.png");
     auto pickKind=[&](int kind){
@@ -1343,7 +1408,7 @@ int Client::verify(){
     };
     expect(pickKind(Ranger)&&pickKind(Worker),"Close-up ranger and worker hit tests");
     key('Z');render();click(center(cam,home+1),true);
-    expect(selection==home+1&&w.tiles[home].workers==1&&w.tiles[home+1].workers==1,"Send a worker to grain");
+    expect(selection==home+1&&w.tiles[home].workers==2&&w.tiles[home+1].workers==1,"Send a worker to grain");
     expect(transit.path.size()==2&&transit.moving.workers==1&&transit.moving.army==0,"Worker follows connected route");
     transit.began-=140;photo(L"march.png");
     render();click({1175,482});expect(w.tiles[home+1].improvement==Crops,"Farm through inspector");
@@ -1363,7 +1428,7 @@ int Client::verify(){
     w.civ[0].tech|=(1<<Writing)|(1<<Steel)|(1<<Engines);w.civ[0].money=500;
     auto nextRound=[&]{int side=w.active;do{advance(w);}while(w.winner<0&&w.active!=side);};
     nextRound();key('H');order(Rally,home,0);
-    key('B');render();click({908,505});key(VK_ESCAPE);
+    key('B');render();click({908,471});key(VK_ESCAPE);
     expect(w.tiles[home].project==WarCollege&&armyLimit(w,0)==3,"Military academy selected from city buildings");
     order(Rush,home,0);expect(armyLimit(w,0)==12,"Officers unlock formations with known tech");
     for(int k:{Guns,Tanks}){order(Build,home,k);order(Rush,home,0);}
@@ -1458,29 +1523,36 @@ int Client::verify(){
     key('K');key('K');key('1');key('K');
     expect(readyCount(hub,Infantry)>0,"Release infantry for new orders");
     order(Build,seat,Farm);key('6');key('F');render();click({739,405});
-    expect(panel==Works&&hub.works==3&&buildsLeft(hub)==2,"Assist a building from the works panel");
-    render();click({1104,302});expect(hub.autoWorkers&&worksForecast.size()==2,"Auto previews the remaining two builds");
+    expect(panel==Works&&hub.works==3&&buildsLeft(hub)==5,"Assist a building from the works panel");
+    render();click({1104,302});expect(hub.autoWorkers&&worksForecast.size()==5,"Auto previews the remaining five builds");
     photo(L"city-works.png");key(VK_ESCAPE);key(VK_RETURN);
-    expect(panel==ReviewMoves&&worksForecast.size()==2,"Review forecasts charges before committing");
+    expect(panel==ReviewMoves&&worksForecast.size()==5,"Review forecasts charges before committing");
     int improved=0;for(int hex:nearTiles(seat))improved+=w.tiles[hex].improvement!=NoWork;
     key(VK_RETURN);
     for(int hex:nearTiles(seat))improved-=w.tiles[hex].improvement!=NoWork;
-    expect(improved==-2&&w.active==0,"Automatic workers carry out the preview");
+    expect(improved==-5&&w.active==0,"Automatic workers carry out the preview");
     start(w,51703,0,2,1,false,1);enter();
     w.civ[0].money=350;
     key('T');render();click({395,622});key(VK_ESCAPE);order(Rush,seat,0);
     expect(w.tiles[seat].settlers==1&&detachment==Settler,"Train a settler from the seventh card");
     for(int j=2;j<=3;++j){w.tiles[seat+j]={};w.tiles[seat+j].seen=17;}
+    w.tiles[seat+3].terrain=2;
     photo(L"settler.png");engage(seat+3);
     expect(w.tiles[seat+3].camp==0&&w.tiles[seat+3].owner<0,"Move a settler over unowned ground without annexing it");
-    key('L');render();click({1255,622});
+    key('L');message.clear();photo(L"founding.png");render();click({1255,622});
     expect(towns(w,0)==2&&!w.tiles[seat+3].settlers,"Buy and found a second city with one settler");
     focus(seat+2);key('L');focus(seat);w.tiles[seat].food=8;
     key('F');render();click({936,235});photo(L"food-aid.png");click({1120,399});
     expect(w.tiles[seat].food==3&&w.tiles[seat+3].food==5,"Transfer exactly five food to the connected town");
     key(VK_ESCAPE);
+    w.tiles[seat+1].improvement=w.tiles[seat+2].improvement=Road;
+    w.tiles[seat+3].project=Fort;
+    key('F');render();click({936,235});message.clear();photo(L"road-aid.png");
+    expect(roadPlan(w,0)[seat+3].work>0&&worksPage==1,"Connected cities display automatic road deliveries in Supplies");
+    key(VK_ESCAPE);
     w.tiles[seat+4]={};w.tiles[seat+4].terrain=6;w.tiles[seat+4].seen=17;
-    w.tiles[seat+3].workers=1;w.ap=1;
+    expect(w.tiles[seat+3].workers==2&&w.tiles[seat+3].army==3&&positionDefense(w,w.tiles[seat+3])==15,"Highland city starts with a workforce and defended garrison");
+    w.ap=1;
     focus(seat+4);key('L');render();click({1251,487});message.clear();
     expect(w.tiles[seat+4].improvement==Fishery&&w.tiles[seat+4].district==seat+3&&!w.civ[0].knows(Sailing),"Build a fishery before Navigation from a shore worker");
     w.tiles[seat+1].resource=1;
@@ -1544,17 +1616,22 @@ int Client::verify(){
     auto& empty=w.tiles[post];empty={};empty.owner=0;empty.terrain=0;
     enter();endTurn();
     expect(panel==Incoming&&threat.to==post&&emptyField(empty),"Empty land still pauses before the first occupation");
-    photo(L"yield.png");key('Y');
-    expect(yieldTo==1&&empty.owner==1&&w.active==0,"Yield empty land resolves the occupation and resumes");
+    w.civ[0].money=485;w.civ[0].ore=506;
+    saved=w;const auto pendingThreat=threat;
+    photo(L"yield.png");key('D');
+    expect(empty.owner==1&&w.civ[0].money==485&&w.civ[0].ore==506&&yieldTo<0,"Yield one tile without paying credits or ore");
+    w=saved;threat=pendingThreat;panel=Incoming;selection=post;defenseResult.clear();
+    key('Y');
+    expect(yieldTo==1&&empty.owner==1&&w.active==0&&w.civ[0].money==485&&w.civ[0].ore==506,"Yield empty land resolves for free and resumes");
     endTurn();expect(yieldTo<0,"Yield order expires on the next handoff");
     start(w,51703,0,4,1,false,1,1);enter();
     int yard=w.home(0);
     key('T');render();click({850,320});key(VK_ESCAPE);
     key('2');key('X');int recon=selection;
     key(VK_RETURN);
-    expect(panel==ReviewMoves&&guardReady(false)==8&&remainingMoves()==9,"Review excludes an explorer from eight guard candidates");
+    expect(panel==ReviewMoves&&guardReady(false)==8&&remainingMoves()==10,"Review excludes an explorer from eight guard candidates");
     key('G');
-    expect(panel==ReviewMoves&&remainingMoves()==1&&!guardReady(false)&&detachment==Worker&&
+    expect(panel==ReviewMoves&&remainingMoves()==2&&!guardReady(false)&&detachment==Worker&&
         w.tiles[recon].exploring==(1<<Scout)&&w.tiles[yard].fortified==((1<<Infantry)|(1<<Ranger)),"Guard leaves the worker and explorer alone");
     key('C');
     expect(panel==Cities&&cityAttention(w)==1&&deploymentShortfall(w,yard)==1,"Cities warns about a batch before training finishes");
@@ -1585,7 +1662,7 @@ int Client::verify(){
     open(false);expect(page==Finished&&w.seed==15483,"Reopen the campaign result");
     key('R');expect(page==Setup&&seed==15483&&climate==2&&players==4&&skill==1&&w.winner<0,"Replay restores original setup");
     key(VK_RETURN);expect(panel==Overwrite,"Replay confirms before replacing an autosave");
-    report<<"Empires 1.5.0 verification complete"<<std::endl;return 0;
+    report<<"Empires 1.6.0 verification complete"<<std::endl;return 0;
 }
 static LRESULT CALLBACK process(HWND hwnd,UINT msg,WPARAM key,LPARAM data){
     auto* app=reinterpret_cast<Client*>(GetWindowLongPtr(hwnd,GWLP_USERDATA));
@@ -1663,7 +1740,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
         RegisterClass(&wc);
         RECT work{};SystemParametersInfo(SPI_GETWORKAREA,0,&work,0);
         int width=std::min(1456L,work.right-work.left),height=std::min(940L,work.bottom-work.top);
-        a.hwnd=CreateWindow(wc.lpszClassName,L"Abner Empires   /   1.5.0",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,width,height,nullptr,nullptr,instance,nullptr);
+        a.hwnd=CreateWindow(wc.lpszClassName,L"Abner Empires   /   1.6.0",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,width,height,nullptr,nullptr,instance,nullptr);
         if(!a.hwnd)throw std::runtime_error("Unable to create the main window.");
         a.init();SetWindowLongPtr(a.hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(&a));a.size();
         if(test)code=a.verify();

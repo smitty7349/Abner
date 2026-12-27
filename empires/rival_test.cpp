@@ -101,6 +101,10 @@ void orders() {
     assert(w.tiles[starts[1]].project != Idle);
     assert(w.tiles[starts[0]].project == Idle);
     assert(w.tiles[starts[2]].project == Idle);
+    start(w,77,2,2,1,false,1);
+    w.active=1;w.ap=1;w.civ[1].focus=Council;
+    computer(w);
+    assert(w.links[1][0].offer==3&&!w.links[0][1].open);
 }
 
 void recruitment() {
@@ -347,10 +351,10 @@ void labor() {
     assert(saving.civ[0].money == 45 && output(saving,home).work == works+2);
     int money = w.civ[0].money;
     computer(w);
-    assert(!w.ap && deployable(w.tiles[home],Worker) == 1 && !buildsLeft(w.tiles[home]));
-    assert(w.civ[0].money == money-24 && output(w,home).work == works+6);
+    assert(!w.ap && deployable(w.tiles[home],Worker) == 2 && !buildsLeft(w.tiles[home]));
+    assert(w.civ[0].money == money-48 && output(w,home).work == works+12);
     computer(w);
-    assert(w.civ[0].money == money-24 && output(w,home).work == works+6);
+    assert(w.civ[0].money == money-48 && output(w,home).work == works+12);
 }
 
 void fisheries() {
@@ -678,10 +682,23 @@ void campaigns(int size, int samples) {
     std::cout << "Campaigns spotting opponents " << contacted << ", improving tiles " << developed << ", queuing";
     for (int u=0; u<Units; ++u) std::cout << " " << unitNames[u] << " " << trained[u];
     std::cout << "\n";
+    std::cout.flush();
     assert(developed == samples);
     // On larger worlds rivals should usually meet before the economic race ends.
     assert(contacted*4 >= samples*3);
-    for (int n:trained) assert(n > 0);
+    // A city now starts with two workers. Exercise replacement training
+    // after a loss rather than requiring redundant hires in every map pool.
+    for (int k=0;k<Units;++k) if(k!=Worker) assert(trained[k]>0);
+    World replacement;
+    start(replacement,35,1,2,1,false,1,size);
+    auto& town=replacement.tiles[replacement.home(0)];
+    town.workers=0;
+    town.built|=(1<<Mill)|(1<<Fort);
+    replacement.civ[0].focus=Science;
+    replacement.ap=0;
+    town.settlers=town.moved[Settler]=1;
+    computer(replacement);
+    assert(town.project==Workers);
     for (int end=0; end<=Legacy; ++end) {
         std::cout << wins[end] << " " << endings[end] << "\n";
         if (!size && end != Legacy) assert(endings[end] > 0);

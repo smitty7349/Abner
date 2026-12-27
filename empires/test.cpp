@@ -33,7 +33,7 @@ void order(World& w,Action a,int i,int j=0){
     if(!reason.empty())std::cerr<<"Order "<<a<<" ("<<i<<","<<j<<") failed: "<<reason<<std::endl;
     auto base=baseOrder(a);
     bool civic=base!=Research&&base!=Build&&base!=March&&base!=Assault&&base!=Delegate&&
-               base!=Rally&&base!=MoveWorker&&base!=MoveSettler&&base!=Pave&&base!=Improve&&base!=Assist&&base!=Special;
+               base!=Rally&&base!=MoveWorker&&base!=MoveSettler&&base!=Pave&&base!=Improve&&base!=Assist&&base!=Special&&base!=DeclineOffer;
     assert(reason.empty()&&w.ap==before-civic);
 }
 void blocked(World& w,Action a,int i,int j=0){
@@ -98,9 +98,9 @@ void openMarches(){
     auto& city=w.tiles[home];auto& edge=w.tiles[field];
     city.veteran=2;city.ready=Ranger;
     order(w,March,home,field);
-    assert(city.army==0&&city.owner==0&&city.workers==1&&!city.veteran&&city.ready==-1);
+    assert(city.army==0&&city.owner==0&&city.workers==2&&!city.veteran&&city.ready==-1);
     assert(edge.army==4&&troops(edge,Ranger)==1&&troops(edge,Scout)==1&&edge.veteran==2);
-    assert(readyCount(edge)==1&&readyCount(edge,Scout)==0&&readyCount(city,Worker)==1);
+    assert(readyCount(edge)==1&&readyCount(edge,Scout)==0&&readyCount(city,Worker)==2);
     blocked(w,March,home,field);
     order(w,MarchOne,field,home);assert(edge.army==3&&city.army==1);
     blocked(w,MarchReserve,field,home);
@@ -115,6 +115,7 @@ void openMarches(){
     w=opening();
     auto& unguarded=w.tiles[home];auto& raider=w.tiles[field];
     unguarded.army=0;unguarded.specialists={};unguarded.built=1<<Fort;
+    unguarded.workers=1; // A capture must not replenish the founding crew.
     raider.owner=1;raider.seen|=34;unguarded.seen|=34;raider.veteran=1;w.active=1;
     auto rng=w.rng;
     auto f=forecast(w,field,home);
@@ -149,7 +150,7 @@ void openMarches(){
 }
 
 void unitTurns(){
-    // Every opening guard and the worker can take a move even if civic
+    // Every opening guard and both workers can take a move even if civic
     // orders are gone. Arrivals cannot pull the home garrison along twice.
     auto w=opening();
     trainOfficers(w,0,9);
@@ -160,8 +161,10 @@ void unitTurns(){
     blocked(w,Muster,home);
     int guards=0;
     for(int n:nearTiles(home)){order(w,March,n,home);++guards;}
-    assert(guards>budget&&city.army==3+guards&&readyCount(city)==3&&readyCount(city,Worker)==1);
+    assert(guards>budget&&city.army==3+guards&&readyCount(city)==3&&readyCount(city,Worker)==2);
     order(w,MoveWorker,home,field);blocked(w,MoveWorker,field,home);
+    order(w,MoveWorker,home,field);blocked(w,MoveWorker,home,field);
+    assert(w.tiles[field].workers==2&&!readyCount(w.tiles[field],Worker));
     order(w,MarchReserve,home,field);
     assert(city.army==guards&&!deployable(city)&&w.tiles[field].army==3&&!readyCount(w.tiles[field]));
     blocked(w,MarchOne,field,home);blocked(w,Rally,home);
@@ -172,7 +175,7 @@ void unitTurns(){
     order(w,MarchOne,other,other+1);
     advance(w);
     assert(w.active==0&&w.ap==budget&&readyCount(city)==guards);
-    assert(readyCount(w.tiles[field])==3&&readyCount(w.tiles[field],Worker)==1);
+    assert(readyCount(w.tiles[field])==3&&readyCount(w.tiles[field],Worker)==2);
 
     // Holds suppress reminders but manual moves remain available. Newly
     // recruited troops of the same class should be used before held ones.
@@ -180,7 +183,7 @@ void unitTurns(){
     trainOfficers(split,0,6);
     auto& stack=split.tiles[home];
     assert(!holdPosition(split,other)&&!holdPosition(split,home,Tank)&&!holdPosition(split,N));
-    assert(holdPosition(split,home)&&!readyCount(stack)&&deployable(stack)==3&&readyCount(stack,Worker)==1);
+    assert(holdPosition(split,home)&&!readyCount(stack)&&deployable(stack)==3&&readyCount(stack,Worker)==2);
     assert(holdPosition(split,home,Scout)&&readyCount(stack)==1&&readyCount(stack,Ranger)==0);
     assert(holdPosition(split,home,Worker)&&!readyCount(stack,Worker));
     int raised=recruit(split,0);
@@ -192,12 +195,13 @@ void unitTurns(){
     assert(!deployable(split.tiles[field],Ranger)&&readyCount(split.tiles[field])==1);
     assert(act(split,March,home,field,Scout).empty()&&!holdPosition(split,home,Scout));
     order(split,MoveWorker,home,field);
-    assert(!stack.held[Worker]&&split.tiles[field].moved[Worker]==1);
+    assert(stack.held[Worker]==1&&split.tiles[field].moved[Worker]==1);
+    order(split,MoveWorker,home,field);
+    assert(!stack.held[Worker]&&split.tiles[field].moved[Worker]==2);
     advance(split);advance(split);
     assert(readyCount(stack,Infantry)==raised&&readyCount(split.tiles[field],Scout)==1);
 
     auto crew=opening();
-    crew.tiles[home].workers=2;
     crew.tiles[field].workers=1;
     crew.ap=0;
     order(crew,Pave,home,field);
@@ -220,7 +224,7 @@ void fortifiedGroups(){
     advance(w);advance(w);
     assert(readyCount(city,Ranger)==1&&!readyCount(city,Scout)&&readyCount(city)==2);
     assert(fortifyGroup(w,home,-1)&&!readyCount(city)&&deployable(city)==3);
-    assert(city.fortified==((1<<Infantry)|(1<<Scout)|(1<<Ranger))&&readyCount(city,Worker)==1);
+    assert(city.fortified==((1<<Infantry)|(1<<Scout)|(1<<Ranger))&&readyCount(city,Worker)==2);
     assert(fortifyGroup(w,home,-1)&&!city.fortified&&readyCount(city)==3);
 
     // Manual movement ends the standing order only for the departing class.
@@ -233,6 +237,7 @@ void fortifiedGroups(){
 void workerTurns(){
     auto w=opening();
     auto& city=w.tiles[home];
+    city.workers=1; // Track one worker's charges across movement.
     int east=home+1,west=home-1;
     auto& plot=w.tiles[east];plot.terrain=0;plot.resource=0;
     w.ap=0;
@@ -254,8 +259,9 @@ void workerTurns(){
 
     auto builder=opening();builder.ap=0;
     order(builder,Build,home,Farm);
-    for(int i=0;i<3;++i)order(builder,Assist,home,home);
-    assert(builder.tiles[home].works==9&&!buildsLeft(builder.tiles[home]));
+    for(int i=0;i<6;++i)order(builder,Assist,home,home);
+    assert(builder.tiles[home].works==18&&!buildsLeft(builder.tiles[home]));
+    assert(builder.tiles[home].builds[0]==3&&builder.tiles[home].builds[1]==3);
     blocked(builder,Assist,home,home);
     assert(!act(builder,Improve,home,Road,west).empty());
     order(builder,MoveWorker,home,west);
@@ -263,6 +269,7 @@ void workerTurns(){
 
     // Joining a fresh worker must preserve the incoming worker's spent charges.
     auto merged=opening();
+    merged.tiles[home].workers=1;
     merged.tiles[east].workers=1;
     assert(act(merged,Improve,home,Road,west).empty());
     order(merged,MoveWorker,home,east);
@@ -303,11 +310,11 @@ void workerAutomation(){
         auto plan=list.front();
         assert(plan.city==home&&plan.from==home&&distance(plan.to,home)==1&&plan.project==goal);
         assert(again.front().to==plan.to&&again.front().project==plan.project);
-        assert(trial.ap==3&&trial.civ[0].money==8&&readyCount(trial.tiles[home],Worker)==1);
-        assert(buildsLeft(trial.tiles[home])==3);
+        assert(trial.ap==3&&trial.civ[0].money==8&&readyCount(trial.tiles[home],Worker)==2);
+        assert(buildsLeft(trial.tiles[home])==6);
         assert(!trial.tiles[plan.to].improvement&&!trial.tiles[plan.to].workers);
         advance(trial);
-        assert(trial.tiles[plan.to].improvement==goal&&trial.tiles[plan.to].workers+trial.tiles[home].workers==1);
+        assert(trial.tiles[plan.to].improvement==goal&&trial.tiles[plan.to].workers+trial.tiles[home].workers==2);
         assert(workerPlans(trial).empty());
     }
     w.tiles[home].jobs=1;
@@ -328,6 +335,7 @@ void workerAutomation(){
     remote.tiles[home+7]={};remote.tiles[home+7].owner=0;remote.tiles[home+7].workers=1;
     assert(workerCity(remote,home+7)==home&&workerPlans(remote).empty());
     auto repeated=w;
+    repeated.tiles[home].workers=1; // One builder must take two turns to finish six farms.
     repeated.tiles[field].terrain=0;
     for(int n=1;n<=2;++n){
         repeated.ap=0;
@@ -348,10 +356,10 @@ void workerAutomation(){
     order(help,Build,home,Farm);
     int baseWork=output(help,home).work;
     auto assistance=workerPlans(help);
-    assert(assistance.size()==3);
+    assert(assistance.size()==6);
     for(auto p:assistance)assert(p.city==home&&p.project==NoWork);
     advance(help);
-    assert(help.tiles[home].works==baseWork+9);
+    assert(help.tiles[home].works==baseWork+18);
 
     // Each city may draw only its own workers and the national budget is shared.
     int town=home+3;
@@ -368,7 +376,7 @@ void workerAutomation(){
         assert(workerCity(w,p.from)==p.city);
         firstCount+=p.city==home;secondCount+=p.city==town;
     }
-    assert(firstCount==3&&secondCount>0&&secondCount<=3);
+    assert(firstCount==6&&secondCount>0&&secondCount<=3);
     w.civ[0].money=16;assert(workerPlans(w).size()==2);
     w.civ[0].money=8;assert(workerPlans(w).size()==1);
 }
@@ -481,7 +489,7 @@ void cityQueues(){
     assert(!enqueue(edit,home,Fort).empty());
     assert(cancelProject(edit,home,0).empty()&&line.project==Workers&&!line.works&&!line.has(Farm));
     order(edit,Rush,home);
-    assert(line.workers==2&&line.project==Scouts&&queueSize(line)==2&&!line.works);
+    assert(line.workers==3&&line.project==Scouts&&queueSize(line)==2&&!line.works);
 
     // Resume mid-project and finish all five jobs through normal hotseat
     // turns. The governor must not replace a player order at any handoff.
@@ -505,7 +513,7 @@ void cityQueues(){
         if(unit<0)assert(city.has(plan[k]));
         else assert(troops(city,unit)==expected&&city.ready==unit);
     }
-    assert(!city.project&&!city.works&&city.workers==2&&troops(city,Scout)==3);
+    assert(!city.project&&!city.works&&city.workers==3&&troops(city,Scout)==3);
     advance(game);advance(game);
     assert(city.project!=Idle);
 
@@ -674,7 +682,7 @@ void roadNetwork(){
     advance(w);advance(w);
     w.civ[0].money=36;
     order(w,Pave,home+4,home+8);
-    assert(w.civ[0].money==12&&w.tiles[home+8].workers==1&&!w.tiles[home].workers);
+    assert(w.civ[0].money==12&&w.tiles[home+8].workers==1&&w.tiles[home].workers==1);
     assert(w.tiles[home+1].paved&&w.tiles[home+1].improvement==Crops);
     blocked(w,MoveWorker,home+8,home);
     advance(w);advance(w);
@@ -716,7 +724,7 @@ void settlers(){
     assert(!act(w,Assault,home,other,Settler).empty());
     assert(!act(w,March,home,home+1,Settler).empty());
     order(w,MoveSettler,home,site);
-    assert(!city.settlers&&city.workers==1&&city.army==3&&!city.held[Settler]);
+    assert(!city.settlers&&city.workers==2&&city.army==3&&!city.held[Settler]);
     assert(camp.owner<0&&camp.side()==0&&camp.settlers==1&&!deployable(camp,Settler));
     blocked(w,MoveSettler,site,home);
     blocked(w,Settle,site);
@@ -725,8 +733,48 @@ void settlers(){
     w.civ[0].money=0;w.civ[0].ore=0;
     order(w,Settle,site);
     assert(camp.pop==1&&!camp.settlers&&!camp.moved[Settler]&&camp.district==-1&&towns(w,0)==2);
+    assert(camp.workers==2&&buildsLeft(camp)==6&&camp.army==3);
+    assert(troops(camp,Infantry)==1&&troops(camp,Ranger)==1&&troops(camp,Scout)==1);
     assert(!w.civ[0].money&&!w.civ[0].ore);
     blocked(w,Settle,site);
+}
+void foundingCrews(){
+    // The settlement preview and the actual grants use the founding nation's research.
+    for(int side=0;side<Players;++side)for(int third:{Scout,Gun,Tank})for(int terrain:{0,1,2}){
+        World w;start(w,51703,0,4,1,false,1);w.active=side;
+        auto& nation=w.civ[side];
+        if(third!=Scout)nation.tech|=(1<<Tools)|(1<<Steel);
+        if(third==Tank)nation.tech|=1<<Engines;
+        int site=w.home(side)+(side<2?3:-3);
+        auto& t=w.tiles[site];t={};t.owner=side;t.settlers=1;t.terrain=terrain;
+        sight(w);
+        auto preview=foundingCrew(nation,t);
+        order(w,Settle,site);
+        assert(t.workers==2&&readyCount(t,Worker)==2&&buildsLeft(t)==6);
+        assert(t.army==3&&readyCount(t)==3&&armyLimit(w,side)==3);
+        assert(troops(t,Infantry)==1&&troops(t,Ranger)==1&&troops(t,third)==1);
+        assert(preview.specialists==t.specialists&&preview.army==t.army&&preview.workers==t.workers);
+        blocked(w,Muster,site);
+    }
+    // One vacancy. Rough terrain favors a ranger over armor.
+    const int site=home+3;
+    for(int terrain:{0,1,2}){
+        auto w=opening();trainOfficers(w);
+        auto& t=w.tiles[site];t={};t.owner=0;t.settlers=1;t.terrain=terrain;
+        t.army=2;t.specialists[Scout-1]=2;t.fortified=1<<Scout;t.veteran=2;
+        order(w,Settle,site);
+        assert(t.army==3&&troops(t,Scout)==2&&troops(t,terrain?Ranger:Tank)==1);
+        assert(t.veteran==2&&t.fortified==(1<<Scout)&&readyCount(t)==1);
+    }
+    // An academy raises the cap, but founding must leave a larger party alone.
+    auto w=opening();trainOfficers(w);
+    auto& t=w.tiles[site];t={};t.owner=0;t.settlers=1;
+    t.workers=4;t.builds={3,2,1,0};t.moved[Worker]=1;t.held[Worker]=1;
+    t.army=5;t.specialists={1,1,0,0};t.held[Infantry]=2;t.moved[Scout]=1;
+    auto before=t;
+    order(w,Settle,site);
+    assert(t.army==5&&t.specialists==before.specialists&&t.workers==4&&t.builds==before.builds);
+    assert(t.moved==before.moved&&t.held==before.held&&readyCount(t)==2&&readyCount(t,Worker)==2);
 }
 World coastalVillage(int town){
     auto w=opening();
@@ -755,7 +803,7 @@ void coastalWorks(){
     assert(!act(w,Improve,town,Fishery,foreign).empty());
     assert(!act(w,Improve,town,Fishery,shore).empty());
     for(int project:{Crops,Quarry,Sawmill,Road})assert(!act(w,Improve,town,project,bay).empty());
-    assert(buildsLeft(city)==3&&c.money==115);
+    assert(buildsLeft(city)==6&&c.money==115);
     int food=output(w,town).food,capitalFood=output(w,home).food;
     auto automatic=w;
     automatic.tiles[shore].terrain=5;
@@ -767,13 +815,13 @@ void coastalWorks(){
     int planned=actions[0].to;
     assert(automatic.tiles[planned].improvement==NoWork&&automatic.tiles[planned].terrain==6);
     advance(automatic);
-    assert(automatic.tiles[planned].improvement==Fishery&&automatic.tiles[town].workers==1);
+    assert(automatic.tiles[planned].improvement==Fishery&&automatic.tiles[town].workers==2);
 
     assert(act(w,Improve,town,Fishery,bay).empty());
-    assert(sea.improvement==Fishery&&!sea.workers&&city.workers==1&&readyCount(city,Worker)==1);
+    assert(sea.improvement==Fishery&&!sea.workers&&city.workers==2&&readyCount(city,Worker)==2);
     assert(output(w,town).food==food+2&&output(w,home).food==capitalFood);
     assert(!act(w,Improve,town,Fishery,bay).empty());
-    assert(buildsLeft(city)==2&&c.money==107&&w.ap==3);
+    assert(buildsLeft(city)==5&&c.money==107&&w.ap==3);
 
     // The bay is friendly, but title cannot expand through water alone.
     c.culture=12;
@@ -913,8 +961,12 @@ void expansion(){
     assert(fortifyGroup(w,nearby,-1)&&w.tiles[nearby].army==1);
     order(w,March,nearby,edge);
     blocked(w,Muster,nearby);
+    assert(w.tiles[site].army==3&&w.tiles[site].workers==2);
+    blocked(w,Muster,site);
+    order(w,MarchReserve,site,nearby);
+    assert(w.tiles[site].army==1&&w.tiles[nearby].army==2);
     order(w,Muster,site);
-    assert(!w.tiles[nearby].army&&w.tiles[site].army==1+recruit(w,0));
+    assert(w.tiles[nearby].army==2&&w.tiles[site].army==1+recruit(w,0));
 }
 
 void cities(){
@@ -974,7 +1026,7 @@ void armyProgression(){
         auto& capitalTile=teams.tiles[teams.home(s)];
         assert(!teams.civ[s].officers&&armyLimit(teams,s)==3&&capitalTile.army==3);
         assert(troops(capitalTile,Infantry)==1&&troops(capitalTile,Scout)==1&&troops(capitalTile,Ranger)==1);
-        assert(capitalTile.workers==1&&recruit(teams,s)==2);
+        assert(capitalTile.workers==2&&buildsLeft(capitalTile)==6&&recruit(teams,s)==2);
         for(int k=0;k<Worker;++k)assert(batch(teams,s,k)==(k==Infantry?2:1));
         for(int i:nearTiles(teams.home(s)))assert(teams.tiles[i].owner==s&&teams.tiles[i].army==1);
     }
@@ -1103,7 +1155,7 @@ void fieldArmies(){
         }
         for(int side=0;side<4;++side){
             int h=w.home(side);auto& t=w.tiles[h];
-            assert(seen[h]&&land(w,side)==7&&capital(w,side)==h&&t.workers==1);
+            assert(seen[h]&&land(w,side)==7&&capital(w,side)==h&&t.workers==2);
             assert(t.army==3&&troops(t,Infantry)==1&&troops(t,Scout)==1&&troops(t,Ranger)==1);
             bool iron=false,grain=false,coast=false;
             for(int j:nearTiles(h)){
@@ -1132,7 +1184,7 @@ void fieldArmies(){
         g.terrain=work==Sawmill?1:work==Quarry?2:0;g.resource=0;
         auto previous=income(sample,0);int range=moveRange(sample,field,-1);
         order(sample,MoveWorker,home,field);
-        assert(g.workers==1&&g.army==1&&!sample.tiles[home].workers);
+        assert(g.workers==1&&g.army==1&&sample.tiles[home].workers==1);
         order(sample,Improve,field,work);blocked(sample,Improve,field,work);
         blocked(sample,MoveWorker,field,home);
         assert(g.improvement==work&&sample.civ[0].money==107);
@@ -1157,7 +1209,7 @@ void fieldArmies(){
         int qty=troops(a,k),army=a.army;
         assert(act(game,March,home,field,k).empty()&&a.army==army-qty);
         assert(troops(game.tiles[field],k)==qty+(k==Infantry));
-        assert(game.tiles[home].workers==1);
+        assert(game.tiles[home].workers==2);
         assert(readyCount(game.tiles[field])==1);
         advance(game);advance(game);
         order(game,Rally,home);
@@ -1191,7 +1243,7 @@ void fieldArmies(){
     battleResult(game,attack,true,50,100);
     assert(b.owner==0&&b.army==1&&troops(b,Scout)==1&&b.workers==1);
     assert(!deployable(b)&&!deployable(b,Worker)&&readyCount(a)==2);
-    assert(a.army==2&&troops(a,Scout)==0&&troops(a,Ranger)==1&&a.workers==1);
+    assert(a.army==2&&troops(a,Scout)==0&&troops(a,Ranger)==1&&a.workers==2);
     game=opening();
     trainOfficers(game,0,9);trainOfficers(game,1,6);
     auto strength=[&](int attackKind,int defendKind,int terrain=0,bool city=false){
@@ -1601,6 +1653,27 @@ void persistence(){
     assert(fs::create_directories(dir));
     auto one=dir/"one.sav",two=dir/"two.sav";
     {
+        auto w=opening();
+        const int site=home+3;
+        w.tiles[site-1]={};
+        auto& t=w.tiles[site];t={};t.owner=0;t.settlers=1;
+        t.army=1;t.specialists[Scout-1]=1;t.moved[Scout]=1;t.exploring=1<<Scout;
+        t.workers=1;t.builds[0]=2;t.held[Worker]=1;
+        sight(w);
+        order(w,Settle,site);
+        World copy;
+        assert(save(w,one.wstring())&&load(copy,one.wstring()));
+        const auto& town=copy.tiles[site];
+        assert(town.army==3&&town.exploring==(1<<Scout)&&town.moved[Scout]==1&&readyCount(town)==2);
+        assert(town.workers==2&&town.builds[0]==2&&town.builds[1]==0&&buildsLeft(town)==4);
+        assert(town.held[Worker]==1&&readyCount(town,Worker)==1);
+        order(copy,MoveWorker,site,site-1);
+        order(copy,MarchOne,site,site-1);
+        World resumed;
+        assert(save(copy,two.wstring())&&load(resumed,two.wstring()));
+        assert(resumed.tiles[site].army==2&&resumed.tiles[site].workers==1);
+    }
+    {
         auto w=opening(4);
         auto& city=w.tiles[home];
         auto& enemy=w.tiles[home+1];
@@ -1900,13 +1973,27 @@ void persistence(){
 #include "tactics_test.inl"
 #include "exploration_test.inl"
 #include "race_test.inl"
+#include "borders_test.inl"
+#include "storage7_test.inl"
+#include "supply_test.inl"
 #include "settlement.inl"
 #include "settlement_test.inl"
 int main(int argc,char** argv){
     tacticsChecks();
     explorationTests();
     raceTests();
+    borderTests();
+    storage7Tests();
+    supplyTests();
+    foundingCrews();
     settlementTests();
+    if(argc>=7){
+        World imported;
+        assert(load(imported,fs::path(argv[6]).wstring()));
+        for(const auto& row:imported.links)for(const auto& treaty:row)assert(!treaty.open&&treaty.offer!=3);
+        for(const auto& tile:imported.tiles)assert(!tile.has(Bank)&&!tile.has(Factory));
+        std::cout<<"Imported 1.5 campaign with closed borders.\n";
+    }
     if(argc>=6){
         World imported;
         assert(load(imported,fs::path(argv[5]).wstring()));

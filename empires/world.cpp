@@ -30,7 +30,9 @@ const Item projects[Projects]={
     {"Artillery","Crush cities and tanks. Keep a defensive escort.",30,Steel},
     {"Workers","Three builds and one move. Improve tiles or help city construction.",15,-1},
     {"Settler","Found a city on owned land at least 3 hexes from another city.",32,-1},
-    {"Military academy","Army cap 6 nationwide, 9 with Steel, 12 with Engines",48,Writing}
+    {"Military academy","Army cap 6 nationwide, 9 with Steel, 12 with Engines",48,Writing},
+    {"Bank","+8 credits per turn, in addition to the Exchange",58,Banking},
+    {"Factory","+7 work per turn for construction and training",78,Engines}
 };
 const Item techs[TechCount]={
     {"Irrigation","Residences and +1 food per city",32,-1},
@@ -39,9 +41,9 @@ const Item techs[TechCount]={
     {"Navigation","Ports, remote coastal marches",68,Irrigation},
     {"Steel","Artillery and stronger infantry",98,Tools},
     {"Philosophy","Councils, sanctuaries and pacts",110,Writing},
-    {"Banking","Exchanges and richer trade",130,Writing},
+    {"Banking","Banks, Exchanges and +4 credits per trade route",130,Writing},
     {"Electricity","Power grids and +1 order",230,Steel},
-    {"Engines","Tanks and longer marches",230,Steel},
+    {"Engines","Factories, tanks and longer marches",230,Steel},
     {"Computing","Espionage and +3 science per city",360,Electricity},
     {"Rocketry","Build the orbital station",470,Engines},
     {"Fusion","Unlock the lunar base and colony",650,Computing},
@@ -320,7 +322,7 @@ int price(const World& w,const Tile& t){return max(0,(workCost(w,t.project)-t.wo
 static int routes(const World& w,int s){
     int n=0;for(int i=0;i<w.players;++i)n+=w.links[s][i].trade>0;return n;
 }
-Yield output(const World& w,int i){
+static Yield localOutput(const World& w,int i){
     auto& t=w.tiles[i];int s=t.owner;
     if(s<0)return {};
     auto& c=w.civ[s];
@@ -351,8 +353,8 @@ Yield output(const World& w,int i){
     }
     y.food=3+provisions+2*farms+(t.terrain==0)+2*(t.resource==1)+min(3,fields)+(s==1)+(c.faith==1)*2+
         c.knows(Irrigation)+(active?3*t.has(Farm)+2*t.has(Harbor):0)-t.pop/2;
-    y.work=2+2*lumber+t.pop/2+min(3,industry)+(c.govt==1)*2+(s==2)+(active?4*t.has(Mill)+5*t.has(Grid):0);
-    y.money=t.pop*(1+c.tax)/2+1+(s==0)+(c.faith==3)*2+(active?(5+2*routes(w,s))*t.has(Market)+6*t.has(Harbor):0);
+    y.work=2+2*lumber+t.pop/2+min(3,industry)+(c.govt==1)*2+(s==2)+(active?4*t.has(Mill)+5*t.has(Grid)+7*t.has(Factory):0);
+    y.money=t.pop*(1+c.tax)/2+1+(s==0)+(c.faith==3)*2+(active?(5+2*routes(w,s))*t.has(Market)+6*t.has(Harbor)+8*t.has(Bank):0);
     y.science+=2+t.pop/3+(s==3)*2+(c.faith==2)*2+3*c.knows(Computing)+(active?(6+rare)*t.has(School)+3*t.has(Grid):0);
     y.culture+=1+(c.govt==2)*2+(active?5*t.has(Temple):0);
     y.ore+=active&&t.has(Mill);
@@ -368,11 +370,21 @@ Yield output(const World& w,int i){
     if(t.loyalty<35){y.work/=2;y.money/=2;y.science/=2;}
     return y;
 }
+#include "road_aid.inl"
+Yield output(const World& w,int i){
+    auto y=localOutput(w,i);
+    if(w.tiles[i].pop&&w.tiles[i].owner>=0){
+        auto aid=roadPlan(w,w.tiles[i].owner)[i];
+        y.food+=aid.food;y.work+=aid.work;
+    }
+    return y;
+}
 Yield income(const World& w,int s){
     auto& c=w.civ[s];int upkeep=0;
     Yield y{0,0,4+routes(w,s)*(8+4*c.knows(Banking)),1+int(c.knows(Tools))+5*(c.stage>=2),2+8*(c.stage>=1),0};
     for(int i=0;i<N;++i)if(w.tiles[i].side()==s){
-        auto a=output(w,i);const auto& g=w.tiles[i];
+        // Domestic transfers cancel out in the national totals.
+        auto a=localOutput(w,i);const auto& g=w.tiles[i];
         upkeep+=g.army+2*troops(g,Tank)+troops(g,Gun);
         y.food+=a.food;y.work+=a.work;y.money+=a.money;y.ore+=a.ore;y.science+=a.science;y.culture+=a.culture;
     }
@@ -385,13 +397,14 @@ void start(World& w,int seed,int climate,int players,int humans,bool teams,int d
     generate(w);
     for(int s=0;s<w.players;++s){
         auto& t=w.tiles[w.home(s)];
-        t.owner=s;t.pop=3;t.army=3;t.specialists={1,1,0,0};t.workers=1;t.name=s;t.loyalty=83;
+        t.owner=s;t.pop=3;t.name=s;t.loyalty=83;
+        t=foundingCrew(w.civ[s],t);
         for(int j:nearTiles(w.home(s)))if(w.tiles[j].terrain!=6&&w.tiles[j].owner<0){
             w.tiles[j].owner=s;w.tiles[j].army=1;w.tiles[j].district=w.home(s);
         }
         for(int j=0;j<N;++j)if(w.inside(j)&&distance(w.home(s),j)<=5)w.tiles[j].seen|=mask(w,s);
         w.civ[s].focus=int(roll(w,6));w.civ[s].research=s==2?Tools:s==3?Writing:Irrigation;
-        notify(w,s,cityName(t)+" founded. Select a worker or a troop type, then right-click a destination.");
+        notify(w,s,cityName(t)+" founded with 2 workers and 3 troops. Press F for city works.");
     }
     sight(w);
 }
@@ -407,8 +420,16 @@ bool roadLink(const World& w,int i,int j){
     auto& a=w.tiles[i];auto& b=w.tiles[j];
     return (a.road()&&(b.road()||b.pop))||(a.pop&&b.road());
 }
-// Bucketed shortest paths, in half steps. A hostile tile can end a march,
-// never act as a corridor. Civilians can cross unclaimed ground and stop to buy it.
+// Transit never changes the title or lets guests end a move inside a country.
+// Troops can also end a route on a closed border to review an explicit assault.
+static bool passage(const World& w,int at,bool civilian){
+    const auto& t=w.tiles[at];
+    if(t.openLand()||t.side()==w.active||(!civilian&&w.ally(w.active,t.side())))return true;
+    if(t.owner<0||t.pop||t.army||t.workers||t.settlers||!visible(w,w.active,at))return false;
+    const auto& link=w.links[w.active][t.owner];
+    return link.open||(!civilian&&link.war);
+}
+// Bucketed shortest paths, in half steps.
 Routes::Routes(const World& w,int start,int range,bool worker,int stop){
     if(!w.inside(start)||w.tiles[start].side()!=w.active||range<=0)return;
     int budget=2*min(range,N);
@@ -418,12 +439,11 @@ Routes::Routes(const World& w,int start,int range,bool worker,int stop){
     for(int spent=0;spent<budget;++spent)for(int from:buckets[spent]){
         if(cost[from]!=spent)continue;
         if(from==stop)return;
-        const auto& here=w.tiles[from];
-        if(!w.ally(w.active,here.side())&&!here.openLand())continue;
+        if(!passage(w,from,worker))continue;
         for(int to:nearTiles(from)){
             if(!w.inside(to)||to==start)continue;
             const auto& next=w.tiles[to];
-            if(worker&&next.side()!=w.active&&!next.openLand())continue;
+            if(worker&&!passage(w,to,true))continue;
             if(!visible(w,w.active,to)&&next.side()!=w.active&&!next.openLand())continue;
             if(next.terrain==6)continue;
             int step=spent+(roadLink(w,from,to)?1:2);
@@ -702,12 +722,15 @@ string check(const World& w,Action request,int i,int j,int kind,const Routes* pr
         if(i>(a==Taxes?2:3)||i==old)return "Current policy";
         return a==Taxes?"":missing(c,a==Government?Philosophy:Writing);
     }
-    if(a>=Trade&&a<=Sabotage){
+    if((a>=Trade&&a<=Sabotage)||a==DeclareWar||a==OpenBorders||a==DeclineOffer){
         if(i>=w.players||i==s||!towns(w,i))return "No foreign capital";
         const auto& link=w.links[s][i];
         if(a!=Aid&&w.ally(i,s))return "Permanent ally";
-        if(a==Trade||a==Peace){
-            if(a==Trade&&link.war)return "Make peace before reopening trade";
+        const int incoming=w.links[i][s].offer;
+        if(a==DeclareWar)return link.war?"Already at war":link.peace?"Peace pact active":"";
+        if(a==DeclineOffer)return incoming||link.offer?"":"No proposal";
+        if(a==Trade||a==Peace||a==OpenBorders){
+            if(a!=Peace&&link.war)return "Make peace before reopening trade";
             if(a==Peace&&link.war){
                 int elapsed=w.round-link.warStart;
                 if(elapsed<truceDelay)return "Talks open in round "+to_string(link.warStart+truceDelay);
@@ -718,10 +741,12 @@ string check(const World& w,Action request,int i,int j,int kind,const Routes* pr
                 return "";
             }
             if(link.embargo)return "Under embargo";
-            if(a==Peace&&!c.knows(Philosophy)&&w.links[i][s].offer!=2)return "Requires Philosophy";
-            if(a==Trade?link.trade:link.peace)return "Treaty active";
-            if(w.human(i)&&link.offer==(a==Trade?1:2))return "Proposal sent";
-            if(!w.human(i)&&link.opinion<(a==Peace?3:-10))return "Send aid to improve relations";
+            if(a==Peace&&!c.knows(Philosophy)&&incoming!=2)return "Requires Philosophy";
+            if(a==Trade?link.trade:a==Peace?link.peace:link.open)return "Treaty active";
+            int terms=a==Trade?1:a==Peace?2:3;
+            if(incoming==terms)return "";
+            if(w.human(i)&&link.offer==terms)return "Proposal sent";
+            if(!w.human(i)&&link.opinion<(a==Peace?3:a==Trade?-10:0))return "Send aid to improve relations";
             return "";
         }
         if(a==Aid)return cost(c,35);
@@ -763,7 +788,7 @@ string check(const World& w,Action request,int i,int j,int kind,const Routes* pr
         int site=a==Assist?j:kind<0?i:kind;
         if(!w.inside(site)||distance(i,site)>1)return "Workers can reach their tile and its neighbors";
         if(a==Improve)return siteRule(w,site,j);
-        if(b.owner!=s||!b.pop||b.damage||b.project<=Idle||(b.project>=Army&&b.project!=WarCollege))return "Start a city building first";
+        if(b.owner!=s||!b.pop||b.damage||b.project<=Idle||(b.project>=Army&&b.project<WarCollege))return "Start a city building first";
         return "";
     }
     if(a==AdvanceLine||a==March||a==MoveWorker||a==MoveSettler||a==Pave||a==Assault||a==Delegate||a==Convert){
@@ -789,7 +814,7 @@ string check(const World& w,Action request,int i,int j,int kind,const Routes* pr
             if(!sentCount(t,kind,request))return "Release Ctrl to move the last guard";
         }
         if(worker||a==March){
-            if(worker&&b.side()!=s&&!b.openLand())return "Cannot enter rival territory";
+            if(worker&&b.side()!=s&&!b.openLand())return "Stop outside foreign land. D negotiates passage.";
             if(a==March&&b.owner!=s){
                 if(!b.openLand()&&!visible(w,s,j))return "Scout the target first";
                 if(b.camp!=s&&!b.openLand())return "Another nation holds this tile";
@@ -812,7 +837,7 @@ string check(const World& w,Action request,int i,int j,int kind,const Routes* pr
             if(!preview&&distance(i,j)>2*range)return "Out of reach. Move closer or use linked roads";
             std::vector<int> path;
             bool reached=preview?preview->previous[j]!=0:!(path=marchPath(w,i,j,range,worker)).empty();
-            if(!reached)return worker?"Use a route through friendly or neutral land":"No clear route in range. Move closer or scout";
+            if(!reached)return "No clear route. Move closer, scout or negotiate passage (D).";
             if(a==AdvanceLine){
                 if(preview)path=preview->path(j);
                 for(int h:path)if(w.tiles[h].owner!=s&&!visible(w,s,h))return "Survey the route before buying distant land";
@@ -864,6 +889,28 @@ static int power(const Ranks& own,const Ranks& foe,const Tile& field,bool attack
     int armor=min(own[Tank],foe[Ranger])-(rough?3*own[Tank]:0);
     int guns=5*min(own[Gun],foe[Tank])+(attack&&field.pop?5*own[Gun]:0);
     return base+riders+archers+armor+guns;
+}
+Tile foundingCrew(const Nation& nation,Tile site){
+    // Fill vacancies only. A worker who came with the settler keeps spent builds.
+    while(site.workers<2)site.builds[site.workers++]=0;
+    // Rank distinct unlocked types by combined attack and defense on this ground.
+    // No assumed enemy, siege target or veteran bonus. Ties follow roster order.
+    Tile field;
+    field.terrain=site.terrain;
+    while(site.army<3){
+        int best=-1,score=-1;
+        for(int k=0;k<Worker;++k){
+            if(troops(site,k)||!meets(nation,projects[training[k]].need))continue;
+            Ranks one{};
+            one[k]=1;
+            int rating=power(one,{},field,true)+power(one,{},field,false);
+            if(rating>score){best=k;score=rating;}
+        }
+        if(best<0)break;
+        ++site.army;
+        if(best!=Infantry)++site.specialists[best-1];
+    }
+    return site;
 }
 static int trained(int strength,bool active){
     return active?strength+max(1,(strength+2)/5):strength;
@@ -1040,19 +1087,31 @@ string act(World& w,Action request,int i,int j,int kind){
         c.money-=8;
         for(int k=0;k<N;++k)if(w.inside(k)&&distance(i,k)<=3)w.tiles[k].seen|=mask(w,s)|(1<<(s+8));
         break;
-    case Trade:case Peace:case Aid:case Sanction:case Spy:case Sabotage:{
+    case DeclareWar:hostilities(w,s,i);break;
+    case DeclineOffer:{
         auto& p=w.links[s][i];auto& q=w.links[i][s];
-        if(a==Trade||a==Peace){
-            int treaty=a==Trade?1:2;
+        bool decline=q.offer!=0;
+        p.offer=q.offer=0;
+        notify(w,i,string(nations[s])+(decline?" declined your proposal.":" withdrew their proposal."));
+        notify(w,s,decline?"Offer declined.":"Proposal withdrawn.");
+        break;
+    }
+    case OpenBorders:case Trade:case Peace:case Aid:case Sanction:case Spy:case Sabotage:{
+        auto& p=w.links[s][i];auto& q=w.links[i][s];
+        if(a==Trade||a==Peace||a==OpenBorders){
+            int treaty=a==Trade?1:a==Peace?2:3;
+            string agreement=a==Trade?"Trade route":a==Peace?"Peace pact":"Trade + open borders";
             if(w.human(i)&&q.offer!=treaty){
-                p.offer=treaty;
-                notify(w,i,string(nations[s])+" proposes "+(a==Trade?"trade":"peace")+". Accept in Relations.");
-                notify(w,s,"Proposal sent to "+string(nations[i])+".");
+                bool counter=q.offer!=0;
+                p.offer=treaty;q.offer=0;
+                notify(w,i,string(nations[s])+(counter?" counters with ":" proposes ")+agreement+". Press D to respond.");
+                notify(w,s,string(counter?"Counteroffer":"Proposal")+" sent to "+nations[i]+".");
                 break;
             }
             p.offer=q.offer=0;
-            if(a==Trade){
+            if(a!=Peace){
                 p.trade=q.trade=10;
+                if(a==OpenBorders)p.open=q.open=10;
                 // Exchange port locations but keep the partner's army under fog.
                 w.tiles[capital(w,i)].seen|=mask(w,s);
                 w.tiles[capital(w,s)].seen|=mask(w,i);
@@ -1062,14 +1121,13 @@ string act(World& w,Action request,int i,int j,int kind){
                 p.war=q.war=false;p.warStart=q.warStart=0;
             }
             p.opinion=q.opinion=min(50,p.opinion+4);
-            string agreement=a==Trade?"Trade route":"Peace pact";
             notify(w,s,agreement+" with "+nations[i]+".");notify(w,i,agreement+" with "+nations[s]+".");
         }else if(a==Aid){
             c.money-=35;w.civ[i].money+=35;p.opinion=q.opinion=min(50,p.opinion+12);
             if(!w.ally(s,i))c.favor+=2;
             notify(w,i,string(nations[s])+" sent 35 credits.");
         }else if(a==Sanction){
-            p.trade=q.trade=p.offer=q.offer=0;p.embargo=q.embargo=6;
+            p.open=q.open=p.trade=q.trade=p.offer=q.offer=0;p.embargo=q.embargo=6;
             provoke(w,i,a);
             notify(w,i,string(nations[s])+" imposed a six-round embargo.");
         }else if(a==Spy){
@@ -1131,6 +1189,7 @@ string act(World& w,Action request,int i,int j,int kind){
         --t.settlers;t.moved[Settler]=min(t.settlers,t.moved[Settler]);
         t.held[Settler]=min(t.held[Settler],deployable(t,Settler));
         t.district=-1;t.pop=1;t.loyalty=72;t.improvement=NoWork;t.paved=false;
+        t=foundingCrew(c,t);
         t.name=s;
         for(auto& q:w.tiles)if(&q!=&t&&q.pop&&q.name%4==s)t.name=max(t.name,q.name+4);
         for(int k:nearTiles(i)){
@@ -1139,7 +1198,8 @@ string act(World& w,Action request,int i,int j,int kind){
             if(n.openLand()||(n.owner<0&&n.terrain==6)){n.owner=s;n.district=i;}
             else if(n.owner==s&&n.terrain==6)n.district=i;
         }
-        notify(w,s,cityName(t)+" joined your nation.");sight(w);break;
+        notify(w,s,cityName(t)+" founded with "+to_string(t.workers)+" workers and "+to_string(t.army)+" troops. Press F for city works.");
+        sight(w);break;
     }
     case March:
         transfer(w,t,b,kind,request);
@@ -1315,11 +1375,20 @@ static void turn(World& w,int s){
                 if(!t.project&&check(w,Build,i,id).empty())t.project=id;
             };
             if(t.pop>=capacity(t)-1||t.loyalty<40)choose(House);
-            if(t.pop>=capacity(t)-1||output(w,i).food<=0)choose(Farm);
+            if(t.pop>=capacity(t)-1||localOutput(w,i).food<=0)choose(Farm);
             if(t.army<=2)choose(Fort);
-            for(int id:{Mill,School,WarCollege,Grid,Market,Harbor,Temple,House,Farm,Fort})choose(id);
+            for(int id:{Mill,School,WarCollege,Factory,Grid,Market,Bank,Harbor,Temple,House,Farm,Fort})choose(id);
         }
-        auto y=output(w,i);t.food+=y.food;
+    }
+    // Freeze transfers once, after governor orders and before any city grows,
+    // finishes production or revolts. No re-export of another city's aid.
+    const auto plan=roadPlan(w,s);
+    for(int i=0;i<N;++i){
+        auto& t=w.tiles[i];
+        if(t.owner!=s||!t.pop)continue;
+        auto y=localOutput(w,i);
+        y.food+=plan[i].food;y.work+=plan[i].work;
+        t.food+=y.food;
         if(t.food>=growth(t)){
             if(t.pop<capacity(t)){t.food-=growth(t);++t.pop;}
             else t.food=growth(t);
@@ -1355,6 +1424,7 @@ static void season(World& w){
         if(p.war&&w.round==p.warStart+truceDelay)notify(w,i,"Peace talks open with "+string(nations[j])+". Press D to negotiate.");
         if(p.war&&w.round==p.warStart+warFatigue&&!w.human(j))notify(w,i,string(nations[j])+" will accept a truce. Press D to end the war.");
         if(p.trade){--p.trade;p.opinion=min(50,p.opinion+1);}
+        if(p.open&&!--p.open)notify(w,i,"Borders closed with "+string(nations[j])+". Press D to renew trade and passage.");
         if(p.peace)--p.peace;
         if(p.intel)--p.intel;
         if(p.embargo)--p.embargo;

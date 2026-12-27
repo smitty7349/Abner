@@ -280,6 +280,10 @@ void Client::mapOrders(int hovered){
             }else routeHint+="    /    "+num(sent)+" moving";
             if(sent==origin.army&&origin.owner==w.active)routeHint+=origin.pop?"    /    Leaves city exposed":"    /    Leaves tile exposed";
         }
+        for(int at:path)if(at!=end&&w.tiles[at].owner>=0&&!w.ally(w.active,w.tiles[at].owner)){
+            routeHint=string(w.links[w.active][w.tiles[at].owner].open?"Open borders":"War passage")+"    /    "+routeHint;
+            break;
+        }
         if(end!=i)routeHint+="    /    Continue next turn";
         else if(port)routeHint+="    /    Port transfer";
         else routeHint+="    /    "+num(reach.cost[end]/2)+(reach.cost[end]%2?".5":"")+" of "+num(range)+" steps";
@@ -459,11 +463,25 @@ void Client::inspector(){
             hits.push_back({r,owned&&n?Fn([=]{selectKind(k);}):Fn{},owned?num(k+1)+"   "+hint:hint});
         }
     }
+    auto foundingPreview=[&](float y){
+        Tile city=foundingCrew(w.civ[s],t);
+        city.pop=1;
+        string roster;
+        for(int kind=0;kind<Worker;++kind)if(int n=troops(city,kind)){
+            if(!roster.empty())roster+="  /  ";
+            if(n>1)roster+=num(n)+" ";
+            roster+=n==1?singleNames[kind]:unitNames[kind];
+        }
+        text(l,y,294,num(city.workers)+" workers    "+num(city.army)+" troops    "+num(positionDefense(w,city))+" DEF",16,mint,1);
+        text(l,y+14,294,roster,14,paper,0,0,37);
+        text(l,y+51,294,settlementHint(w,i)+(t.improvement?" / Replaces improvement":""),15,muted,0,0,53);
+    };
     if(current&&t.owner<0&&!t.pop&&(t.openLand()||t.camp==s)){
         float top=t.camp==s?393.f:229.f;
         const char* camp=t.exploring?"Exploring":t.fortified?"Fortified":"Your camp";
         text(l,top,294,t.camp==s?string(camp)+"   /   Neutral land":"Neutral land",18,gold,1);
-        text(l,top+27,294,t.camp==s&&t.settlers?settlementHint(w,i):t.camp==s?"Move on freely or acquire this hex for its resources and building rights.":"Acquire a border tile or send troops to stake out a distant site. Marching alone leaves the land neutral.",16,muted,0,0,108);
+        if(t.camp==s&&t.settlers)foundingPreview(top+28);
+        else text(l,top+27,294,t.camp==s?"Move on freely or acquire this hex for its resources and building rights.":"Acquire a border tile or send troops to stake out a distant site. Marching alone leaves the land neutral.",16,muted,0,0,108);
         action({l,top+140,294,46},"Buy land    L     /    12 credits",BuyLand,i,0,1,"Take ownership without moving your army.");
         action({l,top+197,294,46},"Influence    I     /    10 culture",InfluenceLand,i,0,2,"Expand peacefully by spending culture.");
         int recipient=closestCity(w,i,s);
@@ -474,7 +492,16 @@ void Client::inspector(){
         return;
     }
     if(!owned){
-        text(l,395,292,current?(t.camp>=0?string(nations[t.camp])+" troops on neutral land. Taking their camp by force is an act of war.":"Select your troops and right-click here to review an attack."):"Outside your sight. Survey to reveal nearby troops and terrain.",17,muted,0,0,115);
+        string crossing="Outside your sight. Survey to reveal nearby troops and terrain.";
+        if(current&&t.side()>=0){
+            const auto& p=w.links[s][t.side()];
+            if(w.ally(s,t.side()))crossing="Permanent ally. Troops may pass through.";
+            else if(t.camp>=0)crossing="A rival camp blocks this tile. Taking it by force is an act of war.";
+            else if(p.open)crossing="Open borders for "+num(p.open)+" rounds. Aim beyond empty fields to pass through. An attack cancels the agreement.";
+            else if(p.war)crossing="At war. Troops can cross empty fields or right-click here to review an attack.";
+            else crossing="Closed border. Press D to propose trade with passage. Ordinary trade alone keeps borders closed.";
+        }
+        text(l,395,292,crossing,17,muted,0,0,115);
         action({l,520,294,44},"Survey area    8 cr",Survey,i);
         button({l,580,294,44},"Return to capital    H",[&]{focus(capital(w,w.active));});
         return;
@@ -502,8 +529,8 @@ void Client::inspector(){
     line(l,411,1414,411);
     if(!t.pop){
         if(t.settlers&&detachment==Settler){
-            text(l,446,294,"Settlement site",22,paper,2);
-            text(l,476,293,settlementHint(w,i)+(t.improvement?". Replaces this improvement.":""),16,muted,0,0,96);
+            text(l,432,294,"Founding party",18,paper,2);
+            foundingPreview(460);
         }else if(t.workers&&!t.paved){
             text(l,438,295,"Worker projects    /    8 cr",17,paper,1);
             for(int k=Crops;k<=Road;++k){
@@ -531,7 +558,12 @@ void Client::inspector(){
     meter(l,459,294,t.food,growth(t),mint);
     string growthInfo=num(t.food)+" / "+num(growth(t))+" food. "+(t.pop>=capacity(t)?"Build housing to grow.":y.food>0?"Growth in "+num(max(1,(growth(t)-t.food+y.food-1)/y.food))+" turns at current output.":"No surplus. Add farms or request food.");
     hits.push_back({{l,420,294,49},nullptr,growthInfo});
-    text(l,483,295,"Food "+sign(y.food)+"     Work "+sign(y.work)+"     Science "+sign(y.science),15,muted,1);
+    text(l,481,295,"Food "+sign(y.food)+"   Work "+sign(y.work)+"   Credits "+sign(y.money)+"   Sci "+sign(y.science),14,muted,1);
+    const auto aid=roadPlan(w,s)[i];
+    if(aid.partners){
+        text(l,501,295,"Road aid    "+sign(aid.food)+" food    "+sign(aid.work)+" work",14,mint,1);
+        hits.push_back({{l,489,295,21},nullptr,"Already included above. Press F for supply routes. Positive numbers arrive here, negative numbers go to other cities."});
+    }
     int turns=t.project?(workCost(w,t.project)-t.works+max(y.work,1)-1)/max(1,y.work):0;
     text(l,524,178,t.project?string(projects[t.project].name)+"   "+num(queueSize(t))+"/5":"Choose a project",16,paper,1);
     int trainee=trainedKind(t.project),missing=deploymentShortfall(w,i);

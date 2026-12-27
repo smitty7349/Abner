@@ -13,7 +13,22 @@ constexpr unsigned colors[]={0x54e4dd,0xffbf57,0xff7868,0xb6a4ff};
 constexpr const char* nations[]={"Tideborn","Verdant","Dominion","Meridian"};
 constexpr const char* terrainNames[]={"Grassland","Forest","Highlands","Dunes","Coast","Tundra","Ocean"};
 constexpr const char* resourceNames[]={"","Grain","Iron","Relics","Rare earths"};
-enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Settlers, WarCollege, Bank, Factory, Projects };
+enum Project { Idle, Farm, Mill, Market, School, Fort, Temple, House, Harbor, Grid, Army, Station, Moon, Colony, Scouts, Rangers, Tanks, Guns, Workers, Settlers, WarCollege, Bank, Factory, Shelter, WeatherNet,
+    Garden, ExchangeHall, University, Institute, Bastion, Citadel, Cathedral, Monument,
+    DeepHarbor, NavalStation, Barracks, Garrison, ClimateLab, Airstrip, Airbase, AirCommand, PatrolBoat, Fighters, Bombers, Projects };
+constexpr int buildingLines[][3]={
+    {Farm,House,Garden}, {Mill,Factory,Grid}, {Market,Bank,ExchangeHall},
+    {School,University,Institute}, {Fort,Bastion,Citadel}, {Temple,Cathedral,Monument},
+    {Harbor,DeepHarbor,NavalStation}, {Barracks,Garrison,WarCollege}, {Shelter,WeatherNet,ClimateLab},
+    {Airstrip,Airbase,AirCommand}
+};
+constexpr int projectPrerequisite(int p){
+    if(p==PatrolBoat)return NavalStation;
+    if(p==Fighters||p==Bombers)return Airbase;
+    for(auto& line:buildingLines)for(int k=1;k<3;++k)if(line[k]==p)return line[k-1];
+    return Idle;
+}
+constexpr uint64_t buildingBit(int p){return uint64_t{1}<<p;}
 enum Tech { Irrigation, Tools, Writing, Sailing, Steel, Philosophy, Banking, Electricity, Engines, Computing, Rocketry, Fusion, Stars, TechCount };
 enum Action { Claim, Settle, March, Assault, Delegate, Muster, Festival, Build, Research, Trade, Peace, Aid, Sanction, Spy, Sabotage, Government, Belief, Taxes, Rally, Survey, Convert, Rush, Repair, Workforce, MoveWorker, Improve, AdvanceLine,
     MarchReserve, AdvanceReserve, AssaultReserve, DelegateReserve, MarchOne, AssaultOne, DelegateOne, Pave, BuyLand, InfluenceLand, MoveSettler, Assist, Special, SendFood, DeclareWar, OpenBorders, DeclineOffer };
@@ -37,8 +52,8 @@ inline bool usesCivicOrder(Action request){
     }
 }
 enum Unit { Infantry, Scout, Ranger, Tank, Gun, Worker, Settler, Units };
-constexpr const char* unitNames[]={"Infantry","Scouts","Rangers","Tanks","Artillery","Workers","Settlers"};
-constexpr const char* singleNames[]={"Infantry","Scout","Ranger","Tank","Artillery","Worker","Settler"};
+constexpr const char* unitNames[]={"Infantry","Scouts","Archers","Tanks","Artillery","Workers","Settlers"};
+constexpr const char* singleNames[]={"Infantry","Scout","Archer","Tank","Artillery","Worker","Settler"};
 // Open-ground ratings before matchups, terrain and command bonuses.
 constexpr int unitAttack[]={3,3,4,8,4,0,0};
 constexpr int unitDefense[]={4,2,3,6,2,0,0};
@@ -47,9 +62,9 @@ constexpr const char* skills[]={"Entrench","Recon","Forage","Screen","Bombard"};
 constexpr const char* skillHelp[]={
     "Dig in for +2 defense per infantry here, up to +10 until your next turn.",
     "Reveal all tiles within 5 hexes until your turn ends.",
-    "Supply the nearest city with 2 food per ranger, up to 6, on grass, forest or coast.",
+    "Fire at range 2, or 3 with Steel. Shift+Q for 2 food per archer on grass, forest or coast.",
     "Give adjacent friendly armies +3 defense per tank, up to +10 until your next turn.",
-    "In an attack review, shell an army within 2 hexes. Cannot capture or destroy its last defender."
+    "Shell without moving. Range 3, 4 with Engines, 5 with Computing. Leave one defender."
 };
 enum Improvement { NoWork, Crops, Quarry, Sawmill, Road, Fishery };
 constexpr const char* workNames[]={"Open land","Farm","Mine","Sawmill","Road","Fishery"};
@@ -62,6 +77,8 @@ struct Tile {
     int jobs=0,mined=0;
     // Infantry fill the remaining military ranks. Civilians never count as guards.
     std::array<int,4> specialists{}; // Scout through Gun
+    // Military academy training follows its soldiers through mixed formations.
+    std::array<int,Worker> graduates{},movedGrads{};
     int workers=0,improvement=NoWork,ready=-1; // recent deployment for the owner's next turn
     // Only the active nation has turn marks. Held units can receive manual orders.
     std::array<int,Units> moved{},held{};
@@ -74,13 +91,19 @@ struct Tile {
     bool openLand()const{return owner<0&&!pop&&!army&&!workers&&!settlers&&terrain!=6;}
     bool paved=false; // Road overlay on a farm, mine or sawmill.
     bool road()const{return improvement==Road||paved;}
-    int food=0,works=0,project=0,built=0,loyalty=70,name=0,damage=0,veteran=0,traits=0;
+    uint64_t built=0;
+    int ship=-1,hull=0;
+    bool sailed=false;
+    int fighters=0,bombers=0,fightersUsed=0,bombersUsed=0;
+    bool intercepted=false;
+    int food=0,works=0,project=0,loyalty=70,name=0,damage=0,veteran=0,traits=0;
     std::array<int,4> pending{}; // Ordered after project. Idle marks the first free slot.
     // Explorer charts remember blocked land and nearby guards separately per nation.
     int chartBlocks=0,chartGuards=0;
     int seen=0,disaster=0,influence=0,pressure=-1;
-    bool has(int p)const{return (built&(1<<p))!=0;}
+    bool has(int p)const{return (built&buildingBit(p))!=0;}
 };
+inline int hangarCapacity(const Tile& t){return t.has(AirCommand)?2:t.has(Airbase)?1:0;}
 struct Nation {
     // The last city can fall long before a different opponent wins the match.
     int lostRound=0,lostTo=-1,lostCity=-1;
@@ -102,7 +125,9 @@ struct World {
     uint32_t rng=1;
     std::vector<Tile> tiles=std::vector<Tile>(N);
     int cols=widths[0],rows=heights[0];
-    int scaled(int target)const{return target*(cols==47?9:cols==31?7:5)/5;}
+    int bySize(int classic,int large,int vast)const{
+        return cols==widths[2]?vast:cols==widths[1]?large:classic;
+    }
     void layout(int size){cols=widths[size];rows=heights[size];}
     bool inside(int i)const{return i>=0&&i/Cols<rows&&i%Cols<cols;}
     int home(int s)const{
@@ -120,6 +145,16 @@ Ground ground(const Tile&);
 // Return a copy with the city's starting crew. Keep escorts and their orders.
 Tile foundingCrew(const Nation&,Tile);
 void sight(World&);
+int launchWater(const World&,int city);
+std::string sailCheck(const World&,int from,int to);
+std::string sail(World&,int from,int to);
+void fleetAI(World&);
+int fireRange(const World&,int side,int kind);
+int flightRange(const Tile&,int project);
+std::string flightCheck(const World&,int from,int to,int project);
+std::string fly(World&,int from,int to,int project);
+void airAI(World&);
+int workerShore(const World&,int from,int water);
 struct Yield {int food=0,work=0,money=0,ore=0,science=0,culture=0;};
 struct Fight {int from=-1,to=-1,attack=0,defense=0,odds=0,kind=-1;bool reserve=false,one=false;};
 struct Item {const char* name;const char* effect;int cost,need;}; // production or research cost, tech prereq (-1 none)
@@ -160,14 +195,17 @@ int buildsLeft(const Tile&);
 int workerCity(const World&,int tile);
 int closestCity(const World&,int tile,int side);
 std::string toggleWorkers(World&,int tile);
-struct WorkerPlan {int city,from,to,project;};
+bool allWorkersAuto(const World&,int side);
+std::string toggleAllWorkers(World&);
+// travel >= 0 means a free intermediate move toward the job at 'to'.
+struct WorkerPlan {int city,from,to,project;int travel=-1;};
 std::vector<WorkerPlan> workerPlans(const World&);
 bool connected(const World&,int from,int to);
 int moveRange(const World&,int from,int kind,Action a=March);
 bool roadLink(const World&,int i,int j);
 struct Routes {
     std::array<int,N> previous{},cost{};
-    Routes(const World&,int start,int range,bool worker=false,int stop=-1);
+    Routes(const World&,int start,int range,bool worker=false,int stop=-1,bool tour=false);
     std::vector<int> path(int end)const;
 };
 std::vector<int> marchPath(const World&,int from,int to,int range,bool worker=false);
@@ -202,8 +240,8 @@ int capacity(const Tile&);
 int recruit(const World&,int);
 int actionCount(const World&,int);
 int price(const World&,const Tile&);
-inline int workCost(const World& w,int p){return p==Colony?w.scaled(projects[p].cost):projects[p].cost;}
-inline int scienceCost(const World& w,int p){return p==Stars?w.scaled(techs[p].cost):techs[p].cost;}
+inline int workCost(const World& w,int p){return p==Colony?w.bySize(projects[p].cost,800,1200):projects[p].cost;}
+inline int scienceCost(const World& w,int p){return p==Stars?w.bySize(techs[p].cost,3250,4550):techs[p].cost;}
 int capital(const World&,int);
 void advance(World&); // end current seat and go to next living seat, AI explicitly via computer()
 struct Threat {Action action;int from,to,kind;int reserve=0,maneuvers=0,conversions=0;};
@@ -215,6 +253,18 @@ Exploration toggleExplore(World&,int tile,int kind);
 void computer(World&); // play active seat without advancing
 int goal(const World&,int side,int ending); // percent toward each goal
 int leadingGoal(const World&,int side); // strongest public path, or -1 after elimination
+inline int prosperityCities(const World& w){return 4+(w.cols>=31)+(w.cols>=47);}
+inline int prosperityBanks(const World& w){return prosperityCities(w)-2;}
+inline int prosperityCredits(const World& w){return w.bySize(4050,6200,8600);}
+// Only two partners are needed even on Vast. Favor grows more slowly than empire-wide yields.
+inline int favorTarget(const World& w){return w.bySize(95,100,125);}
+inline int cultureTarget(const World& w){return w.bySize(1250,1700,2175);}
+inline bool originalCapital(const World& w,int tile){
+    for(int s=0;s<w.players;++s)if(w.home(s)==tile)return true;
+    return false;
+}
+int activeBuildings(const World&,int side,int project);
+int capitalsHeld(const World&,int side);
 struct RaceAlert {int side=-1,path=-1,percent=0;};
 RaceAlert raceAlert(const World&,int viewer);
 void notify(World&,int side,const std::string&);

@@ -333,7 +333,10 @@ void workerAutomation(){
     auto remote=w;
     remote.tiles[home].workers=0;
     remote.tiles[home+7]={};remote.tiles[home+7].owner=0;remote.tiles[home+7].workers=1;
-    assert(workerCity(remote,home+7)==home&&workerPlans(remote).empty());
+    auto frontier=workerPlans(remote);
+    assert(workerCity(remote,home+7)==home&&!frontier.empty()&&frontier.front().to==home+7);
+    advance(remote);
+    assert(remote.tiles[home+7].district==home&&remote.tiles[home+7].road());
     auto repeated=w;
     repeated.tiles[home].workers=1; // One builder must take two turns to finish six farms.
     repeated.tiles[field].terrain=0;
@@ -361,7 +364,7 @@ void workerAutomation(){
     advance(help);
     assert(help.tiles[home].works==baseWork+18);
 
-    // Each city may draw only its own workers and the national budget is shared.
+    // Both districts get priority locally before spare workers help elsewhere.
     int town=home+3;
     auto& second=w.tiles[town];second={};second.owner=0;second.pop=2;second.seen=17;
     auto& plot=w.tiles[town-1];plot={};plot.owner=0;plot.workers=1;plot.seen=17;
@@ -373,10 +376,10 @@ void workerAutomation(){
     auto both=workerPlans(w);
     int firstCount=0,secondCount=0;
     for(auto p:both){
-        assert(workerCity(w,p.from)==p.city);
+        assert(workerCity(w,p.to)==p.city);
         firstCount+=p.city==home;secondCount+=p.city==town;
     }
-    assert(firstCount==6&&secondCount>0&&secondCount<=3);
+    assert(firstCount>=6&&secondCount==2&&firstCount+secondCount==9);
     w.civ[0].money=16;assert(workerPlans(w).size()==2);
     w.civ[0].money=8;assert(workerPlans(w).size()==1);
 }
@@ -1045,6 +1048,8 @@ void armyProgression(){
     blocked(w,Build,home,WarCollege);assert(!enqueue(w,home,WarCollege).empty());
     assert(projects[WarCollege].need==Writing&&workCost(w,WarCollege)==48);
     c.tech|=1<<Writing;c.money=600;
+    blocked(w,Build,home,WarCollege);
+    city.built|=buildingBit(Barracks)|buildingBit(Garrison);
     assert(enqueue(w,home,WarCollege).empty());
     assert(!enqueue(w,second,WarCollege).empty()&&!enqueue(w,home,WarCollege).empty());
     assert(!c.officers&&armyLimit(w,0)==3);
@@ -1168,7 +1173,7 @@ void fieldArmies(){
             race.civ[0].tech|=1<<Fusion;race.civ[0].stage=2;race.civ[0].ore=45;
             race.civ[0].money=2000;
             order(race,Build,race.home(0),Colony);auto& town=race.tiles[race.home(0)];
-            assert(price(race,town)==3*race.scaled(360));
+            assert(price(race,town)==3*workCost(race,Colony));
             town.works=360;advance(race);assert(race.winner==-1&&town.project==Colony);
         }
         w.civ[0].money=2100;w.civ[0].culture=1300;
@@ -1492,6 +1497,8 @@ void wartimeDiplomacy(){
     a.trade=b.trade=5;a.peace=b.peace=1;
     assert(!act(guns,Special,home,home+1,Gun).empty()&&!a.war&&!b.war&&a.trade==5);
     a.peace=b.peace=0;
+    assert(!act(guns,Special,home,home+1,Gun).empty());
+    order(guns,DeclareWar,1);
     assert(act(guns,Special,home,home+1,Gun).empty());
     assert(guns.tiles[home+1].army==6&&a.war&&b.war&&!a.trade&&!b.trade);
     assert(!guns.links[0][2].war&&!guns.links[1][2].war);
@@ -1572,10 +1579,12 @@ void battles(){
     front(allies);
     blocked(allies,Assault,home,home+1);blocked(allies,Spy,1);
     order(allies,Aid,1);assert(!allies.civ[0].favor);
-    // Capturing the last rival city eliminates the final enemy team.
-    for(auto& t:allies.tiles)if(t.owner>=2)t=Tile{};
-    front(allies,3);
-    battleResult(allies,forecast(allies,home,home+1),true,60,100);
+    // The original seats count even while the enemy retains other cities.
+    allies.tiles[allies.home(2)].owner=1;
+    assert(goal(allies,0,Domination)==75);
+    allies.tiles[allies.home(3)].owner=0;
+    assert(goal(allies,0,Domination)==100);
+    advance(allies);
     ended(allies,0,Domination);
     assert(allies.ally(allies.winner,1));
 }
@@ -1593,8 +1602,13 @@ void settlements(World& w,int count){
 }
 void victories(){
     {
-        World w=opening();settlements(w,3);
-        w.civ[0].money=2099;
+        World w=opening();settlements(w,prosperityCities(w));
+        w.civ[0].money=prosperityCredits(w);
+        assert(goal(w,0,Wealth)<100);
+        int banks=0;
+        for(auto& t:w.tiles)if(t.pop&&t.owner==0&&banks++<prosperityBanks(w))t.built=buildingBit(Market)|buildingBit(Bank);
+        assert(goal(w,0,Wealth)==100);
+        --w.civ[0].money;
         assert(goal(w,0,Wealth)<100);
         advance(w);ended(w,0,Wealth);
     }
@@ -1609,12 +1623,12 @@ void victories(){
         advance(w);ended(w,0,Science);
     }
     {
-        World w=opening();w.civ[0].culture=1299;
+        World w=opening();w.civ[0].culture=cultureTarget(w)-1;
         advance(w);ended(w,0,Culture);
     }
     {
         World w=opening(3);
-        w.civ[0].favor=99;
+        w.civ[0].favor=favorTarget(w)-1;
         for(int j=1;j<=2;++j){
             auto& p=w.links[0][j];p.peace=2;p.trade=2;w.links[j][0]=p;
         }
@@ -1883,6 +1897,7 @@ void persistence(){
         auto academy=opening();
         auto& c=academy.civ[0];
         c.tech|=1<<Writing;c.money=500;
+        academy.tiles[home].built|=buildingBit(Barracks)|buildingBit(Garrison);
         order(academy,Build,home,WarCollege);order(academy,Rush,home);
         World restored;
         assert(save(academy,one.wstring())&&load(restored,one.wstring()));
@@ -1975,6 +1990,14 @@ void persistence(){
 #include "race_test.inl"
 #include "borders_test.inl"
 #include "storage7_test.inl"
+#include "storage8_test.inl"
+#include "disaster_test.inl"
+#include "graduate_test.inl"
+#include "naval_test.inl"
+#include "ranged_test.inl"
+#include "sorties_test.inl"
+#include "tiers_test.inl"
+#include "worker_coverage_test.inl"
 #include "supply_test.inl"
 #include "settlement.inl"
 #include "settlement_test.inl"
@@ -1984,6 +2007,24 @@ int main(int argc,char** argv){
     raceTests();
     borderTests();
     storage7Tests();
+    storage8Tests();
+    disasterTests();
+    graduateTests();
+    navalTests();
+    rangedTests();
+    sortieTests();
+    tierTests();
+    workerCoverageTests();
+    if(argc>=8){
+        World imported;
+        assert(load(imported,fs::path(argv[7]).wstring()));
+        for(const auto& tile:imported.tiles){
+            assert(tile.ship<0&&!tile.hull&&!tile.sailed&&!tile.fighters&&!tile.bombers&&!tile.intercepted);
+            assert(!tile.has(Shelter)&&!tile.has(WeatherNet));
+            for(int k=0;k<Worker;++k)assert(!tile.graduates[k]&&!tile.movedGrads[k]);
+        }
+        std::cout<<"Imported 1.6 campaign.\n";
+    }
     supplyTests();
     foundingCrews();
     settlementTests();

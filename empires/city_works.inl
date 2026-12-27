@@ -1,10 +1,12 @@
 // Included by main.cpp. Keep the end-turn preview until an order changes it.
-void Client::toggleAuto(){
-    string why=toggleWorkers(w,selection);
+void Client::toggleAuto(bool local){
+    string why=local?toggleWorkers(w,selection):toggleAllWorkers(w);
     if(!why.empty()){toast(why);return;}
-    const auto& town=w.tiles[workerCity(w,selection)];
-    if(panel==Works)worksForecast=workerPlans(w);
-    toast(cityName(town)+(town.autoWorkers?" workers will follow city jobs at turn end.":" workers now wait for orders."));
+    if(panel==Works||panel==ReviewMoves)worksForecast=workerPlans(w);
+    if(local){
+        const auto& town=w.tiles[workerCity(w,selection)];
+        toast(cityName(town)+(town.autoWorkers?" workers will follow city jobs at turn end.":" workers now wait for orders."));
+    }else toast(allWorkersAuto(w,w.active)?"Auto on in all cities. Crews improve owned land and water at turn end. Held workers wait.":"Auto off in all cities. Workers now wait for orders.");
 }
 
 void Client::cityWorks(){
@@ -84,28 +86,27 @@ void Client::cityWorks(){
     }
 
     const bool automatic=city>=0&&w.tiles[city].autoWorkers;
-    int sum=0,local=0;
-    std::array<int,Fishery+1> counts{};
-    for(const auto& p:worksForecast){
-        int credits=p.project==NoWork?0:8;
-        sum+=credits;
-        if(p.city==city){++counts[p.project];local+=credits;}
-    }
+    const bool nationwide=allWorkersAuto(w,w.active);
+    const WorkerSummary all(worksForecast),local(worksForecast,city);
     string schedule;
-    for(int k=Crops;k<=Fishery;++k)if(counts[k])schedule+=num(counts[k])+" "+workNames[k]+"    ";
-    if(counts[NoWork])schedule+=num(counts[NoWork])+" Assist    ";
-    if(automatic)schedule=schedule.empty()?"No eligible work at turn end.":"Turn end    /    "+schedule+num(local)+" credits";
-    else schedule=city<0?"Workers can build on adjacent owned land.":"Turn on Auto to use available workers at turn end. City jobs set priorities.";
+    if(automatic){
+        for(int k=Crops;k<=Fishery;++k)if(local.counts[k])schedule+=num(local.counts[k])+" "+workNames[k]+"   ";
+        if(local.counts[NoWork])schedule+=num(local.counts[NoWork])+" Assist   ";
+        if(local.travel)schedule+=num(local.travel)+" en route   ";
+        schedule=schedule.empty()?"No work scheduled for this city.":"Here    /    "+schedule+num(local.credits())+" cr";
+    }else schedule=city<0?"Use Auto all to send field crews to reachable sites.":"City Auto is off. Use Auto all for nationwide crews and fisheries.";
     box({230,269,980,66},slate);
-    text(246,288,753,schedule,16,automatic?mint:paper,1);
-    text(246,315,753,"All cities    /    "+num(int(worksForecast.size()))+" planned actions    /    "+num(sum)+" credits    /    "+num(w.civ[w.active].money)+" in treasury",15,muted);
-    button({1010,281,188,42},automatic?"Auto on":"Auto off",city>=0?Fn([this]{toggleAuto();}):Fn{},automatic?2:0,
-        city<0?"Select a city or workers on owned land.":"Toggle automatic work for "+name+". Held workers stay idle.");
+    text(246,288,600,schedule,15,automatic?mint:paper,1);
+    text(246,315,600,"All cities at turn end    /    "+all.orders()+"    /    "+num(all.credits())+" of "+num(w.civ[w.active].money)+" credits",15,muted);
+    hits.push_back({{246,269,600,66},nullptr,autoHelp});
+    button({854,281,156,42},automatic?"City Auto on":"City Auto off",city>=0?Fn([this]{toggleAuto(true);}):Fn{},automatic?2:0,
+        city<0?"Choose a city or workers in its district.":"Toggle automatic projects for "+name+" only. Held workers wait.");
+    button({1020,281,178,42},nationwide?"All cities on    O":"Auto all    O",[this]{toggleAuto();},nationwide?2:0,autoHelp);
 
     string available=crew.workers?num(crew.workers)+(crew.workers==1?" worker":" workers")+" here    /    "+
         num(buildsLeft(crew))+" of "+num(3*crew.workers)+" builds left":"No workers here. Select a nearby crew or train workers.";
     text(230,358,580,available,17,gold,1);
-    text(817,358,393,"1 build per action    /    8 credits per improvement",15,muted,0,2);
+    text(817,358,393,"Builds cost 8 credits. Travel and assists are free.",15,muted,0,2);
     auto sites=nearTiles(src);
     sites.insert(sites.begin(),src);
     int row=0;
@@ -136,7 +137,7 @@ void Client::cityWorks(){
         }else if(t.terrain==6){
             string why=check(w,Improve,src,Fishery,j);
             button({661,y+7,185,37},t.improvement==Fishery?"Fishery built":"Build fishery",why.empty()?Fn([issue,src,j]{issue(Improve,src,Fishery,j);}):Fn{},2,why.empty()?benefits[Fishery]:why);
-            if(t.district>=0)text(865,y+25,325,"+2 food   /   "+cityName(w.tiles[t.district]),15,mint);
+            text(865,y+25,325,"+2 food   /   No Navigation required",15,mint);
         }else if(t.pop){
             string why=check(w,Assist,src,j);
             int gain=why.empty()?min(3,workCost(w,t.project)-t.works):3;
@@ -156,5 +157,5 @@ void Client::cityWorks(){
             }
         }
     }
-    text(230,781,980,"Each worker gets 3 builds and 1 move per turn. A road can share a tile with a farm, mine or sawmill.",15,muted);
+    text(230,781,980,"3 builds and 1 move per worker. Auto adds roads to improved land and builds fisheries from shore. Held workers wait.",15,muted);
 }

@@ -118,7 +118,7 @@ void recruitment() {
     w.civ[0].officers = true;
     w.ap = 0; // production is free
     Tile& city = w.tiles[a];
-    for (int p=Farm; p<=Grid; ++p) city.built |= 1<<p;
+    for (int p=Farm; p<=Grid; ++p) city.built |= buildingBit(p);
     city.army = 2;
     city.specialists = {};
     city.moved[Infantry] = city.army; // Hold the sighting fixed while comparing production choices.
@@ -172,6 +172,7 @@ void formations() {
     // Writing unlocks a single academy for the whole nation.
     auto school = w;
     school.civ[0].tech = 1<<Writing;
+    school.tiles[home].built=buildingBit(Barracks)|buildingBit(Garrison);
     computer(school);
     assert(school.tiles[home].project == WarCollege && school.tiles[town].project != WarCollege);
     school.tiles[home].works = workCost(school,WarCollege)-1;
@@ -619,20 +620,25 @@ void reinforcements() {
     assert(!w.ap && w.tiles[home+8].army == 1);
 }
 
-void campaigns(int size, int samples) {
+void campaigns(int size, int samples, bool alternate) {
     // Each size covers 3 climates x 4 lineups x 3 difficulties x 4 seeds.
-    // Giving the first seat to computer() simulates its turn through the same
-    // public orders. It still receives offers as the designated human seat.
-    std::array<int,Legacy+1> endings{};
+    // All seats negotiate via normal AI rules. A human placeholder would
+    // leave proposals unanswered and distort the odds for Concord.
+    std::array<int,Legacy+1> endings{},rounds{};
+    std::array<int,4> nationWins{},startsByNation{};
+    int patrols=0,flights=0;
     std::array<int,Units> trained{};
     int developed = 0, contacted = 0;
     int shortest=Limit, longest=0, sum=0;
     for (int k=0;k<samples;++k) {
         World w;
         const int lineup = (k/3)%4;
-        start(w,11377+k*31,k%3,std::min(4,2+lineup),1,lineup==3,(k/12)%3,size);
+        start(w,(alternate?103913:11377)+k*31,k%3,std::min(4,2+lineup),1,lineup==3,(k/12)%3,size);
+        // Check a separate set of maps with rotated initiative after tuning.
+        if(alternate)w.first=w.active=(k/36)%w.players;
+        w.humans=0;
         std::array<bool,Units> queued{};
-        bool improved = false, contact = false;
+        bool improved = false, contact = false, naval = false, air = false;
         for (int turns=0; w.winner < 0 && turns < Limit*w.players; ++turns) {
             int s = w.active, round = w.round, ap = w.ap;
             assert(towns(w,s)>0);
@@ -657,6 +663,8 @@ void campaigns(int size, int samples) {
                 assert(t.loyalty >= 0 && t.loyalty <= 100);
                 if (!contact && visible(w,s,i) && t.side() >= 0 && !w.ally(s,t.side())) contact = true;
                 if (t.improvement != NoWork) improved = true;
+                naval |= t.ship>=0;
+                air |= t.fighters>0||t.bombers>0;
                 if (t.side() == s) for (int type=0;type<Units;++type)
                     assert(t.moved[type] >= 0 && t.moved[type] <= troops(t,type));
                 if (t.project) {
@@ -668,15 +676,20 @@ void campaigns(int size, int samples) {
         }
         assert(w.winner >= 0 && w.winner < w.players && towns(w,w.winner));
         assert(w.ending >= Domination && w.ending <= Legacy && goal(w,w.winner,w.ending)>=100);
-        ++endings[w.ending];
+        ++endings[w.ending];rounds[w.ending]+=w.round;
+        for(int s=0;s<w.players;++s){++startsByNation[s];nationWins[s]+=w.ally(s,w.winner);}
         if(!improved)std::cerr<<"No worker project on map size "<<size<<", seed "<<w.seed<<", round "<<w.round<<std::endl;
         developed += improved;
+        patrols+=naval;
+        flights+=air;
         contacted += contact;
         for (int u=0; u<Units; ++u) trained[u] += queued[u];
         shortest = std::min(shortest,w.round);
         longest = std::max(longest,w.round);
         sum += w.round;
     }
+    std::cout << "Campaigns with patrol boats " << patrols << ", aircraft " << flights << "\n";
+    for(int s=0;s<4;++s) std::cout << "Seat " << s << " wins incl. team " << nationWins[s] << "/" << startsByNation[s] << "\n";
     std::cout << samples << " " << sizes[size] << " AI campaigns, " << shortest << " to " << longest
               << " rounds, average " << double(sum)/samples << ".\n";
     std::cout << "Campaigns spotting opponents " << contacted << ", improving tiles " << developed << ", queuing";
@@ -700,13 +713,14 @@ void campaigns(int size, int samples) {
     computer(replacement);
     assert(town.project==Workers);
     for (int end=0; end<=Legacy; ++end) {
-        std::cout << wins[end] << " " << endings[end] << "\n";
-        if (!size && end != Legacy) assert(endings[end] > 0);
+        std::cout << wins[end] << " " << endings[end] << " wins, mean round " << double(rounds[end])/std::max(1,endings[end]) << "\n";
+        if (end != Legacy) assert(endings[end] > 0);
     }
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
+    const bool alternate=argc==2&&std::string(argv[1])=="--alternate";
     orders();
     recruitment();
     formations();
@@ -720,7 +734,5 @@ int main() {
     expedition();
     roads();
     reinforcements();
-    campaigns(0,144);
-    campaigns(1,144);
-    campaigns(2,144);
+    for(int size=0;size<3;++size)campaigns(size,144,alternate);
 }

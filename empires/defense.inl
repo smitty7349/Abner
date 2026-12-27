@@ -91,7 +91,12 @@ void Client::toggleFortify(){
     toast(fixed?"Fortified. "+num(positionDefense(w,t))+" defense here. K releases this group.":"Fortification lifted.");
 }
 void Client::doSpecial(){
-    if(detachment==Gun){toast("Right-click a rival army within two hexes, then choose Bombard.");return;}
+    if(detachment==Gun||detachment==Ranger){
+        if(!w.inside(selection)||w.tiles[selection].side()!=w.active||!deployable(w.tiles[selection],detachment)){
+            toast("Choose a ready archer or artillery unit.");return;
+        }
+        beginAim(detachment);return;
+    }
     if(detachment<0||detachment>=Worker){toast("Choose a military type with 1 to 5 first.");return;}
     order(Special,selection,selection);
 }

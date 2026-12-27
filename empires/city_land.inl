@@ -76,12 +76,19 @@ static string siteRule(const World& w,int i,int p){
     if(p==Crops&&t.terrain!=0&&t.terrain!=4&&t.resource!=1)return "Needs grass, coast or grain";
     if(p==Quarry&&t.terrain!=2&&t.terrain!=3&&t.resource!=2&&t.resource!=4)return "Needs hills, dunes or ore";
     if(p==Sawmill&&t.terrain!=1)return "Needs forest";
-    if((p==Crops||p==Sawmill)&&t.district<0){
-        bool city=false;
-        for(int h:nearTiles(i))if(w.tiles[h].owner==w.active&&w.tiles[h].pop)city=true;
-        if(!city)return "Needs an assigned city";
-    }
+    if((p==Crops||p==Sawmill)&&t.district<0&&closestCity(w,i,w.active)<0)return "Needs an assigned city";
     return cost(w.civ[w.active],8);
+}
+int fireRange(const World& w,int side,int kind){
+    if(side<0||side>=w.players)return 0;
+    const auto& c=w.civ[side];
+    if(kind==Ranger)return c.knows(Steel)?3:2;
+    if(kind==Gun)return c.knows(Computing)?5:c.knows(Engines)?4:3;
+    return 0;
+}
+// A self-targeted archer order is Forage. Hex zero is a valid shot.
+static bool rangedOrder(int i,int j,int k){
+    return k==Gun||(k==Ranger&&j!=i);
 }
 static string tacticalCheck(const World& w,int i,int j,int k){
     auto& t=w.tiles[i];
@@ -91,13 +98,20 @@ static string tacticalCheck(const World& w,int i,int j,int k){
         for(int n:nearTiles(i))if(w.tiles[n].side()==w.active&&w.tiles[n].army&&w.tiles[n].guard<10)return "";
         return "Need an adjacent friendly army to protect";
     }
-    if(k==Ranger&&t.terrain!=0&&t.terrain!=1&&t.terrain!=4)return "Forage on grass, forest or coast";
-    if(k==Gun){
-        if(!w.inside(j)||!visible(w,w.active,j)||distance(i,j)>2)return "Select a visible target within 2 hexes";
-        auto& b=w.tiles[j];
-        if(w.ally(w.active,b.side())||b.army<2)return "Choose a rival army with at least two troops";
-        if(b.side()>=0&&w.links[w.active][b.side()].peace)return "Peace pact active";
-    }
+    if(rangedOrder(i,j,k)){
+        const int range=fireRange(w,w.active,k);
+        if(i==j||!visible(w,w.active,j)||distance(i,j)>range)
+            return "Select a visible target within "+to_string(range)+" hexes";
+        const auto& b=w.tiles[j];
+        if(b.ship>=0&&k!=Gun)return "Only artillery can fire at ships from land";
+        if(b.ship<0&&b.army<2)return "Choose an army with at least two troops";
+        // A ship can be in another nation's waters, just as a camp can
+        // occupy neutral territory. Check the force, not the land title.
+        const int d=b.ship>=0?b.ship:b.side();
+        if(w.ally(w.active,d))return "Cannot fire on friendly forces";
+        if(d>=0&&w.links[w.active][d].peace)return "Peace pact active";
+        if(d>=0&&!w.links[w.active][d].war)return "Declare war before firing";
+    }else if(k==Ranger&&t.terrain!=0&&t.terrain!=1&&t.terrain!=4)return "Forage on grass, forest or coast";
     return "";
 }
 static void hostilities(World& w,int attacker,int defender,bool attack=true){
@@ -116,10 +130,32 @@ static void provoke(World& w,int target,Action a){
     if(!w.human(target)&&!p.war&&!p.peace&&p.opinion<=outrage)
         hostilities(w,target,w.active,false);
 }
+static string hitShip(Tile& b){
+    if(--b.hull>0)return "Ship hit. "+to_string(b.hull)+" hull left";
+    b.ship=-1;b.sailed=false;
+    return "Ship sunk";
+}
 static void tactical(World& w,int i,int j,int k){
     auto& t=w.tiles[i];int s=w.active,n=deployable(t,k);
-    t.moved[k]+=n;t.held[k]=0;t.fortified&=~(1<<k);t.exploring&=~(1<<k);
+    t.moved[k]+=n;t.movedGrads[k]=t.graduates[k];t.held[k]=0;t.fortified&=~(1<<k);t.exploring&=~(1<<k);
     string effect;
+    if(rangedOrder(i,j,k)){
+        auto& b=w.tiles[j];
+        const int defender=b.ship>=0?b.ship:b.side();
+        if(b.ship>=0)effect=hitShip(b);
+        else{
+            const int damage=k==Gun?n:(n>=3?2:1);
+            const int loss=min(b.army-1,damage);
+            retain(b,b.army-loss);
+            if(b.ready>=0&&!troops(b,b.ready))b.ready=-1;
+            effect=to_string(loss)+(loss==1?" troop lost":" troops lost");
+        }
+        if(defender>=0)hostilities(w,s,defender);
+        string report=string(k==Gun?"Bombardment":"Archer volley")+" at hex "+to_string(j+1)+"  /  "+effect+".";
+        notify(w,defender,report);notify(w,s,report);
+        sight(w);
+        return;
+    }
     switch(k){
     case Infantry:t.guard=min(10,t.guard+n*2);effect="Defense +"+to_string(t.guard);break;
     case Scout:
@@ -132,67 +168,8 @@ static void tactical(World& w,int i,int j,int k){
     case Tank:
         for(int h:nearTiles(i)){auto& b=w.tiles[h];if(b.side()==s&&b.army)b.guard=min(10,b.guard+3*n);}
         effect="Adjacent troops protected";break;
-    case Gun:{
-        auto& b=w.tiles[j];int loss=min(b.army-1,n),d=b.side();
-        retain(b,b.army-loss);
-        if(b.ready>=0&&!troops(b,b.ready))b.ready=-1;
-        if(d>=0){
-            hostilities(w,s,d);
-            notify(w,d,"Artillery at hex "+to_string(j+1)+" cost you "+to_string(loss)+" troops.");
-        }
-        effect=to_string(loss)+" enemy troops lost";sight(w);break;}
     }
     notify(w,s,string(skills[k])+"  /  "+effect+".");
 }
 
-// The preview and the turn commit share a deterministic simulation. No land
-// purchases, training, or queue edits are issued by the automatic planner.
-static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
-    for(int i=0;i<N;++i){
-        auto& crew=w.tiles[i];
-        if(!crew.workers||crew.owner!=w.active)continue;
-        int city=workerCity(w,i);if(city<0||!w.tiles[city].autoWorkers)continue;
-        auto& town=w.tiles[city];
-        for(int step=0;step<18;++step){
-            if(builder(crew,1,false,true)<0)break;
-            int best=0,dest=-1,project=NoWork;
-            for(int j=0;j<N;++j){
-                const auto& land=w.tiles[j];
-                if(land.owner!=w.active||land.pop||(land.district!=city&&(land.district>=0||distance(j,city)>1)))continue;
-                if(distance(i,j)>1&&!readyCount(crew,Worker))continue;
-                if(distance(i,j)>1&&(!check(w,MoveWorker,i,j).empty()||builder(crew,1,true,true)<0))continue;
-                for(int k=Crops;k<=Fishery;++k){
-                    if(!siteRule(w,j,k).empty())continue;
-                    int value=k==Road?10:k==Quarry?18:k==Sawmill?23:24;
-                    if(town.jobs==1&&(k==Crops||k==Fishery))value+=40;
-                    if(town.jobs==2&&(k==Sawmill||k==Quarry))value+=k==Sawmill?45:35;
-                    if(town.jobs>=3&&k==Road)value+=45;
-                    if(!town.jobs&&town.project&&k==Sawmill)value+=10;
-                    if(!town.jobs&&k==Quarry&&w.civ[w.active].ore<8)value+=10;
-                    if(distance(i,j)>1)value-=6;
-                    if(value>best){best=value;project=k;dest=j;}
-                }
-            }
-            if(dest<0&&check(w,Assist,i,city).empty())dest=city;
-            if(dest<0)break;
-            int at=i;
-            if(distance(i,dest)>1){
-                // A ready worker with a charge travels to the site.
-                int idx=builder(crew,1,true,true);
-                std::swap(crew.builds[crew.moved[Worker]+crew.held[Worker]],crew.builds[idx]);
-                if(!act(w,MoveWorker,i,dest).empty())break;
-                at=dest;
-            }
-            string error=project==NoWork?act(w,Assist,at,city):act(w,Improve,at,project,dest);
-            if(!error.empty())break;
-            if(actions)actions->push_back({city,i,dest,project});
-        }
-    }
-}
-std::vector<WorkerPlan> workerPlans(const World& w){
-    std::vector<WorkerPlan> result;
-    if(w.winner<0)for(auto& t:w.tiles)if(t.owner==w.active&&t.autoWorkers){
-        World copy=w;runWorkers(copy,&result);break;
-    }
-    return result;
-}
+#include "worker_auto.inl"

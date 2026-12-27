@@ -9,6 +9,8 @@ namespace empire {
 namespace {
 // Bound even a Vast map with mixed stacks and four full, escaped journals.
 constexpr std::size_t maxSaveBytes=384*1024;
+constexpr int shipBit=1<<(Units+Worker);
+constexpr int aircraftBit=shipBit<<1;
 std::string serialize(const World& w){
     std::ostringstream s;
     s<<w.seed<<' '<<w.climate<<' '<<w.players<<' '<<w.humans<<' '<<w.difficulty<<' '<<w.round<<' '<<w.active<<' '<<w.ap<<' '<<w.winner<<' '<<w.ending<<' '<<w.teams<<' '<<w.first<<' '<<w.rng<<' '<<w.cols<<' '<<w.rows<<'\n';
@@ -23,11 +25,18 @@ std::string serialize(const World& w){
         for(int n:t.specialists)s<<' '<<n;
         s<<' '<<t.workers<<' '<<t.improvement<<' '<<t.settlers<<' '<<t.ready<<' '<<t.paved<<' '<<t.camp;
         for(int p:t.pending)s<<' '<<p;
-        // Most hexes have no orders. Store pairs only for affected unit types.
+        // High bits add graduates, ships and aircraft only where present.
+        // The low bits retain the v7 turn order layout.
         int mask=0;
         for(int k=0;k<Units;++k)if(t.moved[k]||t.held[k])mask|=1<<k;
+        for(int k=0;k<Worker;++k)if(t.graduates[k]||t.movedGrads[k])mask|=1<<(Units+k);
+        if(t.ship!=-1||t.hull||t.sailed)mask|=shipBit;
+        if(t.fighters||t.bombers||t.fightersUsed||t.bombersUsed||t.intercepted)mask|=aircraftBit;
         s<<' '<<mask;
         for(int k=0;k<Units;++k)if(mask&(1<<k))s<<' '<<t.moved[k]<<' '<<t.held[k];
+        for(int k=0;k<Worker;++k)if(mask&(1<<(Units+k)))s<<' '<<t.graduates[k]<<' '<<t.movedGrads[k];
+        if(mask&shipBit)s<<' '<<t.ship<<' '<<t.hull<<' '<<t.sailed;
+        if(mask&aircraftBit)s<<' '<<t.fighters<<' '<<t.bombers<<' '<<t.fightersUsed<<' '<<t.bombersUsed<<' '<<t.intercepted;
         s<<' '<<t.autoWorkers<<' '<<t.guard;
         // Keep each worker's usage in order: moved, then held, then ready.
         for(int i=0;i<t.workers&&i<int(t.builds.size());++i)s<<' '<<t.builds[i];
@@ -46,10 +55,13 @@ uint32_t checksum(const std::string& body){
 }
 bool valid(std::istream& s,World& w,int version){
     const bool legacy=version==1;
-    const int lastProject=legacy?Colony:version<4?Workers:version<7?WarCollege:Factory;
-    // Training and space projects between Grid and WarCollege never become buildings.
-    const int industry=(1<<Bank)|(1<<Factory);
-    const int buildings=((1<<Army)-1)|(version>=4?1<<WarCollege:0)|(version>=7?industry:0);
+    const int lastProject=legacy?Colony:version<4?Workers:version<7?WarCollege:version==7?Factory:Projects-1;
+    // Buildings occupy Farm through Grid, then WarCollege up to the first ship.
+    const int buildingEnd=version<4?WarCollege:version<8?lastProject+1:PatrolBoat;
+    const uint64_t cityBuildings=buildingBit(buildingEnd)-buildingBit(WarCollege);
+    const uint64_t buildings=(buildingBit(Army)-buildingBit(Farm))|cityBuildings;
+    const int orderBits=(1<<Units)-1;
+    const int allowedMask=version>=8?2*aircraftBit-1:orderBits;
     auto in=[](int n,int hi,int lo=0){return n>=lo&&n<=hi;};
     if(!(s>>w.seed>>w.climate>>w.players>>w.humans>>w.difficulty>>w.round>>w.active>>w.ap>>w.winner>>w.ending>>w.teams>>w.first>>w.rng)||
        w.seed<=0||!w.rng||!in(w.climate,2)||!in(w.players,4,2)||!in(w.humans,w.players,1)||!in(w.difficulty,2)||!in(w.round,Limit,1)||
@@ -93,12 +105,18 @@ bool valid(std::istream& s,World& w,int version){
         if(legacy&&!w.inside(i)){t.terrain=6;continue;}
         if(!(s>>t.terrain>>t.resource>>t.owner>>t.army>>t.pop>>t.governor>>t.jobs>>t.mined>>t.food>>t.works>>t.project>>t.built>>t.loyalty>>t.name>>t.damage>>t.veteran>>t.seen>>t.disaster>>t.influence>>t.pressure)||
            !in(t.terrain,6)||!in(t.resource,4)||!in(t.owner,w.players-1,-1)||!in(t.army,99)||!in(t.pop,12)||!in(t.jobs,4)||!in(t.mined,42)||!in(t.food,10000)||!in(t.works,workCost(w,Colony))||
-           !in(t.project,lastProject)||(t.built&~buildings)||((t.built&industry)&&!t.pop)||
+           !in(t.project,lastProject)||(t.built&~buildings)||((t.built&cityBuildings)&&!t.pop)||
            (t.has(WarCollege)&&(!t.pop||t.owner<0||!w.civ[t.owner].officers))||
            !in(t.loyalty,100)||!in(t.name,100000)||!in(t.damage,3)||!in(t.veteran,3)||
            !in(t.seen,4095)||!in(t.disaster,3)||!in(t.influence,200)||!in(t.pressure,w.players-1,-1)||
            (t.terrain==6&&(t.pop||t.army||(t.owner>=0&&(version<4||!w.inside(i)))))||
            (t.project>=Station&&t.project<=Colony&&(t.owner<0||w.civ[t.owner].stage!=t.project-Station)))return false;
+        // Earlier buildings could stand alone. Keep those layouts and yields
+        // intact, including when the imported campaign is saved again.
+        if(version>=8&&t.built)for(int p=Factory+1;p<PatrolBoat;++p)if(t.has(p)){
+            const int previous=projectPrerequisite(p);
+            if(previous!=Idle&&!t.has(previous))return false;
+        }
         if(!legacy){
             for(auto& n:t.specialists)if(!(s>>n)||!in(n,t.army))return false;
             if(!(s>>t.workers>>t.improvement)||!in(t.workers,6)||!in(t.improvement,version>=4?Fishery:Road))return false;
@@ -129,11 +147,31 @@ bool valid(std::istream& s,World& w,int version){
             // Earlier saves lack per-unit movement. Those units start ready.
             if(version>=4){
                 int mask;
-                if(!(s>>mask)||!in(mask,(1<<Units)-1)||(mask&&t.side()!=w.active))return false;
+                if(!(s>>mask)||!in(mask,allowedMask)||((mask&orderBits)&&t.side()!=w.active))return false;
                 for(int k=0;k<Units;++k)if(mask&(1<<k)){
                     const int n=troops(t,k);
                     if(!(s>>t.moved[k]>>t.held[k])||!in(t.moved[k],n)||
                        !in(t.held[k],n-t.moved[k])||(!t.moved[k]&&!t.held[k]))return false;
+                }
+                for(int k=0;k<Worker;++k)if(mask&(1<<(Units+k))){
+                    const int n=troops(t,k);
+                    int& trained=t.graduates[k];
+                    int& moved=t.movedGrads[k];
+                    if(!(s>>trained>>moved)||!in(trained,n,1)||!in(moved,trained)||
+                       moved>t.moved[k]||trained-moved>n-t.moved[k])return false;
+                }
+                // A vessel may be visiting another nation's coastal district.
+                if(mask&shipBit){
+                    if(!(s>>t.ship>>t.hull>>t.sailed)||!w.inside(i)||t.terrain!=6||
+                       !in(t.ship,w.players-1)||!in(t.hull,3,1)||(t.sailed&&t.ship!=w.active))return false;
+                }
+                if(mask&aircraftBit){
+                    const int slots=hangarCapacity(t);
+                    // Interception can occur during an opposing turn.
+                    if(!(s>>t.fighters>>t.bombers>>t.fightersUsed>>t.bombersUsed>>t.intercepted)||
+                       !t.pop||(!t.fighters&&!t.bombers)||!in(t.fighters,slots)||!in(t.bombers,slots)||
+                       !in(t.fightersUsed,t.fighters)||!in(t.bombersUsed,t.bombers)||
+                       ((t.fightersUsed||t.bombersUsed)&&t.owner!=w.active)||(t.intercepted&&!t.fighters))return false;
                 }
                 // City policy persists across turns for every seat.
                 if(!(s>>t.autoWorkers)||(t.autoWorkers&&(!t.pop||t.owner<0)))return false;
@@ -197,7 +235,7 @@ bool valid(std::istream& s,World& w,int version){
 }
 bool save(const World& w,const std::wstring& path){
     auto body=serialize(w);auto tmp=path+L".writing";
-    auto header="EMPIRES-7 "+std::to_string(checksum(body))+'\n';
+    auto header="EMPIRES-8 "+std::to_string(checksum(body))+'\n';
     if(header.size()+body.size()>maxSaveBytes)return false;
     std::ofstream out(std::filesystem::path(tmp),std::ios::binary);
     out<<header<<body;
@@ -211,7 +249,7 @@ bool load(World& target,const std::wstring& path){
     file.seekg(0);
     std::string label;uint32_t key=0;
     if(!(file>>label>>key)||file.get()!='\n')return false;
-    if(label.size()!=9||label.compare(0,8,"EMPIRES-")!=0||label[8]<'1'||label[8]>'7')return false;
+    if(label.size()!=9||label.compare(0,8,"EMPIRES-")!=0||label[8]<'1'||label[8]>'8')return false;
     const int version=label[8]-'0';
     const std::streamoff offset=file.tellg();
     if(offset<0||offset>=size)return false;

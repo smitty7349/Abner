@@ -72,19 +72,50 @@ int Client::guardReady(bool commit){
     }
     return count;
 }
+struct ReadyForces {
+    int ships=0,planes=0;
+    explicit ReadyForces(const World& w){
+        for(const auto& t:w.tiles){
+            if(t.ship==w.active&&!t.sailed)++ships;
+            if(t.owner==w.active&&t.pop&&!t.damage&&t.has(Airbase))
+                planes+=t.fighters-t.fightersUsed+t.bombers-t.bombersUsed;
+        }
+    }
+};
 void Client::requestEnd(){
     worksForecast=workerPlans(w);
     if(remainingMoves())nextUnit(-1);
-    else if(worksForecast.empty()){endTurn();return;}
+    else if(worksForecast.empty()){
+        ReadyForces forces(w);
+        if(!forces.ships&&!forces.planes){endTurn();return;}
+    }
     show(ReviewMoves);
 }
+// Routes name the eventual project but spend neither a build nor credits.
+// Share the same accounting between the review and city works panels.
+struct WorkerSummary {
+    std::array<int,Fishery+1> counts{};
+    int travel=0,paid=0;
+    explicit WorkerSummary(const std::vector<WorkerPlan>& plans,int city=-1){
+        for(const auto& p:plans){
+            if(city>=0&&p.city!=city)continue;
+            if(p.travel>=0){++travel;continue;}
+            ++counts[p.project];
+            if(p.project!=NoWork)++paid;
+        }
+    }
+    int credits()const{return 8*paid;}
+    string orders()const{
+        return num(paid)+(paid==1?" build":" builds")+"   /   "+num(counts[NoWork])+
+               (counts[NoWork]==1?" assist":" assists")+"   /   "+num(travel)+" en route";
+    }
+};
+static constexpr const char* autoHelp="All cities at turn end. Builds cost 8 credits. Travel and assists are free. Held crews wait.";
 void Client::reviewMoves(){
     int count[Units]{},total=0;
     for(const auto& t:w.tiles)if(t.side()==w.active)
         for(int k=0;k<Units;++k){int n=readyCount(t,k);count[k]+=n;total+=n;}
     const auto& plans=worksForecast;
-    int cost=0,assists=0;
-    for(const auto& p:plans)if(p.project==NoWork)++assists;else cost+=8;
     const bool selected=w.inside(selection)&&w.tiles[selection].side()==w.active;
     int n=selected&&detachment>=0?readyCount(w.tiles[selection],detachment):0;
     // Keep the selected figures clear even when the camera is against the southern edge.
@@ -124,12 +155,21 @@ void Client::reviewMoves(){
         text(x+7,y+130,96,num(count[k])+" ready",14,ready?mint:muted);
         if(ready)hits.push_back({area,[=]{nextUnit(k);},"Visit the next ready group of this type."});
     }
+    ReadyForces forces(w);
+    if(forces.planes||forces.ships){
+        float edge=y==0?158.f:y-48;
+        box({981,edge,459,48},bg);
+        button({991,edge+4,209,39},num(forces.ships)+" boats ready    F3",forces.ships?Fn([&]{nextShip();}):Fn{},0,"Find a ship that can sail or fire.",15);
+        button({1211,edge+4,211,39},num(forces.planes)+" flights ready    F4",forces.planes?Fn([&]{nextAirbase();}):Fn{},0,"Find a base with available sorties.",15);
+    }
     if(plans.empty()){
         text(990,y+107,420,"No automatic worker orders",16,muted,1);
         text(990,y+131,420,"Unspent moves expire at the end of this turn.",15,muted);
     }else{
-        text(990,y+107,304,"Automatic workers    /    "+num(cost)+" credits",16,gold,1);
-        text(990,y+131,304,num(cost/8)+(cost==8?" improvement":" improvements")+"    /    "+num(assists)+(assists==1?" assist":" assists"),15,paper);
+        WorkerSummary summary(plans);
+        text(990,y+107,304,"Workers at turn end    /    "+num(summary.credits())+" credits",16,gold,1);
+        text(990,y+131,304,summary.orders(),14,paper);
+        hits.push_back({{990,y+92,304,53},nullptr,autoHelp});
         int city=plans.front().city;
         button({1300,y+96,122,45},"Local works",[=]{focus(city);show(Works);},2,
                "Review worker orders at "+cityName(w.tiles[city])+" before ending the turn.",15);
@@ -289,10 +329,17 @@ void Client::mapOrders(int hovered){
         else routeHint+="    /    "+num(reach.cost[end]/2)+(reach.cost[end]%2?".5":"")+" of "+num(range)+" steps";
     }
 }
+static string graduateHint(const Tile& t,int k){
+    if(k<0||k>=Worker||!t.graduates[k])return "";
+    int n=t.graduates[k];
+    return num(n)+(n==1?" graduate":" graduates")+" (+1 ATK, +1 DEF each). ";
+}
 void Client::trainPanel(){
     const auto& town=w.tiles[selection];int s=w.active;
     int rate=output(w,selection).work;
-    text(230,232,720,cityName(town)+"    /    "+num(rate)+" work per turn    /    "+num(town.army)+" / "+num(armyLimit(w,s))+" troops here",17,muted);
+    int bonus=town.has(WarCollege)?1:0;
+    text(230,232,424,cityName(town)+"    /    "+num(rate)+" work per turn    /    "+num(town.army)+" / "+num(armyLimit(w,s))+" troops here",17,muted);
+    if(bonus)text(658,232,284,"Academy    +1 ATK, +1 DEF per troop",15,mint,1,2);
     button({957,212,254,40},"City buildings    B",[&]{show(Industry);});
     constexpr int order[]={Worker,Infantry,Scout,Ranger,Gun,Tank,Settler};
     for(int id=0;id<Units;++id){
@@ -315,9 +362,10 @@ void Client::trainPanel(){
         else text(x+106,y+35,360,item.effect,15,muted,0,0,41);
         int supply=k>=Worker?0:k==Tank?3:k==Gun?2:1;
         string cost=num(work)+" work   /   "+num(supply*n)+" supply";
-        if(k<Worker)cost=num(unitAttack[k])+" ATK   "+num(unitDefense[k])+" DEF each   /   "+cost;
+        if(k<Worker)cost=num(unitAttack[k]+bonus)+" ATK   "+num(unitDefense[k]+bonus)+" DEF each   /   "+cost;
         text(x+106,y+(wide?43:87),355,cost,14,k<Worker?mint:muted,1);
         if(able&&k<Worker&&town.army+n>armyLimit(w,s))why="You can queue this batch. Move troops out to make room before deployment.";
+        if(k<Worker&&bonus&&why.empty())why="Ratings include academy training. Each new troop keeps +1 ATK and +1 DEF when it leaves this city.";
         hits.push_back({card,able?Fn([=]{addProject(project);}):Fn{},why});
     }
 }
@@ -369,7 +417,7 @@ void Client::roster(){
             string status=scouting?"X  ":(t.fortified&(1<<k))?"K  ":"";
             text(x+40,y+22,51,status.empty()?num(readyCount(t,k))+"/"+num(n):status+num(n),15,scouting?gold:readyCount(t,k)?mint:muted,1);
             hits.push_back({group,[=]{cam.r=max(cam.r,105.f);focus(i);detachment=k;panel=None;},
-                            string(unitNames[k])+(scouting?" exploring. Press X to stop.":(t.fortified&(1<<k))?" fortified. Press K to release.":" on this hex.")});
+                            graduateHint(t,k)+unitNames[k]+(scouting?" exploring. Press X to stop.":(t.fortified&(1<<k))?" fortified. Press K to release.":" on this hex.")});
         }
     }
     button({230,712,143,46},"Previous",rosterPage?Fn([&]{--rosterPage;}):Fn{});
@@ -387,6 +435,8 @@ void Client::inspector(){
     button({1306,91,108,33},cam.r>=290?"Return  Z":"Inspect  Z",[&]{detail();},0,"Center and zoom into this tile.",14);
     text(l,136,294,current&&t.pop?cityName(t):terrainNames[t.terrain],25,paper,2);
     string tag=current&&t.pop?terrainNames[t.terrain]:"";
+    if(originalCapital(w,i))tag+=tag.empty()?"Original capital":" / Original capital";
+    if(current&&t.pop&&t.has(Shelter))tag+=t.has(WeatherNet)?" / Protected":" / Shelter";
     if(t.resource)tag+=(tag.empty()?"":" / ")+string(resourceNames[t.resource]);
     if(current&&t.disaster)tag+=" / Crisis "+num(t.disaster);
     else if(current&&t.improvement)tag+=" / "+string(workNames[t.improvement])+(t.paved?" + road":"");
@@ -396,33 +446,54 @@ void Client::inspector(){
     if(current){
         float by=tag.empty()?172.f:183.f;
         text(l,by,296,terrainBenefit(t),15,mint,1);
-        const char* hint=t.terrain==1||t.terrain==2?"Rough terrain. Each ranger adds 2 power and each tank loses 3 on both sides of a battle here.":
+        const char* hint=t.terrain==1||t.terrain==2?"Rough terrain. Each archer adds 2 power and each tank loses 3 on both sides of a battle here.":
             t.terrain==0||t.terrain==4?"Station a soldier or worker on owned fields for one extra yield per turn. Cities and crises do not qualify.":
             t.terrain==3?"The formation gets +2 attack when it launches a battle from here.":
             t.terrain==5?"Natural cover rises from +1 to +3 when troops fortify. K also adds the usual +2 defense.":
             "A shore worker can build a fishery on owned water.";
         hits.push_back({{l,by-10,294,21},nullptr,hint});
     }
+    if(current&&t.ship>=0){
+        text(l,235,294,"Patrol boat",24,colors[t.ship],2);
+        text(l,274,294,string(nations[t.ship])+"     /     "+num(t.hull)+" of 3 hull",17,paper,1);
+        if(t.ship==s){
+            text(l,330,294,t.sailed?"Orders complete. Ready next turn.":"Right-click water to sail up to 5 hexes or an enemy to fire.",18,mint,1,0,92);
+            text(l,427,294,"At war, hit a ship within 2 hexes or fire on adjacent troops. A patrol boat cannot take land or remove the last defender.",16,muted,0,0,132);
+            button({l,600,294,44},"Next boat    F3",[&]{nextShip();},2);
+        }
+        if(t.owner==s&&!t.improvement){
+            for(int n:nearTiles(i))if(check(w,Improve,n,Fishery,i).empty()){
+                button({l,668,294,44},"Build fishery    /    8 credits",[=]{auto err=act(w,Improve,n,Fishery,i);toast(err.empty()?w.log[s].front():err);});break;
+            }
+        }
+        return;
+    }
     if(current&&t.terrain==6){
         int city=t.owner==s?t.district:closestCity(w,i,s);
         text(l,245,294,owned?"Coastal waters":t.owner<0?"Open water":"Foreign waters",22,paper,2);
         if(t.owner>=0&&!owned){text(l,302,294,"These waters belong to another nation.",17,muted,0,0,75);return;}
         if(city>=0)text(l,282,294,(owned?"Supplies ":"Would supply ")+cityName(w.tiles[city]),17,mint,1);
-        text(l,326,294,t.improvement==Fishery?"Your fishery adds 2 food each turn.":"A worker on an adjacent shore can build a fishery for 8 credits. It supplies 2 food per turn.",17,paper,0,0,110);
+        text(l,326,294,t.improvement==Fishery?"Your fishery adds 2 food each turn.":owned?
+            "A fishery adds 2 food per turn. Auto sends workers to shore. To send one yourself, select a worker and right-click this water.":
+            "Claim coastal water to build a fishery from shore. It costs 8 credits and adds 2 food per turn.",17,paper,0,0,132);
         if(!owned){
             action({l,469,294,45},"Buy water    L   /   12 credits",BuyLand,i,0,1);
             action({l,525,294,45},"Influence    I   /   10 culture",InfluenceLand,i);
         }else if(!t.improvement){
             int shore=-1;
             for(int n:nearTiles(i))if(w.tiles[n].side()==s&&w.tiles[n].workers&&(shore<0||buildsLeft(w.tiles[n])))shore=n;
-            string why=shore<0?"Move a worker to the adjacent shore.":check(w,Improve,shore,Fishery,i);
+            string why=t.disaster?"Wait for calmer water.":shore<0?"Needs a worker on the adjacent shore.":check(w,Improve,shore,Fishery,i);
             button({l,469,294,45},"Build fishery    /   8 credits",why.empty()?Fn([=]{
                 auto error=act(w,Improve,shore,Fishery,i);
                 toast(error.empty()?w.log[s].front():error);
             }):Fn{},1,why);
             if(!why.empty())text(l,533,294,why,16,gold,0,0,73);
         }
-        text(l,612,294,"Ports belong in coastal cities. Research Navigation to build ports and move between them.",16,muted,0,0,96);
+        if(owned){
+            bool enabled=allWorkersAuto(w,s);
+            button({l,606,294,44},enabled?"All cities on    O":"Auto all cities    O",[&]{toggleAuto();},enabled?2:0,autoHelp);
+        }
+        text(l,669,294,"Fisheries need no research. Navigation unlocks ports in coastal cities.",16,muted,0,0,72);
         button({l,745,294,44},"Research    R",[&]{show(Study);});
         return;
     }
@@ -456,10 +527,12 @@ void Client::inspector(){
             Color status=exploring?gold:!n?muted:!owned||readyCount(t,k)?mint:deployable(t,k)?gold:muted;
             text(x,y+47,72,unitNames[k],13,status,1,1);
             if(exploring)box({x+8,y+56,56,2},gold);
-            string hint=k<Worker?string(skills[k])+" (Q)   "+skillHelp[k]:projects[training[k]].effect;
-            if(k<Worker)hint=num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF each. "+hint;
+            string shortcut=k==Ranger?"Volley (Q), Forage (Shift+Q)":k<Worker?string(skills[k])+" (Q)":"";
+            string hint=k<Worker?shortcut+"   "+skillHelp[k]:projects[training[k]].effect;
+            if(k<Worker)hint="Base "+num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF. "+hint;
             if(exploring)hint="Auto exploring. X stops. K fortifies. "+hint;
             else if(owned&&n)hint=num(readyCount(t,k))+" ready, "+num(t.moved[k])+" moved, "+num(t.held[k])+" held. "+hint;
+            if(k<Worker&&t.graduates[k])hint=graduateHint(t,k)+"Base "+num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF. "+shortcut;
             hits.push_back({r,owned&&n?Fn([=]{selectKind(k);}):Fn{},owned?num(k+1)+"   "+hint:hint});
         }
     }
@@ -486,7 +559,11 @@ void Client::inspector(){
         action({l,top+197,294,46},"Influence    I     /    10 culture",InfluenceLand,i,0,2,"Expand peacefully by spending culture.");
         int recipient=closestCity(w,i,s);
         if(recipient>=0)text(l,top+272,294,"Assigned to "+cityName(w.tiles[recipient])+"   /   1 order",15,mint);
-        if(owned&&t.workers)button({l,765,294,36},"Local works    F",[&]{show(Works);});
+        if(owned&&t.workers){
+            bool enabled=allWorkersAuto(w,s);
+            button({l,765,142,36},"Works    F",[&]{show(Works);});
+            button({1271,765,143,36},enabled?"All on    O":"Auto all    O",[&]{toggleAuto();},enabled?2:0,autoHelp);
+        }
         if(owned)action({l,716,294,43},"Rally troops    A",Rally,i,0,0,"Bring adjacent reinforcements. One guard stays at each source.");
         else button({l,727,294,44},"Return to capital    H",[&]{focus(capital(w,w.active));});
         return;
@@ -516,15 +593,15 @@ void Client::inspector(){
     bool military=detachment>=0&&detachment<Worker&&total;
     if(military){
         instruction=(t.exploring&(1<<detachment))?"Auto exploring":(t.fortified&(1<<detachment))?"Fortified   +2 DEF":num(unitAttack[detachment])+" ATK   "+num(unitDefense[detachment])+" DEF each";
-        button({1271,374,143,32},string(skills[detachment])+"   Q",available?Fn([&]{doSpecial();}):Fn{},2,skillHelp[detachment],14);
+        button({1271,374,143,32},detachment==Ranger?"Volley    Q":string(skills[detachment])+"   Q",available?Fn([&]{doSpecial();}):Fn{},2,skillHelp[detachment],14);
     }
     if(detachment<0&&t.exploring)instruction="Exploring  /  "+num(waiting)+" ready for orders";
     text(l,391,military?148.f:296.f,instruction,15,t.influence?red:gold,1);
     int town=workerCity(w,i);
     auto works=[&](float y){
-        bool enabled=town>=0&&w.tiles[town].autoWorkers;
+        bool enabled=allWorkersAuto(w,s);
         button({l,y,142,36},"Works    F",[&]{show(Works);},0,"Manage nearby land, assist city buildings or send food.");
-        button({1271,y,143,36},enabled?"Auto on    O":"Auto off    O",[&]{toggleAuto();},enabled?2:0,"Workers use remaining builds for city jobs at turn end. Improvements cost 8 credits each.");
+        button({1271,y,143,36},enabled?"All on    O":"Auto all    O",[&]{toggleAuto();},enabled?2:0,autoHelp);
     };
     line(l,411,1414,411);
     if(!t.pop){
@@ -582,10 +659,13 @@ void Client::inspector(){
     },1,deploymentHint(w,i)+". A finished batch deploys automatically at turn end.");
     else if(done)action({l,623,142,40},"Deploy now",Rush,i,0,0,"Spend one order now or wait for free deployment at turn end.");
     else action({l,623,142,40},t.project?"Rush "+num(price(w,t)):"Rush",Rush,i,0,0,"Finish production here now.");
-    action({1271,623,143,40},"Muster    +"+num(recruit(w,s)),Muster,i,0,0,"Recruit infantry immediately for 24 credits and 3 ore.");
+    action({1271,623,143,40},"Muster    +"+num(recruit(w,s)),Muster,i,0,0,t.has(WarCollege)?
+           "Recruit academy infantry (+1 ATK, +1 DEF each) for 24 credits and 3 ore.":"Recruit infantry immediately for 24 credits and 3 ore.");
     action({l,673,142,37},"Festival    16 cr",Festival,i,0,0,"Restore 25 loyalty.");
     action({1271,673,143,37},"Rally    A",Rally,i,0,0,"Leave one guard on each adjacent tile. Bring the rest here.");
-    button({l,720,294,36},"City jobs    /    "+string(jobs[t.jobs]),[&]{show(Labor);});
+    button({l,720,142,36},"City jobs",[&]{show(Labor);},0,jobs[t.jobs]);
+    button({1271,720,143,36},"Air & sea   F4",[&]{show(Operations);},t.fighters>t.fightersUsed||t.bombers>t.bombersUsed?2:0,
+        "Manage air sorties, build boats or advance the space program.");
     works(765);
 }
 
@@ -612,7 +692,8 @@ void Client::detailsAt(int hovered){
     int k=pickFigure(t,cam,hovered,mouse.x,mouse.y);
     string title,body;
     if(k>=0){
-        title=num(troops(t,k))+"  "+(troops(t,k)==1?singleNames[k]:unitNames[k]);body=projects[training[k]].effect;
+        title=num(troops(t,k))+"  "+(troops(t,k)==1?singleNames[k]:unitNames[k]);body=graduateHint(t,k);
+        if(body.empty())body=projects[training[k]].effect;
     }else if(t.resource&&std::hypot(x+.48f,y+.39f)<.14f){
         constexpr const char* notes[]={"","Feeds its assigned city. A worker can add a farm.","Supplies ore. Build a mine for 2 extra ore.","Adds one culture per turn.","Adds science and boosts its city’s academy."};
         title=resourceNames[t.resource];body=notes[t.resource];

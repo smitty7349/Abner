@@ -7,6 +7,7 @@ static void storage7Tests(){
     w.links[0][3].offer=3;
     for(auto* link:{&w.links[0][2],&w.links[2][0]})link->trade=link->open=7;
     w.civ[0].tech=(1<<Writing)|(1<<Banking)|(1<<Tools)|(1<<Steel)|(1<<Engines);
+    w.tiles[home].built|=buildingBit(Market)|buildingBit(Mill);
     assert(enqueue(w,home,Bank).empty()&&enqueue(w,home,Factory).empty());
     // Acquired cities can retain buildings their new owners cannot yet build.
     w.tiles[other].built|=(1<<Bank)|(1<<Factory);

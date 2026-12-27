@@ -88,8 +88,9 @@ static void tacticsChecks(){
         foe.seen=17;w.links[0][1].peace=w.links[1][0].peace=3;
         assert(!act(w,Special,source,target,Gun).empty());
         w.links[0][1].peace=w.links[1][0].peace=0;
-        w.tiles[source+3]=foe;
-        assert(!act(w,Special,source,source+3,Gun).empty());
+        w.links[0][1].war=w.links[1][0].war=true;
+        w.tiles[source+4]=foe;
+        assert(!act(w,Special,source,source+4,Gun).empty());
         assert(foe.army==defenders&&readyCount(w.tiles[source],Gun)==3);
         use(w,Gun,target);
         assert(foe.owner==1&&foe.army==std::max(1,defenders-3));

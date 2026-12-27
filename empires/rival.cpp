@@ -87,10 +87,20 @@ struct Intel {
 void research(World& w, Ending aim) {
     const Nation& civ = w.civ[w.active];
     const int key[] = {Steel, Banking, Fusion, Philosophy, Philosophy, Rocketry};
+    // A settlement with a launch hex can use Navigation while the
+    // campaign is still in progress. Inland research stays on its path.
+    bool launchSite=false;
+    if (!civ.knows(Sailing) && civ.knows(Engines)) {
+        for (int i=0;i<N;++i) if (w.tiles[i].owner==w.active && w.tiles[i].pop && launchWater(w,i)>=0) {
+            launchSite=true;
+            break;
+        }
+    }
     for (int target : {int(Tools), int(Writing), key[aim], int(Philosophy),
                        int(aim == Domination ? Engines : Electricity),
-                       int(aim == Domination ? Computing : Electricity), int(Rocketry), int(Fusion),
-                       int(aim == Space ? Banking : Stars), int(Stars)}) {
+                       int(aim == Domination ? Computing : Electricity), int(launchSite ? Sailing : Rocketry),
+                       int(Rocketry), int(Fusion),
+                       int(aim == Space ? Banking : Stars), int(Stars), int(Sailing), int(Banking)}) {
         if (civ.knows(target)) continue;
         for (int i = 0; i < TechCount; ++i) {
             int required = techs[target].need;
@@ -113,6 +123,8 @@ void build(World& w, const Intel& info, Ending aim) {
     const int limit = armyLimit(w,w.active);
     bool academy = w.civ[w.active].officers;
     for (int i : info.cities) if (w.tiles[i].project == WarCollege) academy = true;
+    int boats=0;
+    for(auto& t:w.tiles)boats+=t.ship==w.active|| (t.owner==w.active&&t.project==PatrolBoat);
     auto ranks = info.ranks; // include orders placed earlier in this pass
     for (int i : info.cities) {
         const Tile& t = w.tiles[i];
@@ -129,7 +141,12 @@ void build(World& w, const Intel& info, Ending aim) {
         consider(Mill, 100);
         consider(Fort, frontier ? 140 : (force ? 80 : 25));
         // One academy permanently raises the limit for all cities.
-        if (!academy) consider(WarCollege, force ? 113 : frontier ? 107 : 92);
+        if (!academy) {
+            int school=force ? 113 : frontier ? 107 : 92;
+            consider(Barracks,school);
+            consider(Garrison,school);
+            consider(WarCollege,school);
+        }
         consider(School, aim == Science || aim == Space ? 98 : 74);
         consider(Market, aim == Wealth || aim == Council ? 94 : 72);
         consider(Bank, aim == Wealth || w.civ[w.active].money < 80 ? 93 : 68);
@@ -137,6 +154,21 @@ void build(World& w, const Intel& info, Ending aim) {
         consider(Farm, t.pop < 4 ? 84 : 40);
         consider(House, t.pop >= 5 ? 91 : 33);
         consider(Harbor, aim == Wealth ? 92 : 65);
+        consider(Shelter, t.disaster ? 102 : 61);
+        consider(WeatherNet, t.disaster ? 104 : 67);
+        consider(University,aim==Science?94:64);
+        consider(Institute,aim==Science?90:59);
+        consider(Cathedral,aim==Culture?92:45);
+        consider(Monument,aim==Culture?91:42);
+        consider(ExchangeHall,aim==Wealth?92:44);
+        consider(DeepHarbor,force?83:60);
+        consider(NavalStation,force?90:64);
+        if(boats<count&&launchWater(w,i)>=0)consider(PatrolBoat,95);
+        consider(Airstrip,force?90:65);
+        consider(Airbase,force?93:64);
+        consider(AirCommand,force?78:48);
+        consider(Fighters,frontier?105:73);
+        consider(Bombers,force?102:75);
         consider(Grid, 96);
         consider(Factory, aim == Space || force ? 99 : 90);
         if (ranks[Worker] < 1 + count/3) consider(Workers, ranks[Worker] ? 69 : 97);
@@ -178,6 +210,7 @@ void build(World& w, const Intel& info, Ending aim) {
         }
         if (best != Idle && act(w, Build, i, best).empty()) {
             if (best == WarCollege) academy = true;
+            if (best == PatrolBoat) ++boats;
             const int kind = trainedKind(best);
             if (kind >= 0) ranks[kind] += batch(w,w.active,kind);
         }
@@ -207,7 +240,7 @@ struct Planner {
     Planner(const World& world, const Intel& intel, Ending plan, int converts, bool civilOrders, bool maneuvers)
         : w(world), info(intel), aim(plan), me(w.active), civ(w.civ[me]),
           count(int(info.cities.size())), target(cityTarget(w,aim)), limit(armyLimit(w,me)),
-          saving((aim == Wealth && count >= 3) || (aim == Space && civ.knows(Rocketry))),
+          saving((aim == Wealth && count >= prosperityCities(w)) || (aim == Space && civ.knows(Rocketry))),
           conversions(converts), campaign(aim == Domination && count >= 2),
           civic(civilOrders), field(maneuvers) {}
 
@@ -404,7 +437,7 @@ struct Planner {
                 }
             }
             if (link.war && seekPeace) continue;
-            if (aim == Council && civ.money > 90 && civ.favor < w.scaled(100) && !link.embargo &&
+            if (aim == Council && civ.money > 90 && civ.favor < favorTarget(w) && !link.embargo &&
                 (link.opinion < 30 || (link.peace && link.trade && civ.money > 200)))
                 offer(55 - link.opinion / 5, Aid, side);
             if (link.peace || w.difficulty == 0 || saving) continue;
@@ -463,6 +496,7 @@ struct Planner {
         int threshold = (aim == Domination ? 53 : 67) - (b.pop ? 8 : 0);
         if (f.odds < threshold || (t.pop && info.danger[i] > b.army + 2)) return;
         int value = f.odds + (b.pop ? 52 : aim == Domination ? 14 : -11);
+        if (campaign && b.pop && originalCapital(w,j)) value += 32;
         if (campaign && info.nearestRival(j) < info.nearestRival(i)) value += w.cols>widths[0]?50:22;
         else if (campaign && w.cols > widths[0] && !b.pop && !info.rivals.empty()) value -= 12;
         bool delegate = w.difficulty > 0 && civ.money >= 42 && (b.pop || (!saving && f.odds < 80));
@@ -588,19 +622,32 @@ struct Planner {
     // passable. Replan after each order as scouts uncover the real terrain.
     void expedition() {
         if (w.cols == widths[0] || count < 2 || best.priority >= 94) return;
-        const bool pursue = campaign && !info.contacts.empty();
+        bool pursue = campaign && !info.contacts.empty();
         const int middle = (w.rows/2)*Cols+w.cols/2;
         std::array<bool,N> visited{};
+        std::array<int,N> onward{};
         std::array<int,N> queue;
         int tail = 0;
-        auto enqueue = [&](int i) {
+        auto enqueue = [&](int i, int next = -1) {
             if (!visited[i] && (!(w.tiles[i].seen & (1<<me)) || w.tiles[i].terrain != 6)) {
                 visited[i] = true;
+                onward[i] = next;
                 queue[tail++] = i;
             }
         };
+        if (campaign) {
+            // March toward charted seats even between sightings. Trade and
+            // spies can reveal the site. Occupation still needs live sight.
+            for (int s=0;s<w.players;++s) {
+                int city=w.home(s);
+                if (!(w.tiles[city].seen & (1<<me))) continue;
+                if (!info.seen[city] || std::find(info.rivals.begin(),info.rivals.end(),city)!=info.rivals.end())
+                    enqueue(city);
+            }
+            if (tail) pursue=true;
+        }
         if (pursue) {
-            for (int i : info.rivals.empty() ? info.contacts : info.rivals) enqueue(i);
+            if (!tail) for (int i : info.rivals.empty() ? info.contacts : info.rivals) enqueue(i);
         } else {
             bool arrived=false;
             for (int i : info.own) if (distance(middle,i) <= 1) arrived=true;
@@ -628,7 +675,28 @@ struct Planner {
                 if (info.seen[i] && t.terrain == 6) continue;
                 if (info.seen[i] && t.side() == me) {
                     if (!info.seen[j] || !w.tiles[j].openLand() || info.danger[i]) continue;
-                    if (deployable(t) >= 2) offer(90,hold(i) ? MarchReserve : March,i,j);
+                    if (deployable(t) >= 2) {
+                        const auto move = hold(i) ? MarchReserve : March;
+                        // Send a column across as much of the charted route as a
+                        // normal march allows. Never route through unseen units.
+                        if (campaign) {
+                            int dest=j;
+                            for (int n=1; n<moveRange(w,i,-1,move); ++n) {
+                                int step=onward[dest];
+                                if (step<0) break;
+                                if (!info.seen[step]) {
+                                    // Pay for a real survey at the edge of sight, then
+                                    // replan. A normal march can cover the new ground.
+                                    if (civ.money>=40 && civic) offer(93,Survey,dest);
+                                    break;
+                                }
+                                if (!w.tiles[step].openLand()) break;
+                                dest=step;
+                            }
+                            if (dest!=j) offer(92,move,i,dest);
+                        }
+                        offer(90,move,i,j);
+                    }
                     else {
                         if (t.army >= 3) continue;
                         for (int origin : info.reserves) {
@@ -642,8 +710,8 @@ struct Planner {
                     }
                     if (best.priority >= 86) return;
                 } else if (info.seen[i] && t.side() >= 0) {
-                    if (pursue && !w.ally(me,t.side()) && !w.links[me][t.side()].peace) enqueue(i);
-                } else enqueue(i);
+                    if (pursue && !w.ally(me,t.side()) && !w.links[me][t.side()].peace) enqueue(i,j);
+                } else enqueue(i,j);
             }
         }
     }
@@ -726,6 +794,25 @@ bool runTurn(World& w, Threat* threat, bool resume) {
     const Ending aim = Ending(std::clamp(w.civ[w.active].focus,0,5));
     if (!resume) {
         research(w, aim);
+        fleetAI(w);
+        airAI(w);
+        for(int i=0;i<N;++i){
+            auto& crew=w.tiles[i];
+            if(crew.side()!=w.active)continue;
+            for(int k:{Gun,Ranger}){
+                if(!readyCount(crew,k))continue;
+                int best=-1,value=0,r=fireRange(w,w.active,k);
+                for(int y=std::max(0,i/Cols-r);y<=std::min(w.rows-1,i/Cols+r);++y)
+                    for(int x=std::max(0,i%Cols-r);x<=std::min(w.cols-1,i%Cols+r);++x){
+                        int j=y*Cols+x;if(i==j||!visible(w,w.active,j))continue;
+                        auto& target=w.tiles[j];
+                        if(target.ship<0&&target.army<2)continue;
+                        int weight=target.army+3*!!target.pop+(target.ship>=0?6:0);
+                        if(weight>value&&check(w,Special,i,j,k).empty()){value=weight;best=j;}
+                    }
+                if(best>=0)act(w,Special,i,best,k);
+            }
+        }
         for (int i=0;i<N;++i) {
             const auto& t=w.tiles[i];
             if (t.side()!=w.active || !t.army || choicesLeft(t)<=0) continue;

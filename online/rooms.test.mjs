@@ -201,6 +201,18 @@ test('expired battles do not reserve live capacity or fill a new order queue',as
   assert.deepEqual((await profile(host)).recent,[]);
 });
 
+test('a pre-upgrade runner hands off its journal once without a tail',async t=>{
+  const {host,control,scheduled,publish}=await lobby(t);
+  await control(host,'practice');
+  const initial=scheduled[0];
+  await publish();
+  const history=new Uint8Array([1]).buffer;
+  const result=await battle.commit._handler(host,{...initial,views:[],acks:[],history});
+  assert.equal(result.stop,true);
+  assert.deepEqual(scheduled,[initial,initial]);
+  assert.deepEqual((await battle.load._handler(host,scheduled[1])).history,history);
+});
+
 test('live battle keeps publishing until an atomic handoff and rejects stale runners',async t=>{
   const {host,control,room,scheduled,publish,watch,guest,join,code}=await lobby(t);
   await control(host,'practice');

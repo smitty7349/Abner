@@ -102,6 +102,11 @@ export const commit=internalMutation({args:{...match,...runnerArg,tail:v.optiona
   if(tail)await put(ctx,r,TAIL,tail);
   if(history){
     await put(ctx,r,JOURNAL,history);
+    // Pre-upgrade actions send only a journal and expect to stop immediately.
+    if(!tail){
+      await ctx.scheduler.runAfter(0,internal.battle.run,{id,serial});
+      return stop;
+    }
     await ctx.scheduler.runAfter(0,internal.battle.run,{id,serial,runner:runner+1});
   }
   return {stop:false,paused,jobs:paused?[]:await pending(ctx,id)};

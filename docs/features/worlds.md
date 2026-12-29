@@ -55,12 +55,23 @@ The PowerShell scripts verify the pinned WASI SDK archive before extraction. The
 
 For development, use the project's development deployment, set `CONVEX_URL` to its public cloud URL and use the configured local origin. For production, use the existing project link and run the following commands from `online` after approval and checks.
 
+For this upgrade, use a quiet deployment window. Allow old Abner games to finish before changing the backend. An older action sends a journal without a final batch of orders. The server handles this by halting it and replaying the journal once, which can briefly pause a match. The check below reads only whether any live or starting battles remain. It cannot prevent another player from starting a game, so repeat it after any delay. Keep existing Empires saves.
+
 ```powershell
 pnpm typecheck
+if ($LASTEXITCODE -ne 0) { throw 'Type check failed.' }
+$live="(await ctx.db.query('rooms').withIndex('phase',q=>q.eq('phase','running')).filter(q=>q.eq(q.field('settings.game'),'abner')).take(1)).length+(await ctx.db.query('rooms').withIndex('phase',q=>q.eq('phase','starting')).filter(q=>q.eq(q.field('settings.game'),'abner')).take(1)).length"
+$active = pnpm exec convex run --prod --inline-query $live
+if ($LASTEXITCODE -ne 0 -or "$active".Trim() -ne '0') {
+    throw 'Verify all Abner battles have finished before upgrading the runner.'
+}
 pnpm exec convex deploy --yes
+if ($LASTEXITCODE -ne 0) { throw 'Backend deployment failed.' }
 $env:CONVEX_URL = 'https://hallowed-fennec-458.convex.cloud'
 pnpm build
+if ($LASTEXITCODE -ne 0) { throw 'Browser build failed.' }
 node --test assets.test.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Asset tests failed.' }
 New-Item -ItemType Directory -Force -Path dist/.vercel | Out-Null
 Copy-Item -LiteralPath .vercel/project.json -Destination dist/.vercel/project.json
 Set-Location dist

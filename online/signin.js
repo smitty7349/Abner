@@ -40,6 +40,8 @@ export async function boot(start) {
       if (!closed && signingOut === undefined) localStorage.setItem(key, value);
     },
   };
+  // A Convex JWT refresh can change the cookie jar without changing logins.
+  const sessionToken = () => auth.getCookie().match(/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=([^;]+)/)?.[1];
   const view = portal({
     start: profile => start(client, profile),
     async requestCode(email) {
@@ -65,16 +67,16 @@ export async function boot(start) {
     },
     async signOut() {
       if (closed || signingOut !== undefined) return;
+      const original = sessionToken();
       signingOut = localStorage.getItem(cookieKey);
       try {
         // Better Auth also returns success for an anonymous request.
-        if (!/\.session_token=[^;]+/.test(auth.getCookie())) throw Error('Your session changed. Reload and try again.');
+        if (!original) throw Error('Your session changed. Reload and try again.');
         const result = await send(() => auth.signOut(), signOutFailed);
         if (result?.success !== true) throw Error(signOutFailed);
       } finally {
-        const replaced = localStorage.getItem(cookieKey) !== signingOut;
         signingOut = undefined;
-        if (replaced) changed(); // Another tab owns the newer session.
+        if (sessionToken() !== original) changed(); // Another tab owns the newer session.
       }
       if (closed) return;
       localStorage.removeItem(cookieKey);

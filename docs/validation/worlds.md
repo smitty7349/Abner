@@ -49,7 +49,11 @@ Three local Epic Empires simulations with three Hard AI nations reached outcomes
 
 One 30-minute local Abner stress match on Starfall with three Hard opponents, 20 outposts and 150% pace reached the same final state using both step sizes. Rebuilding at 28 minutes took nearly 12 seconds locally. The replacement now does that work while the previous runner still owns the game. An isolated Convex development test launched a replacement from that late journal and a short final interval. The first test stopped at 32 seconds, before confirming frames. A longer test saw the replacement publish at 1,680.9 and 1,684.5 seconds of game time. The room tests separately check the atomic transition and delayed orders. This is a synthetic late handoff, not a timed network test of an entire 30-minute match.
 
-The desktop scenario suite passed with a mixed human/AI payout test. Five sign-out tests with the installed cross-domain plugin covered retries after a 503, offline behavior, missing credentials and concurrent tab changes.
+The desktop scenario suite passed with a mixed human/AI payout test. Seven sign-out tests with the installed cross-domain plugin cover retries after a 503, offline behavior, missing credentials, a replacement login and a JWT refresh in another tab. Two tests reproduced the same-login refresh failure before the session comparison changed. A separate regression test reproduced an older runner continuing to publish after sending its journal. All three passed after the fixes.
+
+## Development deployment
+
+A clean Windows build of c117095 passed 40 tests, including the two LAN game scenarios, plus the Convex type check. The protected Vercel alias served version 0.3.0 at the invitation route. All 14 served files matched the local build byte for byte. Production remained on 0.2.0 during validation. Check for active Abner battles again immediately before promoting this version.
 
 ## Limits
 

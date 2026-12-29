@@ -101,6 +101,32 @@ test('a missing session cannot send an anonymous sign-out that reports success',
 });
 
 for (const response of [unavailable, success]) {
+  test('a JWT refresh during sign-out keeps the same session on ' + response.name, async () => {
+    const refreshed = JSON.stringify({
+      'better-auth.convex_jwt': {value: 'refreshed', expires: null},
+      ...JSON.parse(cookie('original')),
+    });
+    let first = true;
+    const {signOut, storage, requests, env} = await browser(store => {
+      if (!first) return success();
+      first = false;
+      store.set('abner_cookie', refreshed);
+      return response();
+    });
+    if (response === unavailable) {
+      await assert.rejects(signOut, /Sign-out failed/);
+      assert.equal(env.closes + env.reloads, 0);
+      assert.deepEqual([...storage], [['abner_cookie', refreshed]]);
+    }
+    await signOut();
+    assert.equal(requests.length, response === unavailable ? 2 : 1);
+    assert.match(requests.at(-1), /better-auth\.session_token=original/);
+    assert.equal(storage.has('abner_cookie'), false);
+    assert.equal(storage.has('abner.account.changed'), true);
+    assert.equal(env.closes, 1);
+    assert.equal(env.reloads, 1);
+  });
+
   test('another tab’s sign-in survives a pending sign-out returning ' + response.name, async () => {
     const {signOut, storage, requests} = await browser(store => {
       store.set('abner_cookie', cookie('replacement'));

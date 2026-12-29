@@ -4,4 +4,62 @@
 - M1 | [T-002 HQ-only start and ongoing unit power](tasks/T-002-hq-power.md) | medium | done
 - M1 | [T-003 Camera, production, maps, support and weighted control](tasks/T-003-camera-salvage-queues.md) | medium | done
 - M1 | [T-004 Guided matches, Frontier maps, unit orders and Sculta models](tasks/T-004-unit-orders.md) | medium | done
-- M2 | Playtest all five maps with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
+- M1 | [T-005 Reusable base layouts and unit batches](tasks/T-005-templates.md) | medium | done
+- M1 | [T-006 Share waiting production with new factories](tasks/T-006-production-sharing.md) | medium | done
+- M1 | [T-007 Automatic engineer construction](tasks/T-007-auto-build.md) | medium | done
+- M1 | [T-008 Resume unfinished buildings](tasks/T-008-resume.md) | medium | done
+- M1 | [T-009 Player profiles and automatic openings](tasks/T-009-opening-profiles.md) | medium | done
+- M1 | [T-010 Custom match settings](tasks/T-010-match-settings.md) | medium | done
+- M1 | [T-011 Right-drag camera controls](tasks/T-011-camera.md) | low | done
+- M1 | [T-012 Battlefield effects and tactical nuke](tasks/T-012-effects.md) | medium | done
+- M1 | [T-013 Selectable Frontier outposts](tasks/T-013-frontier-outposts.md) | medium | done
+- M1 | [T-014 Temporary fallout and satellite support](tasks/T-014-orbital-support.md) | medium | done
+- M1 | [T-015 Queue construction while saving metal](tasks/T-015-pending-builds.md) | medium | done
+- M1 | [T-016 Assisted openings and battlefield selection](tasks/T-016-openings-and-maps.md) | medium | done
+- M1 | [T-017 Number game updates automatically](tasks/T-017-versioning.md) | low | done
+- M2 | [T-018 Breakwater single-player release](tasks/T-018-breakwater.md) | medium | done
+- M3 | [T-019 Commander Career and World Conquest](tasks/T-019-career.md) | medium | done
+- M3 | [T-020 Army reports, transport, recovery and orbital salvage](tasks/T-020-army.md) | medium | done
+- M3 | [T-021 Keep XP clear of the match summary](tasks/T-021-results.md) | low | done
+- M4 | [T-022 Command, conquest, facilities and Fronts](tasks/T-022-command.md) | high | local candidate
+- M4 | [T-023 Commander Academy, campaign, climate and progression](tasks/T-023-academy.md) | high | local candidate
+- M4 | [T-024 Orbital supply pods in open terrain](tasks/T-024-supply-pods.md) | medium | local candidate
+- M4 | [T-025 Clear the battlefield for group orders](tasks/T-025-group-view.md) | medium | local candidate
+- M4 | [T-026 Specialist units and battlefield experience](tasks/T-026-specialists.md) | high | local candidate
+- M4 | [T-027 Choose transport passengers](tasks/T-027-transport-cargo.md) | medium | local candidate
+- M4 | [T-028 Combat rewards, salvage and battle economy](tasks/T-028-combat-rewards.md) | high | local candidate
+- M4 | [T-029 Colossal battlefields and large armies](tasks/T-029-colossal.md) | high | local candidate
+- M5 | [T-030 Field Command, service tours and Windows release candidate](tasks/T-030-command.md) | high | local candidate
+- M5 | [T-031 Adaptive commanders](tasks/T-031-adaptive-ai.md) | high | local candidate
+- M5 | [T-032 AI scouting and early strategy](tasks/T-032-intelligence.md) | high | local candidate
+- M5 | [T-033 Rare Earths and Tech Core research](tasks/T-033-rare-earths.md) | high | local candidate
+- M5 | [T-034 Patrol lines and resilient construction](tasks/T-034-patrol-and-build.md) | high | local candidate
+- M6 | [T-035 Named battalions](tasks/T-035-armies.md) | high | local candidate
+- M6 | [T-036 Living battlefield](tasks/T-036-living.md) | high | local candidate
+- M6 | [T-037 Strategic commanders](tasks/T-037-diplomacy.md) | high | local candidate
+- M6 | [T-038 Battle review](tasks/T-038-replay.md) | high | local candidate
+- M6 | [T-039 Strategic Command](tasks/T-039-strategic-command.md) | high | local candidate
+- M7 | [T-040 Private 3D duels](tasks/T-040-private-duels.md) | high | local candidate
+- M8 | [T-041 Private teams and spectators](tasks/T-041-private-teams.md) | high | local candidate
+- Empires 1 | [T-042 Abner Empires](tasks/T-042-empires.md) | high | local candidate
+- M4 | Run private LAN playtests on separate PCs and review onboarding, late-game variety, officer spending and saved games with human players before public distribution.
+- M3 | Playtest crews and resources with people. Compare splitting a capture route with concentrating builders. Check whether 20-minute games still reward new deposits after the stockpiles fill.
+- M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
+- Empires 1.1 | [T-043 Field armies and expanded worlds](tasks/T-043-field-armies.md) | high | local candidate
+- Empires 1.2 | [T-044 Open marches and city production](tasks/T-044-open-marches.md) | high | local candidate
+- Empires 1.15 | [T-054 City production requirements and borrowed services](tasks/T-054-empires-city-access.md) | high | local candidate
+- Worlds 0.2 | [T-060 Worldwide rooms and player accounts](tasks/T-060-global-play.md) | high | public preview
+- Browser 0.1 and Windows 3.7.1 | [T-059 Private rooms and group Follow](tasks/T-059-browser-rooms.md) | high | local preview
+- Empires 1.19 | [T-058 Android campaign and field command](tasks/T-058-empires-android.md) | high | local preview
+- Empires 1.18 | [T-057 Uncharted campaigns and first contact](tasks/T-057-empires-contact.md) | high | local candidate
+- Empires 1.17 | [T-056 Campaign outcomes and naval and air miniatures](tasks/T-056-empires-outcomes.md) | high | local candidate
+- Empires 1.16 | [T-055 Veteran ranks, city sieges and War mode](tasks/T-055-empires-sieges.md) | high | local candidate
+- Empires 1.14 | [T-053 Larger worlds and circumnavigation](tasks/T-053-empires-worlds.md) | high | local candidate
+- Empires 1.13 | [T-052 Desert development](tasks/T-052-empires-desert.md) | high | local candidate
+- Empires 1.12 | [T-051 Campaign military roster](tasks/T-051-empires-armed-forces.md) | high | local candidate
+- Empires | [T-050 Military roster expansion plan](tasks/T-050-empires-roster.md) | low | design complete
+- Empires 1.7 | [T-049 City upgrades, combined arms and victory balance](tasks/T-049-worker-auto.md) | high | local candidate
+- Empires 1.6 | [T-048 Founding crews, trade and road support](tasks/T-048-city-starts.md) | high | local candidate
+- Empires 1.5 | [T-047 Campaign playthrough, city alerts and results](tasks/T-047-playthrough.md) | high | local candidate
+- Empires 1.4 | [T-046 Terrain, exploration and city reinforcements](tasks/T-046-terrain.md) | high | local candidate
+- Empires 1.3 | [T-045 Unit turns, formations and diplomacy](tasks/T-045-unit-turns.md) | high | local candidate

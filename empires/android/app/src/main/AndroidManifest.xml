@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <application android:label="Abner Empires" android:icon="@drawable/empires_icon"
+        android:theme="@style/Empires" android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/private_saves" android:supportsRtl="true">
+        <activity android:name=".CampaignActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

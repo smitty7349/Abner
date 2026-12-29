@@ -1,0 +1,10 @@
+node_modules/
+.vercel/
+dist/
+.env*
+!.env.example
+convex/*.wasm
+convex/banner.ts
+*.log
+package-lock.json
+yarn.lock

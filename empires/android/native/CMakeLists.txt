@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(empires LANGUAGES CXX)
+set(SIM "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+add_library(empires SHARED bridge.cpp engine.cpp
+    "${SIM}/atlas.cpp" "${SIM}/world.cpp" "${SIM}/rival.cpp" "${SIM}/storage.cpp")
+target_include_directories(empires PRIVATE "${SIM}")
+target_compile_features(empires PRIVATE cxx_std_17)
+target_compile_definitions(empires PRIVATE EMPIRES_HEADLESS NOMINMAX)
+target_compile_options(empires PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_options(empires PRIVATE -Wl,-z,max-page-size=16384)
+include(field.cmake)

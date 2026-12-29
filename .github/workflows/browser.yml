@@ -1,0 +1,56 @@
+name: Browser games
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development, main]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Check release source
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        shell: pwsh
+        env:
+          SOURCE: ${{ github.head_ref }}
+          FROM_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if ($env:FROM_REPO -ne $env:GITHUB_REPOSITORY -or $env:SOURCE -cnotmatch '^(development|hotfix/.+)$') {
+            throw 'Release via development or a hotfix branch in this repository'
+          }
+      - name: Install the pinned toolchain
+        working-directory: online
+        shell: pwsh
+        run: |
+          $pm = (Get-Content -Raw package.json | ConvertFrom-Json).packageManager
+          if ($pm -ne 'pnpm@12.16.1') { throw 'Unexpected package manager' }
+          npm install --global $pm
+          pnpm install --frozen-lockfile
+          pnpm assets
+      - name: Build both LAN games
+        run: .\web\build.cmd
+      - name: Build both hosted engines
+        run: |
+          .\online\build-abner.ps1
+          .\online\build-empires.ps1
+      - name: Check game engines, email and room isolation
+        run: node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/rooms.test.mjs online/signin.test.mjs web/test.mjs
+      - name: Check Convex types
+        working-directory: online
+        run: pnpm typecheck
+      - name: Check release assets offline
+        working-directory: online
+        env:
+          CONVEX_URL: https://build-check.convex.cloud
+        run: |
+          pnpm build
+          node --test assets.test.mjs

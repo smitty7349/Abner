@@ -1,0 +1,67 @@
+Abner v3.0.0 + fe35966b   local battle benchmark
+D3D11 hardware   NVIDIA GeForce RTX 4070 Laptop GPU   32 logical processors   32491 MiB RAM
+Balanced   2x MSAA   normal sight   effects on
+Verdant Delta Colossal   seed 4123   Medium   4 vs 4   800 initial troops   fixed HQ
+Hidden window. Frame includes injected pan, live update, HUD, Present(0) and a D3D completion wait.
+Camera CPU time ends after navigate(). Neither measure includes physical input or display latency.
+
+1280x720   span 48.000   live 800   identified enemies 320   other enemies 80
+Frames 252   avg FPS 83.969   camera changes 252   ticks 60   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 11.909   median 10.903   p95 16.444   p99 31.175   max 32.105
+App update ms   avg 1.033   median 0.270   p95 4.118   p99 5.333   max 6.229
+Camera CPU ms   avg 0.002   median 0.002   p95 0.003   p99 0.009   max 0.047
+3D submit ms   avg 1.165   median 1.075   p95 1.829   p99 2.546   max 3.038
+HUD submit ms   avg 5.686   median 5.514   p95 8.003   p99 9.225   max 10.601
+Present ms   avg 0.869   median 0.712   p95 2.143   p99 3.267   max 4.381
+GPU wait ms   avg 3.154   median 2.219   p95 8.069   p99 16.110   max 16.965
+
+1280x720   span 160.000   live 800   identified enemies 320   other enemies 80
+Frames 221   avg FPS 73.584   camera changes 221   ticks 60   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 13.590   median 12.704   p95 19.451   p99 31.101   max 31.465
+App update ms   avg 1.129   median 0.259   p95 4.176   p99 5.374   max 8.131
+Camera CPU ms   avg 0.002   median 0.002   p95 0.003   p99 0.004   max 0.008
+3D submit ms   avg 0.890   median 0.827   p95 1.249   p99 1.846   max 5.043
+HUD submit ms   avg 8.218   median 7.944   p95 11.769   p99 13.977   max 14.911
+Present ms   avg 0.925   median 0.778   p95 1.986   p99 3.064   max 3.533
+GPU wait ms   avg 2.424   median 1.954   p95 3.687   p99 15.154   max 17.312
+
+1280x720   span 560.000   live 800   identified enemies 320   other enemies 80
+Frames 227   avg FPS 75.483   camera changes 227   ticks 60   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 13.248   median 12.048   p95 29.952   p99 31.245   max 31.949
+App update ms   avg 1.026   median 0.256   p95 3.629   p99 4.956   max 5.131
+Camera CPU ms   avg 0.002   median 0.002   p95 0.004   p99 0.010   max 0.016
+3D submit ms   avg 1.171   median 1.118   p95 1.609   p99 2.213   max 2.587
+HUD submit ms   avg 6.198   median 5.939   p95 8.608   p99 11.825   max 15.182
+Present ms   avg 0.690   median 0.633   p95 1.039   p99 1.394   max 1.759
+GPU wait ms   avg 4.160   median 1.686   p95 12.543   p99 18.851   max 19.044
+
+1920x1080   span 48.000   live 800   identified enemies 320   other enemies 80
+Frames 102   avg FPS 33.992   camera changes 102   ticks 59   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 29.419   median 30.813   p95 31.768   p99 32.560   max 32.605
+App update ms   avg 2.281   median 2.582   p95 6.035   p99 7.583   max 7.584
+Camera CPU ms   avg 0.004   median 0.003   p95 0.004   p99 0.004   max 0.117
+3D submit ms   avg 1.254   median 1.039   p95 2.510   p99 2.700   max 2.720
+HUD submit ms   avg 5.848   median 5.350   p95 8.785   p99 11.401   max 11.821
+Present ms   avg 0.858   median 0.649   p95 2.377   p99 3.142   max 3.569
+GPU wait ms   avg 19.173   median 20.806   p95 23.964   p99 24.467   max 25.229
+
+1920x1080   span 160.000   live 800   identified enemies 320   other enemies 80
+Frames 95   avg FPS 31.513   camera changes 95   ticks 59   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 31.733   median 31.011   p95 44.490   p99 48.625   max 48.625
+App update ms   avg 2.369   median 2.675   p95 5.203   p99 9.257   max 9.257
+Camera CPU ms   avg 0.003   median 0.003   p95 0.004   p99 0.012   max 0.012
+3D submit ms   avg 0.982   median 0.911   p95 1.569   p99 3.637   max 3.637
+HUD submit ms   avg 9.064   median 8.934   p95 15.271   p99 21.672   max 21.672
+Present ms   avg 0.927   median 0.790   p95 2.411   p99 3.264   max 3.264
+GPU wait ms   avg 18.386   median 18.398   p95 23.193   p99 26.389   max 26.389
+
+1920x1080   span 560.000   live 800   identified enemies 320   other enemies 80
+Frames 95   avg FPS 31.553   camera changes 95   ticks 59   elapsed clamps 0   peak effects 283   live 660   identified enemies 331   other enemies 0
+Frame ms   avg 31.692   median 30.966   p95 45.199   p99 46.518   max 46.518
+App update ms   avg 2.334   median 2.440   p95 5.249   p99 9.530   max 9.530
+Camera CPU ms   avg 0.004   median 0.003   p95 0.005   p99 0.058   max 0.058
+3D submit ms   avg 1.373   median 1.124   p95 2.637   p99 4.402   max 4.402
+HUD submit ms   avg 6.616   median 5.692   p95 12.049   p99 17.575   max 17.575
+Present ms   avg 0.711   median 0.612   p95 1.354   p99 1.865   max 1.865
+GPU wait ms   avg 20.653   median 21.053   p95 25.825   p99 26.802   max 26.802
+Complete

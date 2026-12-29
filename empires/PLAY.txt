@@ -1,0 +1,722 @@
+ABNER EMPIRES    /    1.18.0    /    WINDOWS x64
+
+Extract the entire folder. Start Empires.exe and leave Theater.exe beside
+it. The second program runs the 3D battles. You need a Direct3D 11 capable
+PC, a mouse and a keyboard. This build is offline and silent.
+
+FIRST CAMPAIGN
+
+Choose New campaign and cycle the setup rows. For a relaxed start,
+try two independent nations on Easy. Choose Temperate, Arid or Polar
+and a world size. The compass is decorative. Begin campaign generates
+the world and assigns each player a nation and a hidden capital.
+
+Choose Classic (19 x 13), Large (31 x 21, default) or Vast (47 x 31) for
+a bounded map. Grand (72 x 45) and Epic (96 x 61) wrap east and west.
+Zoom in and drag past either side to keep going. You can sail around
+the world through the polar seas. The north and south stay separate.
+Units, roads, sight, trade and ranged attacks cross the seam. Press M
+to see one copy of the world. Click a charted hex to go there.
+
+Your first view covers your capital and the nearby land and water.
+Move scouts toward the edge of sight or use Auto explore. Select
+scouts and press Q to reveal up to five hexes around them. Writing
+unlocks paid surveys. Dim hexes show remembered terrain. Move into
+view again to check current resources, borders and armies.
+
+Spot a rival border, land unit or detected ship to make first contact.
+A rival can find you first. The encounter introduces both nations.
+Press D for Relations or J for the journal. Contact lasts after you
+lose sight and through saves. Neither nation receives the other's
+coordinates just for meeting. A trade agreement charts the partner's
+capital. In allied play, partners share ordinary sight and start known.
+
+For the desert economy choose Arid. Explore to locate gold and oases.
+There is no guarantee your capital will have them nearby.
+
+Tideborn earns an extra credit per city. Verdant grows more food.
+Dominion produces more work. Meridian learns faster. All five victories
+are open to each nation. Computer rivals weigh those strengths and
+the land and resources around their capital when choosing an opening.
+
+1. Select your capital. Press B for buildings or T to train units.
+   Both share a five-slot city queue. Try Terraces, Walls and a
+   Settler. Move troops out to make room before trained batches arrive.
+   Read the symbols on each building and in the queue. A gold coin
+   means credits, a blue flask science and purple columns culture.
+   Wheat adds food, a hammer adds work and ingots add ore. A shield
+   marks defense and a heart marks loyalty. Read the line beside the
+   symbols for exact amounts, conditions and special abilities.
+2. R opens national research. Choose Research now to switch to Writing
+   and keep existing science. Append up to four more topics. Prerequisites
+   can be earlier in the queue. Click a slot twice to cancel it.
+3. W finds a worker. Right-click the wheat tile. Farm it, add a road
+   and press F to see which other projects that worker can reach.
+   Press O for Auto in all cities. Use F > City Auto for just one.
+4. Press 7 to select a settler. Hover over visible land to check city
+   spacing, open neighbors and port potential. Check fog means there
+   may be a hidden city nearby. Right-click neutral ground. Camp at
+   least three hexes from any city. L buys the land for 12 credits or I
+   spends 10 culture. Use Found city on your land. Only a settler can
+   do this. Escort the settler if the route is dangerous.
+
+   Your capital and each city you found start with at least two workers
+   and three soldiers. The city keeps any workers and escorts there
+   and fills empty places. It picks different unlocked troop types by
+   combined attack and defense on the site. Check the founding party
+   in the sidebar. Capturing a city gives no free troops.
+5. End turn or Shift + Enter finishes in one step. Automatic workers
+   carry out their plans and units lose any unused moves. Choose Review
+   first to see remaining groups, ships, flights and worker plans.
+   Enter on the map reviews pending orders or ends a fully spent turn.
+   Tab visits ready groups. S holds one turn. K fortifies troops for
+   +2 defense until released or moved. In review, Esc returns to the
+   map and Enter finishes the turn.
+   During review only, G fortifies every fully ready military group.
+   It leaves workers, settlers, explorers and groups with held or moved
+   members alone. On the map, G still gathers reinforcements.
+   F3 finds a ready ship. During review, F4 finds a city with
+   ready aircraft. Brief alerts fade near the bottom. J shows reports.
+
+KEEPING CITIES PRODUCTIVE
+
+Press C on the map or in turn review. Cities needing attention appear
+first. Check repairs, training space, loyalty and idle queues. Click a
+city to go there or click its Queue or Build button to plan directly.
+The number on the Cities button counts cities needing attention.
+
+If training needs more room, move the indicated number out of town.
+For example, a city at 2 of 3 with two new infantry due needs one free
+slot beyond the one it has. Click Make room when the batch is complete
+and Shift + right-click a destination to move one soldier. Workers and
+settlers move individually with right-click. A waiting batch deploys
+for free at turn end when the city is repaired and has space. The next
+project gets that turn's work. Deploy now spends one civic order.
+
+THE ATLAS
+
+Left-click inspects a tile. Right-click issues an order from the selected
+garrison. Drag to pan. Scroll around the pointer to zoom. Double-click
+a tile or press Z to inspect it. Hover over its figures, city, resources
+or improvements. Use M to fit the whole world. Click known land on the
+atlas to jump there. H returns to your capital. Space hides the panels.
+
+At world scale a leader and worker mark a tile. Zoom in for formations.
+Badges give exact counts. A gold dot marks veterans. Your borders are
+colored. Darkened terrain is remembered. The deepest blue is uncharted.
+Writing enables a survey of nearby territory for one turn. Trade partners
+share capital locations. A gold crown marks each original capital on
+charted land. Spies reveal rival forces for four rounds.
+
+Grain supports growth. Iron yields ore. Own a relic tile for 1 culture
+per productive turn. Passing through gives no loot. Ten culture buys a
+land claim. Hold those tiles to advance Influence. Rare earths
+supply science. Iron, rare earths and gold last 42 productive turns.
+Forests and hills add work. Terraces and residences support housing.
+
+Storms, droughts and blizzards disrupt tiles within two hexes for three
+rounds. A Disaster shelter limits disruption in its own district to one
+round. A Weather network ends it immediately and prevents new damage on
+the city's land and water. Build protection in each district. From round
+36, grassland cities can turn to dunes or tundra during a disaster.
+Terraces or a shelter protect the soil.
+
+EXPLORING AND HOLDING GROUND
+
+Select your capital, press 2 for scouts and click Auto explore (X).
+Press 0 instead of 2 to send the entire mixed army. This can leave the
+city exposed. Workers and settlers stay home. A ready party moves now.
+If someone has already moved, the party waits until the next turn.
+It keeps exploring at turn end and skips the ready-unit reminders.
+
+Explorers look for new views and remember guarded borders. They use
+visible routes on land. They never attack, cross oceans or claim land.
+They stop beside a rival force or when no safe route to new ground
+remains. Check J for news and U to find exploring units marked X.
+Press X again to stop or K to fortify here. Both orders survive a save.
+
+Inspect the terrain before moving. Home pride adds 1 attack when your
+army attacks from your own land and 1 defense when it fights there.
+The battle totals already include Home +1. Each side checks its own
+hex. The bonus applies once per formation, regardless of troop count.
+Terrain bonuses below apply even on neutral ground. K adds 2 defense
+with no new soldiers. Press K again to release the group.
+
+  Forest       +2 defense.
+  Highlands    +3 defense and one extra hex of sight.
+  Dunes        +2 attack when marching into battle from this hex.
+  Tundra       +1 defense, rising to +3 when fortified, plus K's +2.
+  Grassland    +1 food for the local city each turn when staffed.
+  Coast        +1 credit for the treasury each turn when staffed.
+
+Forests and highlands also give each archer +2 power and each tank
+-3 when fighting there. They do not slow movement or conceal troops.
+Guard a city to benefit from the defense bonus. A highland city also
+earns 1 ore per turn outside a disaster.
+
+For food and credits, station at least one worker or soldier on owned
+land outside a city. Each hex pays once. Disasters suspend this income.
+Settlers alone and camps outside your borders earn no field income.
+
+TROOPS AND FIELD WORKERS
+
+Click a figure, count badge or unit card to choose one type. Use 0 to
+select the whole army. Right-click a highlighted hex. Green means a
+friendly move, white a camp, gold a road and red an attack. A normal
+march sends ready troops, even the last guard. Shift sends one soldier.
+Ctrl keeps a guard behind. A hollow shield marks exposed territory.
+Repeat a distant order on the next turn to continue the march.
+
+Each troop, worker and settler has its own move. An attack or military
+skill spends the participating troops' move. Combining groups preserves
+who already moved. Right-click friendly troops to merge. For many groups,
+select a destination and press G. Drag a box around the sources with the
+left mouse button. Release to gather the nearest eligible troops up to
+the limit. Right-click or Esc cancels. A rallies nearby reserves while
+leaving a guard at each source. Workers and settlers stay behind.
+
+The campaign has 20 land, 12 naval and 8 air types. Workers and
+settlers are separate civilian types. Select a city and press T to
+train ground units. Tab cycles Can train, All units and role filters.
+Use Page Up and Page Down for more cards. Press 1-8 to queue the
+matching card on this page. A locked card shows the missing requirement.
+Use F4 for ships, aircraft and space. All menus share five city slots.
+
+On the map, click a figure or use [ and ] to cycle the types on a
+tile. 0 selects the full army. The original 1-7 shortcuts still work.
+Q uses a skill, shows its automatic benefit or opens targeting mode.
+
+                 ATK  DEF   Role and skill
+1  Infantry        3    4   Hold ground. Entrench adds 2 defense per unit.
+2  Scouts          3    2   Hunt archers and guns. Recon sees 5 hexes.
+3  Archers         4    3   Fire volleys. Shift + Q forages for food.
+4  Tanks           8    6   Break open ground. Screen helps nearby allies.
+5  Artillery       4    2   Counter armor, besiege cities and bombard.
+6  Workers         0    0   Construct improvements and assist buildings.
+7  Settlers        0    0   Found a city. Training costs 32 work.
+
+Additional troops    ATK DEF   Unlock and role
+Spearmen              3   4   Barracks. Q braces against cavalry.
+Cavalry               5   3   Barracks, Metallurgy. March +2. Charge
+                              bows and guns on grassland or dunes.
+Shield guard          2   5   Barracks, Writing. Q blocks one arrow loss.
+Battering ram         1   1   Garrison, Metallurgy. Bring an escort.
+                              Ignore up to 4 wall defense in an assault.
+Marines               4   4   Barracks, Harbor. +2 defense on landing.
+Combat engineers      2   3   Garrison, Steel. Q clears a raid or opens
+                              a temporary trail in forest or highlands.
+Riflemen              5   4   Garrison, Steel. Q readies +3 defense.
+Anti-tank gun         3   3   Garrison, Engines. Q stops an armor bonus
+                              and adds 4 defense against armor.
+Mobile flak           2   3   Garrison, Engines. Covers nearby troops
+                              automatically against one air attack.
+Armored car           4   3   Foundry, Engines. Scout roads. Q cuts
+                              a nearby hostile road for one owner turn.
+Supply column         1   2   Factory, Engines. Q from a city or linked
+                              road adds 2 steps to another ready army.
+Airborne infantry     4   3   Military academy, Airbase, Computing.
+                              Deploy from an air transport.
+Rocket battery        3   2   Factory, Rocketry. Q fires at range 4-6.
+                              Two nearby armies can take splash damage.
+                              Reload for one turn after each salvo.
+Mobile radar          1   3   Factory, Computing. Q extends a flak or
+                              fighter screen by 2 hexes.
+Siege walker          9   6   Military academy, Power grid, Fusion.
+                              Escort to bypass up to 6 wall defense.
+
+Choose counters before attacking. Send archers against braced spears,
+flank gun crews with cavalry and send infantry after anti-tank teams.
+An army uses one prepared response per attack. A second attack can
+break through. Rams and walkers cannot take a city alone.
+
+U opens the roster. Select a type to locate it, including fortified
+troops. N finds recent deployments. New armies hold three soldiers.
+Civilian slots are separate, up to six workers and six settlers per hex.
+Build Barracks, Garrison and Military academy in one city to raise the
+military limit to six nationwide. Steel raises it to nine and Engines
+to twelve. You keep this capacity even if you lose the academy.
+A formation of twelve gains a general worth +1 attack and
++1 defense while all twelve fight together. No extra slot is needed.
+Infantry come in pairs, or threes with Steel. Specialists train singly.
+Each city with a Military academy gives newly trained or mustered land
+troops +1 attack and +1 defense each. Graduates keep that bonus when
+they move, split or merge. Existing troops gain no bonus by visiting.
+
+RANGED ATTACKS, SHIPS AND AIRCRAFT
+
+Declare war in D before firing on another nation. Select archers (3)
+or artillery (5), press Q, then click a visible red target. Esc cancels.
+The shooters spend their move and stay where they are. Ranged attacks
+leave one land defender. Finish with an assault to take the hex.
+
+  Archers     Range 2, rising to 3 with Steel. A volley removes one
+              troop, or two with three or more ready archers. Instead,
+              Shift + Q on grassland, forest or coast gives the nearest
+              city 2 food per archer, up to 6.
+  Artillery   Steel unlocks range 3. Engines raises it to 4, Computing
+              to 5. Remove one troop per gun or hit a ship for 1 hull.
+
+FLEET OPERATIONS
+
+Hover over a ship or aircraft in F4 to see its profile and orders.
+On the map, hull marks show remaining health. Count parked aircraft
+to see how many slots a carrier has filled. Select a ship to see its
+full portrait. Z zooms in for a closer look.
+
+Press F4 at a city. Tab switches Ships, Aircraft and Space. Shipyards
+need adjacent water. Keep a friendly or neutral launch hex free. Use
+F3 for the next ready vessel. Right-click a visible sea route or a
+target at war. Moving, firing or using a ship ability spends its turn.
+Ships never claim the water. An occupied beach blocks a landing.
+
+Port with Navigation
+  Galley         Scouts coastal waters. Rams a ship one hex away.
+
+Harbor with Steel
+  Transport      Q then an adjacent friendly coast loads up to three
+                 ready soldiers, marines first. Q and an open beach
+                 on another turn lands them with their moves spent.
+                 Land on neutral ground, home shores or hostile land
+                 at war. Sinking the ship kills all passengers.
+  Frigate        Broadside at 2-3 hexes. Close the gap to evade it.
+  Privateer      Q raids a coastal road or fishery for one turn.
+  Fleet tender   Q restores one hull to a neighboring non-tender.
+
+Naval station with Engines
+  Patrol boat    Sail 5. Fire on ships within 2 or troops at range 1.
+  Destroyer      Detect subs within 2. Depth charge at 1. Q sweeps mines.
+  Submarine      Computing. Q then your tile to dive. Fire at range 2
+                 for 2 hull damage and surface. Avoid sonar and contact.
+  AA cruiser     Electricity. Shields nearby vessels from an air raid.
+  Battleship     Rocketry. Bombard ships and shores within 4 for 2 damage.
+  Minelayer      Electricity. Q lays a mine in nearby home waters. Two
+                 per ship. Each damages one hostile hull and is consumed.
+  Fleet carrier  Computing and Air command. Q then an adjacent friendly
+                 airbase transfers up to two fighters or torpedo bombers.
+                 F4 aboard opens deck flights. Sailing and flying are
+                 separate turns. A lost carrier takes its aircraft down.
+
+AIR MISSIONS
+
+At close zoom a garrisoned city shows one of its aircraft, giving
+priority to a ready flight. Alerts and general insignia take precedence.
+When aiming, the side panel identifies your plane and its range. The
+plane on the target line previews the flight. F4 lets you change
+aircraft before you commit. Standard bombers require a land airbase.
+
+F4 > Aircraft shows range and availability. Use the flight button or
+Shift + its number to pick a target. Esc cancels. Aircraft return after
+one mission. A damaged city cannot fly. Air command adds 2 range and
+doubles the Airbase capacity of one fighter and one bomber each.
+
+An Airstrip also has one utility slot. Airbase has two, Air command
+four. The six specialist aircraft share those slots. A defense can
+answer a single raid before you need another source of cover.
+
+  Fighter        Airbase. Strafe within 5 or intercept nearby raids.
+  Bomber         Airbase. Strike a tile and six neighbors within 7.
+  Observation    Airstrip and Engines. Survey a radius of 2 within 6
+                 for the turn. Spot for artillery before firing.
+  Air transport  Airbase. Send up to three ready foot troops between
+                 friendly airfields within 8 or drop airborne infantry
+                 on visible vacant land within 4. No same-turn attack.
+  Torpedo bomber Airbase and Harbor. Hit a detected ship within 6.
+  Gunship        Airbase and Computing. Pick out armor within 4.
+  Electronic     Air command. Suppress one enemy flak or cruiser
+  warfare plane  reaction within 6 before sending bombers.
+  Interceptor    Air command and Rocketry. Automatically patrols
+                 against hostile aircraft. Base radius 6.
+
+WORKERS AND SUPPLIES
+
+Each worker has three builds in addition to movement. F opens local
+works for this and neighboring tiles. One improvement costs a build and
+8 credits. One assist adds up to 3 work to a nearby building for free.
+O enables Auto in every city or turns it off if all are on. New and
+captured cities inherit nationwide Auto. For exceptions use F > City Auto.
+At turn end crews use remaining builds and moves, starting nearby and
+traveling toward jobs in enabled districts, even over several turns.
+Farming jobs favor food, engineers favor production, artists and scholars
+favor roads. Crews add roads to improved land and can assist nearby
+construction for free. Auto needs access, calm weather and 8 credits per
+improvement. It never buys land. Manual orders take priority. S holds a
+crew back for one turn. Check the preview in F or at turn end.
+
+Farms and fisheries add 2 food, sawmills add 2 work and mines add 2 ore.
+Roads add 2 credits and can coexist with any land improvement. Use
+Shift + right-click with a worker to pave along a friendly route. Each
+new road section costs a build and 8 credits. Connected roads and city
+entrances halve movement cost. Founding a city clears improvements.
+
+W finds a worker. Press F and choose a site on its hex or next to it.
+Use farms on grassland, coast, grain or oases, sawmills in forests and mines
+in highlands, dunes or on iron or crystals. Each land hex can have one
+resource improvement plus a road. Both keep paying after workers leave.
+The assigned city gets food and work. Ore and credits go to the nation.
+
+Wheat is food. Iron gives 1 ore, ruins 1 culture and crystals
+1 science even before improvements. Owned grassland and grain help
+feed the city, while forests and highlands help construction. These
+two natural bonuses each cap at 3 per city. Staffing a grassland or
+coast tile gives the separate bonus listed under Holding Ground.
+
+DEVELOPING DUNES
+
+Press C and click Gold or Oasis to jump to the next visible deposit.
+Claim it before building. L buys accessible neutral land for 12 credits.
+Press W to find a worker and F to choose a project within one hex.
+
+  Gold          +2 credits per turn once owned. A mine adds 3 more
+                credits and 2 ore. Add a road for 7 credits and 2 ore
+                in total. After 42 productive turns the gold runs out.
+                The mine keeps producing ore and the road still pays.
+  Oasis         +2 food per turn for its city. A farm adds 2 more.
+                Oases never run out. A city founded directly on an
+                oasis or gold keeps its natural bonus.
+  Trading post  Research Writing. Earn 2 credits plus 1 per active
+                trade route, up to 4 per turn before the road bonus.
+                A raid interrupts both the road and the post.
+  Solar farm    Research Electricity. Add 3 work per turn to the
+                assigned city. Good for slow construction queues.
+
+Both projects work on any owned dune outside a city. A plain dune with
+a mine and a road produces 2 ore and 2 credits. You can replace the mine
+with a post or solar farm for 8 credits. Check the change and press
+Replace. The road stays. Disasters pause field income and depletion.
+
+Auto prefers mines on gold and farms at oases. To encourage solar farms
+choose Engineers in Jobs. Scholars and artists favor trading posts.
+Auto adds missing roads and leaves existing projects in place.
+
+DOMESTIC SUPPLIES
+
+F > Supplies shows automatic transfers. Pave every intervening land
+hex between cities in your country. Cities serve as junctions. A gap,
+foreign road or sea crossing breaks the link. Plus means received,
+minus means sent. Output already includes this support.
+
+Each turn a linked city can send or receive up to 3 food and 3 work.
+Donors keep at least 2 food per turn. The lowest food rate has priority.
+Idle cities and productive cities with spare work help slow projects.
+Busy donors keep enough work to finish their current project on time
+at today's rates. Automatic aid costs no civic orders or credits.
+
+Military and civilian groups can cross unclaimed land without owning it.
+Buy adjacent neutral land or claim it by influence. New purchases supply
+the nearest friendly city. Founding claims free neighboring coast water.
+L buys adjacent water. Workers stay on land. Select one with 6 and
+right-click water to approach a reachable shore. Repeat next turn if
+needed. Select the owned water and click Build fishery, or use Auto.
+Building a fishery needs an adjacent worker. Navigation unlocks ports.
+
+F in a city can send 5 stored food to another city connected by friendly
+land or two active ports for one civic order. Credits, culture, ore and
+science are shared nationally.
+
+ORDERS AND CITIES
+
+B shows the next building in each line. Choose Can build to see only
+projects you can queue now. Tab switches back to All buildings. Gray
+cards show a lock and the reason. Hover for the upgrade path. A gold
+edge marks an available project. Green marks a queued or finished one.
+Tier 2 needs population 2 and tier 3 needs 3. Disaster protection is
+available at any population. A linked city with that upgrade can meet
+the population requirement. Research and lower tiers are still needed.
+Finish a tier in that city before queuing the next. Research the
+technologies in parentheses with R. Benefits add up across tiers.
+
+  Terraces > Residences (Irrigation) > Garden district (Steel)
+  Foundry (Metallurgy) > Factory (Engines) > Power grid (Electricity)
+  Market (Writing) > Bank (Banking) > Stock exchange (Computing)
+  Academy (Writing) > University (Philosophy) > Research institute
+    (Computing)
+  Walls > Bastion (Steel) > Citadel (Engines)
+  Sanctuary (Philosophy) > Cathedral (Banking) > National monument
+    (Electricity)
+  Port (Navigation, coastal cities) > Harbor (Steel) > Naval station
+    (Engines)
+  Barracks > Garrison (Metallurgy) > Military academy (Writing)
+  Disaster shelter (Irrigation) > Weather network (Electricity) >
+    Climate lab (Computing)
+  Airstrip (Steel) > Airbase (Engines) > Air command (Computing)
+
+A Market earns 5 credits plus 2 per trade route. A Bank adds 8. A Stock
+exchange adds 9 plus 3 per route. Banking also adds 4 per national route.
+A Foundry, Factory and Power grid together add 16 work per turn, 1 ore
+and 3 science. Damage pauses their bonuses.
+
+TRADE SUPPORT
+
+Connect your cities by an unbroken road through owned land or by two
+working Ports after Navigation. Roads and ports can form a single route.
+A connected city with the exact upgrade can help a smaller city build it.
+Trade agreements made with D link capitals for the three lines below.
+Your other cities can use those imports through your own capital.
+
+A linked supplier with the next missing building in a line shares a
+smaller benefit each turn, even before you research it. B lists the
+bonus and the provider. You receive at most one bonus per line.
+
+  Market, Bank or Stock exchange         +2 credits
+  Academy, University or Institute       +2 science
+  Sanctuary, Cathedral or Monument       +1 culture
+
+Example. A population 1 city with a Market gets 2 credits from a linked
+Bank. Research Banking and you can build your own Bank early. Once it
+opens, the local Bank adds 8 credits and the borrowed Bank bonus ends.
+A linked Stock exchange could then help with the next tier.
+
+Only your own buildings unlock local training. Loans help your income.
+Borrowed services cannot be lent again. If a road is cut, a supplier
+is damaged or the treaty expires, benefits stop unless another provider
+is available. Already queued projects keep their progress.
+
+WAR MODE AND CITY WALLS
+
+Press C and click War mode, or press F6 on the map. Every city you
+control, including new ones, switches to repeat land training. This
+does not declare war. Cities save their five regular slots, work,
+reserved materials, governor and jobs. Press F6 again to resume them.
+Partial military batches wait until the next time you mobilize.
+
+Each new batch favors defense if the garrison is small, the city is
+under siege or a visible rival army is next door. Other cities favor
+attack. The choice weighs combat strength, batch size and turns to
+train for the units available locally. Residents shift toward extra
+work where food permits and farming during shortages. Connected cities
+can share spare food and work by road. C shows the current focus,
+training time and any troops to move out. A completed batch waits for
+room. Rush spends credits on wartime training while War mode is on.
+
+Select a city and press B to build Walls for 34 work. Upgrade them to
+a Bastion with Steel (54 work) and a Citadel with Engines (88 work).
+These give one, two or three layers in total. Older Ramparts become
+Walls. Turn War mode off for the regular building queue to progress.
+
+Each layer stops one land assault, even with no troops in the city.
+Press D to hold for free when warned. The attacker spends its move.
+No other army can assault that city until you finish your next turn.
+Press C to find besieged cities first. Reinforce by marching troops
+in, using Rally or paying to Muster. After the final layer you still
+get that turn to respond. The next assault can then take the city.
+A turn without a wall hit restores one layer. Walls do not stop
+ranged fire or prevent a revolt.
+
+PRODUCTION QUEUE
+
+Each city has five slots including the current project. Press B for
+buildings and T for training. Switch between them freely. Click the same
+unit repeatedly to add batches. The queue runs in order as turns pass.
+Each slot estimates turns from now using the current work rate. Inspect
+the queue in either panel. Click a slot twice to remove just that item.
+Canceling the active project loses its work. Canceling a colony ship
+returns the 40 ore reserved for it. Damage and a full deployment tile
+can delay production. Repair or make room to resume. The governor can
+fill idle time only after the queue empties. Capturing a city clears it.
+
+Start with four civic orders each turn. A third city and Electricity add
+one each. Spending includes diplomacy, land purchases, founding, rushes
+and changing jobs. Movement, combat, worker projects, promotions and
+queue editing need no civic orders. March across friendly or neutral land
+up to four steps, seven with Engines. Navigation links friendly ports.
+New soldiers come from cities. Use T to train them or Muster in a city
+for immediate infantry at a cost of 24 credits and 3 ore. Move them to
+the front, or use G or A to bring in existing troops. The guards around
+your starting capital are part of the initial deployment.
+Every six supply costs a credit per turn. Foot soldiers use one. Other
+land units use two except tanks and rockets (three) and walkers (five).
+Transported troops still draw supply. Workers use none. Insolvency
+costs troops.
+
+P opens government, beliefs and taxes. Watch loyalty when taxes rise or
+housing fills. Hold festivals for 25 loyalty. Low loyalty cuts production,
+tax and science. A revolt can leave a city independent. A capital with
+no other city instead loses half its garrison and treasury. Captured
+cities lose residents and need repairs. Newly captured buildings recover
+over time. You can also pay 12 credits to restore them immediately.
+
+D opens Relations. Select a known nation and choose Trade route for income
+only, or Trade + open borders for income and two-way passage. Both last
+ten rounds. Adding passage to an active route refreshes the route.
+A rival can approach you. Press D to accept, decline or counter. One
+proposal per pair can be pending. Sending, accepting or countering costs
+one civic order. Declining or withdrawing is free. AI rivals consider
+passage at 0 opinion or higher. Each human must agree in hotseat.
+
+A border is closed until an agreement or a war. Right-click BEYOND
+the border to cross visible empty fields with troops or civilians.
+Finish on friendly or neutral ground this move. Cities and occupied
+hexes are obstacles. Right-clicking a rival tile directly with troops
+reviews an attack. War and embargo cancel open borders. The agreement
+never transfers land. Allies allow military transit throughout play.
+
+A peace pact prevents attacks and conversion for eight rounds.
+Trade and peace with the same rival together earn favor.
+Aid improves relations. Embargo breaks trade. Computing unlocks spying
+and sabotage. To convert a nearby rival tile without a battle, select an
+active sanctuary city and right-click that tile. Conversion costs culture.
+Repeat until the residents join you. A final city cannot be converted.
+
+WAR
+
+In any age, use D and confirm Declare war for one civic order or
+select soldiers and right-click a visible rival in reach. Troops at
+war can cross empty, visible enemy fields. Civilians cannot.
+The battle council confirms the attack. Esc backs out without a penalty.
+Allies and active peace pacts block attacks. An assault or occupation
+can start a war. Ranged fire requires an existing war with that nation.
+Hostilities end trade and each attack costs 22 opinion. The red notice
+names your enemies. Press D and select a rival to see the truce clock.
+
+Right-click an unescorted worker or settler in the field with troops
+in reach. At peace, Capture and declare war ends trade and passage.
+Esc backs out. Allies and peace pacts prevent capture. At war the
+right-click takes the civilians immediately. No combat, casualties or
+rank gain. Captives can act on your next turn. Troops protect civilians
+on the same tile. Cities can still raise militia on defense.
+
+Talks open three rounds after war begins. In a war that starts in round
+4, you can negotiate in round 7. The AI accepts at -10 opinion or better.
+Send aid for 35 credits to improve opinion by 12. From round 10 in this
+example the AI accepts at any opinion. Select Make peace for one civic
+order. No Philosophy required during war. In hotseat, offer a truce and
+wait for the other player to accept it. A new attack cancels an offer
+but never resets the war clock. Peace protects both sides for eight
+rounds. Watch for Pact 2 or Pact 1 on the map. D opens Relations with
+wars first, then proposals and expiring pacts. After a pact expires
+you can negotiate again. Expiry alone does not restart the war.
+
+An embargo costs 12 opinion, sabotage 20 and each attempt at conversion
+6. If any of these takes opinion to -30 or lower, an AI rival declares
+war. The decision screen warns before you commit. A converted garrison
+above your army limit releases excess soldiers. Trade needs -10 opinion
+with AI. Peacetime pacts require Philosophy and AI opinion of +3.
+Embargoes block trade. Negative opinion recovers one point per round.
+
+In solo play, incoming attacks pause on the threatened tile unless
+only unescorted civilians are there. They surrender automatically. Press B
+to spend 10 credits for up to +5 defense, or 18 credits and 1 ore for
+two militia in an undefended city. Empty fields must be reinforced
+before the attack. Compare your chance to hold with and without the
+extra defense before spending. Your reserves show what you have.
+D defends as is or yields just that tile. Both are free. On empty
+land, Y yields this tile and skips further empty tiles lost to that rival
+this turn. Cities and guards still pause. J shows losses and captures.
+Hotseat keeps the defending player's map private and resolves directly.
+
+Winning against defenders, or successfully repelling an attack, grants
+one rank to surviving troops on the battlefield, up to ten. Taking an
+empty tile or striking a wall earns none. The first three ranks each
+add 10 percentage points to attack and defense. Later ranks add 2 each.
+Rank 5 adds 1 attack, rank 7 adds 1 defense and rank 10 adds 1 of each.
+At maximum rank that totals 44 percent and 2 points in both stats.
+
+Press E or use Train in U to choose one permanent trait for each of
+the first three ranks. Vanguard adds 20 percent attack. Bulwark adds 20 percent
+defense. Field medics restore a quarter of losses after surviving combat,
+rounded up. Splits retain training. Merges average rank by troop count
+and keep the larger group's traits up to that rank. The resident group
+wins ties. A lost formation cannot revive itself.
+
+Choose auto-resolve, pay 12 credits to delegate for better odds, or
+choose Take command to fight a four-minute 3D battle. Capture objectives
+for points or destroy the enemy HQ. The defender wins ties. An army
+holds 35 percent in reserve. The result carries into the campaign.
+
+In 3D, drag-select or use the squad buttons. Q selects all. Press 1, 2
+or 3 to send a group to an objective. Right-click to move or attack.
+R selects reserves, F focuses, M toggles overview and H hides controls.
+T changes speed. Space pauses. Withdraw before the result to cancel.
+
+VICTORY
+
+Press V for live targets and hover over a path for local advice. Press
+V again to compare the five paths and research among known nations. The map
+warns when a known rival reaches 80 percent on any path or builds a lunar base.
+
+Research gives you tools for each path. For example, a Factory speeds
+up training and a Military academy adds 1 attack and 1 defense to each
+new soldier from that city. You still have to take the capitals.
+
+                   Classic     Large      Vast     Grand      Epic
+Thriving cities          4         5         6         7         8
+Net credits / turn     230       310       390       470       550
+Influenced tiles        10        12        14        16        18
+Culture / turn          36        46        60        72        84
+Concord turns           32        36        40        44        48
+
+Dominion      Hold every original capital at once, including yours.
+              Gold crowns mark them. The capitals your ally holds
+              count too. You can leave other cities in rival hands.
+
+Prosperity    Meet both the city and credit targets for three turns
+              in a row. A city thrives with 4 or more people, at least
+              60 loyalty and no damage. Net credits are your income
+              after upkeep. Savings and one-time gifts do not count.
+
+Influence     Hold the listed number of tiles gained through I claims
+              or conversions and produce the listed culture each turn.
+              Meet both targets for three turns in a row. A purchase
+              or conquest gives no Influence credit. Losing a tile
+              removes it from your total. Spending culture is fine.
+
+For both paths the first 80 percent shows progress toward the weaker
+target. Each qualifying turn adds to the final 20 percent. Missing
+either target at the end of your turn resets your streak.
+
+Concord       In D negotiate trade with open borders and a peace pact
+              with two surviving rivals, or one if only one remains.
+              You must have proposed at least one of these active
+              pacts. End your turns at peace with everyone to add to
+              your total. War or a missing agreement pauses progress.
+              Renew expiring pacts. Favor alone cannot win.
+
+Starfarer     Build the Orbital station after Rocketry, then the Lunar
+              base and Colony ship after Fusion. Reserve 40 ore for
+              the ship. Launch gets you to 75 percent. Your nation or
+              ally must hold your original capital to guide the voyage.
+              Each turn in flight advances one of six steps. Stellar
+              physics doubles the speed. Arrival establishes the colony.
+
+The first nation to complete a path wins, including for its partner in
+paired play. If no one qualifies by the end of round 120, the game ends
+in a draw. The results show each nation's strongest path and recorded
+last-city losses. R keeps your settings and rolls a new world on launch.
+
+PLAY TOGETHER
+
+Hotseat play uses one PC for two to four people. Choose Local players.
+Pass the controls to the indicated player before revealing their turn.
+With Two allied pairs and two local players, use the Hotseat button
+to play as allies or opponents with one computer partner each.
+Partners share sight and victory, keep separate orders and treasuries
+and can send each other aid. The 3D defender is computer-controlled
+even when the other nation is human.
+
+SAVING
+
+Empires autosaves on turn handoff, completed field battles and normal
+exit. F5 writes a separate archive. F9 loads it. A new campaign replaces
+the autosave after confirmation. Keep copies with the game closed.
+Files live in %LOCALAPPDATA%\Abner Empires. Original Abner saves and
+versions are separate. This game has no public server or network mode.
+New slots are campaign-v14.sav and archive-v14.sav. If a slot is missing,
+the game checks 1.17, 1.16, the shared 1.15 and 1.14 slots, then 1.13, 1.12 and
+versions 1.7 down to 1.0. Older files stay intact. Imports keep existing
+cities, buildings, pending orders and all known nations.
+Start a new campaign for hidden starts and first encounters.
+Imports before 1.16 start with War mode off. Completed games retain
+the recorded result. Ongoing
+imports use the new rules. Streaks, cultural claims, peace proposers
+and voyage steps start tracking in 1.17. Renew earlier pacts to lead one.
+Old maps keep their size, borders and resources. You can build trading posts and solar
+farms there. Start a new campaign for gold deposits and oases.
+Existing troops from versions before 1.16 retain their
+rank but do not gain graduate status retroactively. Saves before 1.6
+grant no open borders. Saves before 1.5 lack elimination details.
+Version 1.4 retains active exploration. A 1.3 campaign keeps orders,
+wars and training with exploration off. Older games start with fresh
+moves, unspent rank choices and no war history. Oversized garrisons keep
+their troops, but field strength and departures use today's formation
+limit. Split them over several tiles. A 1.0 import gives each surviving
+capital a worker and converts its old garrisons to infantry.

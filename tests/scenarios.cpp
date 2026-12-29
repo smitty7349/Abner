@@ -1,5 +1,7 @@
 #include "game.h"
+#include "templates.h"
 #include <iostream>
+#include <sstream>
 #include <chrono>
 #include <cstdlib>
 // Console-only failures keep the automated Windows checks noninteractive.
@@ -58,6 +60,119 @@ static void checkBatches(){
         assert(a.queue.size()==30&&b.queue.size()==30);
     }
 }
+static void checkRecipes(){
+    assert(recipeIndex(HQ)==0&&recipeIndex(Factory)==1&&recipeIndex(Yard)==2);
+    assert(recipeIndex(Field)==3&&recipeIndex(Leviathan)==recipeIndex(Field));
+    assert(presetBatch(Field)==presetBatch(Leviathan));
+    Game g;g.bots[1]=false;
+    auto& a=g.add(0,Factory,{40,100});
+    auto& b=g.add(0,Factory,{66,100});
+    auto& yard=g.add(0,Yard,g.harbor[0]);
+    auto& foe=g.add(1,Factory,{166,24});
+    g.add(0,Power,{12,106});g.economy();
+    vector<int> both={a.id,b.id};
+    auto reject=[&](const vector<int>& ids,Recipe recipe){
+        auto qa=a.queue,qb=b.queue,qy=yard.queue;
+        float metal=g.team[0].metal;
+        int power=g.team[0].reserved;
+        auto result=queueRecipe(g,ids,recipe);
+        assert(!result.added&&!result.error.empty());
+        assert(a.queue==qa&&b.queue==qb&&yard.queue==qy&&foe.queue.empty());
+        assert(g.team[0].metal==metal&&g.team[0].reserved==power);
+    };
+    // A locked late slot must not start (or charge for) an earlier slot.
+    reject(both,{1,1,1,1,0});
+    reject(both,{20,11});
+    reject(both,{1,-1});
+    reject(both,{});
+    reject({a.id,a.id},{1});
+    reject({a.id,yard.id},{1});
+    reject({a.id,foe.id},{1});
+    auto& hq=*g.find(0,HQ);
+    reject({hq.id},{1,1});
+    assert(hq.queue.empty());
+    assert(g.enqueueBatch({a.id},Truck,2).added==2);
+    auto mix=queueRecipe(g,both,{1,2,1,0,1});
+    assert(mix.added==5&&mix.error.empty()&&a.queue.size()==4&&b.queue.size()==3);
+    assert(b.queue.front()==Raider);
+    for(auto k:{Raider,Tank,Truck,ShieldPack}){
+        auto n=std::count(a.queue.begin(),a.queue.end(),k)+std::count(b.queue.begin(),b.queue.end(),k);
+        assert(n==(k==Tank?2:k==Truck?3:1));
+    }
+    assert(queueRecipe(g,both,{30}).added==30);
+    assert(g.enqueueBatch(both,Tank,22).added==22);
+    reject(both,{1,1}); // Only one of the sixty combined slots remains.
+    assert(queueRecipe(g,both,{1}).added==1&&a.queue.size()==30&&b.queue.size()==30);
+    g.add(0,Core,{16,107});g.economy();
+    reject({yard.id},{1,0,0,0,2});
+    assert(queueRecipe(g,{yard.id},{1,0,0,0,1}).added==2);
+    assert(yard.queue.front()==Boat&&yard.queue.back()==Leviathan);
+    reject({yard.id},{1,0,0,0,1});
+    std::cout<<"Mixed production batches, shared capacity and flagship limits passed\n";
+}
+static void checkTemplates(){
+    for(int n:{1,4,20,37,50,100})for(Kind k:{Power,Field,Yard,Turret,Core})for(bool wide:{false,true}){
+        auto grid=buildingGrid(k,n,{41.5f,54.4f},wide);
+        assert(int(grid.size())==n);
+        for(int i=0;i<n;++i){
+            auto p=grid[i].p;
+            assert(sq(snapSite(k,p)-p)==0);
+            if(i)assert(dist(grid[i-1].p,p)<=2*max(footprint(k).x,footprint(k).z)+(wide?8:0));
+            for(int j=0;j<i;++j)assert(!overlaps(grid[i],grid[j]));
+        }
+    }
+    assert(buildingGrid(Mine,50,{},false).empty()&&buildingGrid(Power,101,{},false).empty());
+    // Mixed even and odd footprints must retain their grid alignment on relocation.
+    Layout original={{Factory,{34,100}},{Core,{43,103}},{Field,{34,111}}};
+    auto relative=centerLayout(original);
+    auto moved=locateLayout(relative,{72.3f,86.7f});
+    assert(relative.size()==original.size()&&moved.size()==original.size());
+    assert(dist(relative.front().p,{-4,-6})==0);
+    V offset=moved.front().p-original.front().p;
+    for(size_t i=0;i<original.size();++i){
+        assert(moved[i].k==original[i].k&&dist(moved[i].p,relative[i].p+V{72,86})==0);
+        assert(dist(moved[i].p,original[i].p+offset)==0);
+        auto grid=moved[i].p-footprint(moved[i].k);
+        assert(fmodf(grid.x,2)==0&&fmodf(grid.z,2)==0);
+    }
+    Templates saved;
+    saved.bases={presetBase(1),relative,centerLayout(buildingGrid(Power,50,{78,100},false))};
+    for(auto k:{HQ,Factory,Yard,Field})saved.batches[recipeIndex(k)]=presetBatch(k);
+    saved.batches[recipeIndex(Factory)]={2,3,0,1,2,1};
+    saved.batches[recipeIndex(Field)]={1,2,1,0,1};
+    std::istringstream legacy("ABNER_TEMPLATES 1\n0\n0\n0\n4 0 0 0 0\n2 3 0 1 2\n3 1 0 0 1\n1 1 2 0 0\n");
+    Templates old;
+    assert(old.read(legacy)&&old.batches[1][4]==2&&old.batches[1][5]==0&&old.batches[2][4]==1);
+    std::ostringstream data;saved.write(data);
+    std::istringstream input(data.str());
+    Templates copy;
+    assert(copy.read(input)&&copy.batches==saved.batches);
+    for(size_t i=0;i<saved.bases.size();++i){
+        auto& src=saved.bases[i];auto& dst=copy.bases[i];
+        assert(!src.empty()&&src.size()==dst.size());
+        for(size_t j=0;j<src.size();++j)assert(src[j].k==dst[j].k&&dist(src[j].p,dst[j].p)==0);
+    }
+    auto reject=[&](std::istream& stream){
+        assert(!copy.read(stream));
+        std::ostringstream after;copy.write(after);
+        assert(after.str()==data.str());
+    };
+    std::istringstream truncated(data.str().substr(0,data.str().size()/2));
+    reject(truncated);
+    auto invalid=[&](const Templates& broken){
+        std::stringstream stream;broken.write(stream);
+        reject(stream);
+    };
+    auto broken=saved;
+    broken.bases[1].push_back(relative[0]);invalid(broken);
+    broken=saved;broken.bases[1][0].k=Mine;invalid(broken);
+    broken=saved;broken.bases[1][1].p.x+=1;invalid(broken);
+    broken=saved;broken.batches[recipeIndex(Factory)]={20,11};invalid(broken);
+    broken=saved;broken.batches[recipeIndex(Yard)]={0,0,0,0,2};invalid(broken);
+    broken=saved;broken.batches[recipeIndex(Field)][4]=2;invalid(broken);
+    broken=saved;broken.batches[recipeIndex(Factory)][5]=2;invalid(broken);
+    std::cout<<"Template relocation, stream round trip and invalid saves passed\n";
+}
 static void checkTerrain(){
     for(MapId id:{MapId::Sound,MapId::Narrows,MapId::Divide}){
         Game g;g.bots[1]=false;g.load(id);auto& map=g.nav;
@@ -101,6 +216,162 @@ static void checkTerrain(){
         }
     }
     std::cout<<"Map routes, build sites, terrain speed and protection passed\n";
+}
+static void checkIslandAccess(){
+    Game g;g.bots[1]=false;
+    for(auto map:{MapId::Sound,MapId::Narrows,MapId::Divide,MapId::Badlands,MapId::Delta}){
+        g.load(map);
+        int index=g.nav.frontier()?4:2;
+        V home=g.nav.home(0),center=g.beacons[index].p,water=g.nav.snap(g.harbor[0],Sea);
+        assert(g.nav.island(center)&&!g.nav.island(home));
+        for(auto k:{Engineer,ShieldPack,Leviathan,Raider})
+            assert(g.access(k,home,center)==Access::Direct);
+        assert(g.access(Tank,home,home+V{4,0})==Access::Direct);
+        assert(g.access(Tank,home,center)==Access::Ferry&&g.access(Tank,center,home)==Access::Ferry);
+        assert(g.access(Tank,home,water)==Access::Blocked);
+        assert(g.access(Jet,home,center)==Access::Support);
+        assert(g.access(HQ,home,center,Beacon::radius)==Access::Blocked);
+        auto& hq=*g.find(0,HQ);
+        assert(g.command(hq,home+V{4,0})&&hq.orders.size()==1);
+        V route=hq.orders.front().p;
+        assert(!g.command(hq,center,false,0,false,index));
+        assert(hq.orders.size()==1&&dist(hq.orders.front().p,route)==0);
+
+        // The island center is dry on every map. Only Riven Sound has a
+        // navigable channel inside the nine-unit capture ring.
+        V berth;
+        assert(g.access(Boat,water,center)==Access::Blocked);
+        auto shipRoute=g.access(Boat,water,center,Beacon::radius,&berth);
+        if(map==MapId::Sound){
+            assert(shipRoute==Access::Direct&&dist(berth,center)<=Beacon::radius);
+            assert(g.nav.ok(g.nav.cell(berth),Sea));
+        }else{
+            assert(shipRoute==Access::Blocked);
+            auto& boat=g.add(0,Boat,water);
+            assert(g.command(boat,water)&&!g.command(boat,center,false,0,false,index));
+            assert(boat.orders.size()==1&&boat.orders.front().beacon==-1);
+        }
+        if(map==MapId::Delta){
+            // Cross the central reef directly with a raider and engineer.
+            auto& island=g.beacons[index];
+            V bank=center+V{0,36}*g.nav.scale;
+            auto& raider=g.add(0,Raider,bank);
+            auto& worker=g.add(0,Engineer,bank+V{4,0});
+            for(auto* e:{&raider,&worker})assert(g.command(*e,center,false,0,false,index)&&!e->waits(g.nav));
+            run(g,30);
+            assert(island.owner==0&&island.weight[0]==2&&raider.orders.empty()&&worker.orders.empty());
+        }
+    }
+    std::cout<<"Island access by map, movement type and beacon radius passed\n";
+}
+static void checkIslandOrders(){
+    Game g;g.bots[1]=false;
+    auto& c=g.beacons[2];
+    auto& jet=g.add(0,Jet,{83,74});
+    assert(g.command(jet,c.p,false,0,false,2)&&jet.orders.size()==1&&jet.orders.front().beacon==-1);
+    run(g,3);
+    assert(dist(jet.p,c.p)<Beacon::radius&&!c.weight[0]&&c.owner==-1);
+    auto& boat=g.add(0,Boat,c.p+V{0,14});
+    assert(g.command(boat,c.p,false,0,false,2)&&boat.orders.size()==1&&boat.orders.front().beacon==2);
+    V berth=boat.orders.front().p;
+    assert(g.nav.ok(g.nav.cell(berth),Sea)&&dist(berth,c.p)<=Beacon::radius);
+    run(g,14);
+    assert(c.owner==0&&c.weight[0]==1&&boat.orders.empty()&&g.nav.ok(g.nav.cell(boat.p),Sea));
+
+    g.reset(false);
+    // The preferred formation position is in water. The tank needs an
+    // island landing inside the ring and must wait for a transport.
+    auto& island=g.beacons[2];
+    auto& tank=g.add(0,Tank,{96,94});
+    V offset=island.p+V{0,8};
+    assert(!g.nav.ok(g.nav.cell(offset),Land));
+    assert(g.command(tank,offset,false,0,false,2)&&tank.waits(g.nav));
+    V drop=tank.orders.front().p;
+    assert(g.nav.island(drop)&&dist(drop,island.p)<=Beacon::radius&&tank.orders.front().beacon==2);
+    run(g,1);assert(tank.waits(g.nav)&&!island.weight[0]);
+    auto& ferry=g.add(0,Ferry,tank.p);
+    run(g,.25f);assert(tank.carrier==ferry.id&&!island.weight[0]);
+    run(g,12);
+    assert(!tank.carrier&&g.nav.island(tank.p)&&tank.orders.empty()&&island.owner==0&&island.weight[0]==2);
+    std::cout<<"Air support, shore capture and corrected island ferry orders passed\n";
+}
+static void checkManualLift(){
+    Game g;g.bots[1]=false;
+    auto& tank=g.add(0,Tank,{52,101});
+    auto& truck=g.add(0,Truck,{56,96});
+    auto& arty=g.add(0,Arty,{62,102});
+    auto& guard=g.add(0,Tank,{66,99});
+    auto& spare=g.add(0,Truck,{70,105});
+    auto& ferry=g.add(0,Ferry,{36,100});
+    g.add(0,Power,{14,100});g.economy();
+    int load=g.team[0].load;
+    V drop{34,108};
+    assert(!g.deliver(ferry,drop).empty()&&g.command(tank,{48,104}));
+    for(auto* u:{&tank,&truck,&arty,&guard}){
+        assert(g.board(*u,ferry).empty()&&u->boarding());
+        assert(u->orders.size()==1&&u->orders.front().focus==ferry.id);
+    }
+    assert(g.board(tank,ferry).empty()&&cargoCapacity==4);
+    assert(ferry.loading&&!ferry.hasDrop&&!g.cargoCount(ferry)&&g.cargoCount(ferry,true)==4);
+    assert(!g.board(spare,ferry).empty()&&!spare.boarding());
+    assert(g.command(guard,{67,96})&&!guard.boarding()&&g.cargoCount(ferry,true)==3);
+    assert(g.board(guard,ferry).empty());
+    run(g,8);
+    assert(g.cargoCount(ferry)==4&&g.cargoCount(ferry,true)==4&&g.team[0].load==load);
+    assert(ferry.loading&&!ferry.hasDrop&&!g.idle(ferry)&&!g.board(spare,ferry).empty());
+    assert(g.deliver(ferry,drop).empty()&&ferry.hasDrop);
+    assert(!g.deliver(ferry,g.harbor[0]).empty()&&!g.deliver(ferry,drop,5).empty());
+    assert(ferry.hasDrop&&dist(ferry.drop,drop)==0);
+    run(g,12);
+    assert(!ferry.loading&&!ferry.hasDrop&&!g.cargoCount(ferry,true));
+    for(auto* u:{&tank,&truck,&arty,&guard})assert(u->up()&&dist(u->p,drop)<7);
+
+    // The same dropship now takes automatic island calls again. A manual
+    // pickup cannot replace an automatic crossing in progress.
+    assert(g.command(tank,g.nav.middle,false,0,false,2));g.step();
+    assert(ferry.fetch==tank.id||tank.carrier==ferry.id);
+    assert(!g.board(spare,ferry).empty());
+    run(g,16);
+    assert(tank.up()&&g.nav.island(tank.p)&&g.beacons[2].owner==0);
+    std::cout<<"Manual pickup, reserved seats, mainland drop and automatic ferry reuse passed\n";
+}
+static void checkLiftCancellation(){
+    Game g;g.bots[1]=false;
+    auto& tank=g.add(0,Tank,{42,100});
+    auto& far=g.add(0,Arty,{91,100});
+    auto& ferry=g.add(0,Ferry,tank.p);
+    auto& enemy=g.add(1,Tank,{154,24});
+    auto& ship=g.add(0,Leviathan,{40,65});
+    auto& c=g.beacons[2];
+    assert(!g.board(enemy,ferry).empty()&&!g.board(tank,ship).empty());
+    for(auto k:{Engineer,Boat,Jet}){
+        auto& other=g.add(0,k,k==Boat?g.harbor[0]:V{30,108});
+        assert(!g.board(other,ferry).empty());
+    }
+    assert(g.pairUnits(tank,far).empty()&&!g.board(tank,ferry).empty());g.unpair(tank);
+    assert(g.command(ferry,{33,96}));
+    assert(g.board(far,ferry).empty()&&ferry.orders.empty());g.cancelLift(ferry);
+    assert(!far.boarding()&&!ferry.loading&&!g.cargoCount(ferry,true));
+    assert(g.board(far,ferry).empty()&&g.command(far,{90,100},true));
+    assert(!far.boarding()&&!ferry.loading&&!g.cargoCount(ferry,true));
+    assert(g.board(tank,ferry).empty()&&g.board(far,ferry).empty());
+    assert(!g.land(ferry,ship).empty()&&!g.pairUnits(tank,far).empty());
+    assert(g.deliver(ferry,{62,105}).empty()&&g.deliver(ferry,c.p,2).empty());
+    run(g,.5f);
+    assert(tank.carrier==ferry.id&&far.boarding()&&ferry.hasDrop&&ferry.dropBeacon==2);
+    g.cancelLift(ferry);
+    run(g,6);
+    assert(!far.boarding()&&far.up()&&ferry.loading&&!ferry.hasDrop);
+    assert(tank.carrier==ferry.id&&g.cargoCount(ferry,true)==1);
+    // The same water point is invalid as a plain drop but a beacon order
+    // can use a valid land tile inside the ring.
+    V edge=c.p+V{0,8};
+    assert(!g.deliver(ferry,edge).empty()&&!ferry.hasDrop);
+    assert(g.deliver(ferry,edge,2).empty());
+    for(int i=0;i<300&&tank.carrier;++i)g.step();
+    assert(tank.up()&&g.nav.island(tank.p)&&tank.orders.size()==1&&tank.orders.front().beacon==2);
+    run(g,6);assert(c.owner==0&&c.weight[0]==2&&tank.orders.empty());
+    std::cout<<"Lift eligibility, partial pickup cancellation and beacon delivery passed\n";
 }
 static void checkFormation(){
     Game g;g.load(MapId::Divide);g.bots[1]=false;g.find(1,HQ)->cd=240;
@@ -182,6 +453,83 @@ static void checkSupport(){
     assert(unit.hp==spec[Tank].hp&&boat.hp==spec[Boat].hp&&!depot.repairFlash);
     std::cout<<"Shield production, overlap, overflow, recharge and land, sea and air repairs passed\n";
 }
+static void checkFlightDeck(){
+    Game g;g.bots[1]=false;
+    auto& first=g.add(0,Jet,{20,101});
+    auto& ship=g.add(0,Leviathan,{46,68});
+    auto& second=g.add(0,Jet,{24,102});
+    auto& bomber=g.add(0,Bomber,{32,103});
+    auto& gunship=g.add(0,Gunship,{36,104});
+    auto& spare=g.add(0,Ferry,{40,106});
+    auto& foe=g.add(1,Jet,{169,12});
+    g.add(0,Power,{14,100});g.economy();
+    auto& team=g.team[0];
+    assert(team.units==6&&team.load==17&&g.canHit(foe,first));
+    V start=ship.p;
+    assert(g.command(ship,{102,74})&&g.command(first,{28,100}));
+    assert(g.land(first,ship).empty());
+    assert(first.orders.size()==1&&first.orders.front().landing&&first.orders.front().focus==ship.id);
+    assert(g.deckCount(ship)==0&&g.deckCount(ship,true)==1&&first.orders.size()==1);
+    for(auto* plane:{&second,&bomber,&gunship})assert(g.land(*plane,ship).empty());
+    assert(g.land(first,ship).empty()&&first.orders.size()==1); // Repeating at capacity is safe.
+    assert(deckCapacity==4&&g.deckCount(ship,true)==deckCapacity&&!g.land(spare,ship).empty());
+    assert(spare.orders.empty()&&g.launch(ship).empty());
+    assert(g.command(first,{30,96},true)&&!first.inbound()&&g.deckCount(ship,true)==3);
+    assert(g.land(spare,ship).empty()&&g.deckCount(ship,true)==4);
+    spare.orders.clear(); // Stop frees the reservation immediately.
+    assert(g.deckCount(ship,true)==3&&g.land(first,ship).empty());
+
+    run(g,10);
+    assert(dist(ship.p,start)>12&&g.deckCount(ship)==4&&g.deckCount(ship,true)==4);
+    for(auto* plane:{&first,&second,&bomber,&gunship}){
+        assert(plane->carrier==ship.id&&!plane->active()&&!g.idle(*plane));
+        assert(plane->orders.empty()&&dist(plane->p,ship.p)<.01f);
+    }
+    assert(!g.canHit(foe,first)&&!g.canHit(first,foe)&&!g.land(spare,ship).empty());
+    assert(!g.command(first,start)&&!g.land(first,ship).empty());
+    assert(team.units==6&&team.load==17);
+    first.hp-=50;
+    run(g,1);
+    assert(fabsf(first.hp-first.type().hp+31)<.03f&&dist(first.p,ship.p)<1);
+    auto jets=g.launch(ship,Jet);
+    assert(jets.size()==2&&std::count(jets.begin(),jets.end(),first.id)==1);
+    assert(std::count(jets.begin(),jets.end(),second.id)==1&&first.up()&&second.up());
+    assert(g.deckCount(ship)==2&&g.launch(ship,Jet).empty()&&g.canHit(foe,first));
+    assert(dist(first.p,ship.p)<8&&dist(second.p,ship.p)<8);
+    auto rest=g.launch(ship);
+    assert(rest.size()==2&&std::count(rest.begin(),rest.end(),bomber.id)==1);
+    assert(std::count(rest.begin(),rest.end(),gunship.id)==1&&bomber.up()&&gunship.up());
+    assert(!g.deckCount(ship,true)&&g.launch(ship).empty());
+    g.economy();assert(team.units==6&&team.load==17);
+    std::cout<<"Mobile deck reservations, repairs, supply and selective launches passed\n";
+}
+static void checkDeckRules(){
+    Game g;g.bots[1]=false;
+    auto& ship=g.add(0,Leviathan,{46,68});
+    auto& enemy=g.add(1,Leviathan,{153,55});
+    auto& ferry=g.add(0,Ferry,{40,88});
+    auto& tank=g.add(0,Tank,{40,98});
+    auto& jet=g.add(0,Jet,{10,107});
+    assert(!g.land(tank,ship).empty()&&!g.land(jet,*g.find(0,HQ)).empty());
+    assert(!g.land(jet,enemy).empty()&&g.pairUnits(tank,jet).empty());
+    assert(!g.land(jet,ship).empty()&&jet.escort);g.unpair(jet);
+    tank.carrier=ferry.id;
+    assert(!g.land(ferry,ship).empty()&&tank.carrier==ferry.id);
+    tank.carrier=0;ferry.fetch=tank.id;
+    assert(!g.land(ferry,ship).empty()&&!g.deckCount(ship,true));
+    ferry.fetch=0;
+    assert(g.land(ferry,ship).empty());
+    run(g,4);assert(ferry.carrier==ship.id&&g.deckCount(ship)==1);
+    assert(g.land(jet,ship).empty()&&g.deckCount(ship,true)==2);
+    int ferryId=ferry.id,jetId=jet.id;
+    g.hit(ship,9000);
+    assert(!g.land(jet,ship).empty());
+    g.step();
+    auto* released=g.get(ferryId);
+    auto* inbound=g.get(jetId);
+    assert(released&&released->up()&&inbound&&inbound->up()&&inbound->orders.empty());
+    std::cout<<"Deck eligibility, occupied transports and loss during recovery passed\n";
+}
 static void checkBuilders(){
     Game g;g.bots[1]=false;
     g.team[0].metal=1200;
@@ -206,6 +554,105 @@ static void checkBuilders(){
     assert(ally.hp==spec[Tank].hp&&worker.orders.empty());
     std::cout<<"Successive builds, cancellation and engineer repairs passed\n";
 }
+static void checkPlannedConstruction(){
+    Game g;g.bots[1]=false;
+    g.cover.assign(g.cover.size(),{}); // Only the HQ supplies metal in this test.
+    auto& worker=g.add(0,Engineer,{35,96});
+    auto& team=g.team[0];team.metal=0;
+    Layout jobs={{Power,{34,100}},{Depot,{42,100}}};
+    auto count=g.all.size();
+    assert(g.stamp(worker,jobs,false).empty()&&worker.orders.empty());
+    assert(g.stamp(worker,jobs,true).empty()&&worker.orders.size()==2);
+    assert(worker.orders.front().planned==Power&&worker.orders.back().planned==Depot);
+    assert(!g.idle(worker)&&g.all.size()==count&&team.metal==0);
+    float first=spec[Power].cost/team.income;
+    run(g,first-1);
+    assert(g.all.size()==count&&worker.orders.size()==2&&worker.finishedTick<0);
+    assert(fabsf(team.metal-(spec[Power].cost-team.income))<.03f);
+    run(g,2);
+    auto* site=g.find(0,Power,false);
+    assert(site&&site->builder==worker.id&&!site->up()&&dist(site->p,jobs[0].p)<.01f);
+    assert(worker.orders.front().focus==site->id&&worker.orders.front().planned==MeshCount);
+    assert(g.all.size()==count+1&&fabsf(team.metal-team.income)<.03f);
+    run(g,spec[Depot].cost/team.income-2);
+    assert(g.find(0,Power)&&!g.find(0,Depot,false)&&worker.orders.size()==1);
+    assert(worker.orders.front().planned==Depot&&!g.idle(worker)&&team.cap==18);
+    run(g,spec[Depot].seconds+4);
+    assert(g.find(0,Depot)&&g.all.size()==count+2&&g.idle(worker)&&worker.finishedTick>0);
+    assert(fabsf(team.metal-(team.income*g.time-spec[Power].cost-spec[Depot].cost))<.05f);
+    std::cout<<"Unfunded plans wait, draw metal once and finish automatically\n";
+}
+static void checkPlanReservations(){
+    Game g;g.bots[1]=false;
+    auto& mech=*g.find(0,HQ);
+    auto& worker=g.add(0,Engineer,{35,96});
+    Layout four=locateLayout(presetBase(0),{40,104});
+    assert(four.size()==4);
+    for(auto& site:four)assert(site.k==Power&&fabsf(site.p.x-40)==6&&fabsf(site.p.z-104)==6);
+    g.team[0].metal=2000;
+    auto count=g.all.size();
+    V overlap{36,98}; // Intersects the reactor at (34,98) without sharing its center.
+    assert(g.place(worker,Power,overlap,false).empty());
+    assert(g.command(mech,{16,104})&&g.stamp(mech,four,true).empty());
+    assert(mech.orders.size()==5&&mech.orders.front().planned==MeshCount);
+    for(size_t i=0;i<four.size();++i){
+        auto& order=mech.orders[i+1];
+        assert(order.planned==Power&&order.construction&&!order.focus&&dist(order.p,four[i].p)==0);
+    }
+    assert(!g.place(worker,Power,overlap,true).empty());
+    assert(!g.stamp(worker,{{Depot,{26,106}},{Power,overlap}},true).empty());
+    assert(worker.orders.empty()&&g.all.size()==count&&g.team[0].metal==2000);
+    g.step();
+    assert(g.all.size()==count&&mech.orders.size()==5);
+    // Replacing the route frees every unpaid footprint. A distant front
+    // project also stays unfunded until its builder arrives.
+    assert(g.command(mech,{24,94})&&g.stamp(worker,four,true).empty());
+    assert(mech.orders.size()==1&&worker.orders.size()==4);
+    worker.orders.clear();
+    assert(g.stamp(mech,{{Power,{46,110}}},true).empty());
+    run(g,3);
+    assert(g.all.size()==count&&mech.orders.size()==1&&mech.orders.front().planned==Power);
+    mech.orders.clear();
+    assert(g.place(worker,Power,overlap,false).empty()&&g.stamp(worker,four,false).empty());
+    run(g,15);
+    assert(g.all.size()==count&&!g.find(0,Power,false));
+    // A normal paid site can follow the layout without replacing any of it.
+    V extra{26,106};
+    assert(g.stamp(worker,four,true).empty()&&g.place(worker,Depot,extra,true).empty());
+    assert(worker.orders.size()==5&&worker.orders.back().focus==g.all.back().id);
+    run(g,2);
+    assert(g.all.size()==count+2&&g.find(0,Power,false)&&!g.find(0,Depot));
+    run(g,60);
+    assert(g.all.size()==count+5&&g.find(0,Depot)&&g.team[0].cap==54&&g.idle(worker));
+    std::cout<<"Reserved footprints, routed work, replacement and stop passed\n";
+}
+static void checkPlanValidation(){
+    Game g;g.bots[1]=false;g.stationary=true;g.reset(false);
+    auto& worker=g.add(0,Engineer,{35,96});
+    auto& tank=g.add(0,Tank,{24,92});
+    Layout pair={{Factory,{40,100}},{Power,{46,100}}};
+    assert(g.stamp(worker,pair,false).empty());
+    assert(!g.stamp(*g.find(0,HQ),pair,true).empty()&&!g.stamp(tank,pair,true).empty());
+    auto count=g.all.size();
+    float before=g.team[0].metal;
+    assert(g.command(worker,{22,108}));
+    // Reject an entire plan even when the first site is valid.
+    for(PlannedSite bad:Layout{{Power,{44,100}},{Mine,g.seams[0]},{HQ,{18,108}},
+                               {Power,{47,100}},{Power,{0,100}},{Yard,{24,105}},
+                               {Power,g.seams[0]},{Depot,g.beacons[2].p}}){
+        assert(!g.stamp(worker,{pair[0],bad},true).empty());
+        assert(worker.orders.size()==1&&g.all.size()==count&&g.team[0].metal==before);
+    }
+    for(int i=1;i<maxBuilderOrders-1;++i)assert(g.command(worker,{34,106},true));
+    assert(!g.stamp(worker,pair,true).empty()&&worker.orders.size()==maxBuilderOrders-1);
+    worker.orders.pop_back();
+    assert(g.stamp(worker,pair,true).empty()&&worker.orders.size()==maxBuilderOrders);
+    assert(worker.orders.back().planned==Power&&g.all.size()==count&&g.team[0].metal==before);
+    V extra{26,106};
+    assert(!g.place(worker,Depot,extra,true).empty()&&worker.orders.size()==maxBuilderOrders);
+    assert(g.all.size()==count&&g.team[0].metal==before);
+    std::cout<<"Plan validation, atomic rejection and exact order limit passed\n";
+}
 static void checkOrders(){
     Game g;g.bots[1]=false;
     auto& worker=g.add(0,Engineer,{35,96});
@@ -227,8 +674,8 @@ static void checkOrders(){
     assert(g.find(0,Power)&&ally.hp==ally.type().hp&&dist(worker.p,{78,100})<2);
     assert(worker.finishedTick==g.ticks&&g.idle(worker));
     assert(g.command(worker,{56,95})&&worker.finishedTick<0);
-    for(int i=1;i<maxOrders;++i)assert(g.command(worker,{45,97},true));
-    assert(!g.command(worker,{49,97},true)&&worker.orders.size()==maxOrders);
+    for(int i=1;i<maxBuilderOrders;++i)assert(g.command(worker,{45,97},true));
+    assert(!g.command(worker,{49,97},true)&&worker.orders.size()==maxBuilderOrders);
     worker.orders.clear();g.step();assert(worker.finishedTick<0);
     g.command(worker,{68,95});g.command(worker,{58,95},true,0,true);
     run(g,12);assert(worker.orders.size()==2&&worker.finishedTick<0&&!g.idle(worker));
@@ -247,6 +694,98 @@ static void checkOrders(){
     g.step();assert(ally.orders.empty()&&!ally.moving);
     std::cout<<"Mixed orders, completion, patrol, replacement builders and busy units passed\n";
 }
+static void checkPairMovement(){
+    Game g;g.bots[1]=false;
+    auto& tank=g.add(0,Tank,{41,100});
+    auto& worker=g.add(0,Engineer,{38,100});
+    V end{74,98};
+    assert(g.command(tank,{55,100})&&g.command(tank,end,true));
+    auto route=tank.orders;
+    // The sole active route stays with its owner, even if selected second.
+    assert(g.pairUnits(worker,tank).empty());
+    assert(tank.partner==worker.id&&!tank.escort&&worker.partner==tank.id&&worker.escort);
+    assert(tank.orders.size()==route.size()&&worker.orders.empty());
+    for(size_t i=0;i<route.size();++i)assert(dist(route[i].p,tank.orders[i].p)==0);
+    V site{24,106};
+    assert(!g.command(worker,site)&&!g.place(worker,Power,site,true).empty());
+    assert(!g.stamp(worker,{{Power,site}},true).empty()&&!g.find(0,Power,false));
+    tank.hp-=45;
+    run(g,18);
+    assert(dist(tank.p,end)<2&&dist(worker.p,tank.p)<6&&tank.hp==tank.type().hp);
+    assert(tank.finishedTick>0&&g.idle(tank)&&!g.idle(worker)&&worker.orders.empty());
+    g.unpair(worker);
+    assert(!tank.partner&&!worker.partner&&!worker.escort&&!tank.escort);
+    run(g,.2f);assert(g.idle(worker)&&g.idle(tank));
+
+    // With no route to preserve, the builder leads and can still repair.
+    assert(g.pairUnits(tank,worker).empty());
+    assert(worker.partner==tank.id&&!worker.escort&&tank.partner==worker.id&&tank.escort);
+    tank.hp-=18;
+    assert(g.command(worker,{42,100}));
+    run(g,18);
+    assert(dist(worker.p,{42,100})<2&&dist(tank.p,worker.p)<6&&tank.hp==tank.type().hp);
+    assert(g.idle(worker)&&!g.idle(tank));
+    g.unpair(worker);
+    assert(!tank.partner&&!worker.partner&&!tank.escort);
+    // A paired dropship stays with its own leader. Once released it can
+    // carry both members of a land pair on the same crossing.
+    auto& truck=g.add(0,Truck,tank.p+V{0,3});
+    auto& ferry=g.add(0,Ferry,tank.p);
+    assert(g.pairUnits(tank,truck).empty()&&g.pairUnits(worker,ferry).empty());
+    assert(g.command(tank,g.nav.middle));
+    run(g,1);assert(tank.waits(g.nav)&&!tank.carrier&&!truck.carrier&&!ferry.fetch);
+    g.unpair(ferry);
+    run(g,1);assert(tank.carrier==ferry.id&&truck.carrier==ferry.id);
+    run(g,22);
+    assert(!tank.carrier&&!truck.carrier&&g.nav.island(tank.p)&&g.nav.island(truck.p));
+    assert(tank.partner==truck.id&&truck.escort&&g.idle(tank)&&!g.idle(truck));
+    std::cout<<"Paired movement, preserved route, automatic repairs and idle status passed\n";
+}
+static void checkPairRules(){
+    Game g;g.bots[1]=false;g.reset(MatchMode::Flags);
+    auto& a=g.add(0,Tank,{41,100});
+    auto& b=g.add(0,Truck,{38,100});
+    auto& factory=g.add(0,Factory,{62,108});
+    auto& ferry=g.add(0,Ferry,{40,96});
+    auto& boat=g.add(0,Boat,g.harbor[0]);
+    auto& hq=*g.find(0,HQ);
+    assert(!g.pairUnits(a,a).empty()&&!g.pairUnits(a,*g.find(1,HQ)).empty());
+    assert(!g.pairUnits(factory,b).empty());
+    assert(!g.pairUnits(a,boat).empty()&&!g.pairUnits(boat,a).empty());
+    assert(!a.partner&&!a.escort&&!boat.partner&&!boat.escort);
+    b.carrier=ferry.id;
+    assert(!g.pairUnits(a,b).empty()&&!g.pairUnits(a,ferry).empty());
+    b.carrier=0;
+    g.flags[1].carrier=a.id;
+    assert(!g.pairUnits(a,b).empty());g.flags[1].reset();
+    assert(g.command(a,{70,98})&&g.command(b,{50,98}));
+    assert(!g.pairUnits(a,b).empty()&&!a.partner&&!b.partner);
+    assert(a.orders.size()==1&&b.orders.size()==1);
+    a.orders.clear();b.orders.clear();
+    assert(g.pairUnits(a,b).empty()&&!a.escort&&b.escort);
+    assert(!g.pairUnits(hq,b).empty()&&!hq.partner&&a.partner==b.id&&b.partner==a.id);
+    assert(!g.command(a,b.p,false,b.id)&&a.orders.empty());
+    g.hit(a,3000);
+    assert(!b.partner&&!b.escort&&g.idle(b));
+
+    auto& other=g.add(0,Tank,{45,100});
+    assert(g.pairUnits(b,other).empty()&&g.command(b,{70,98}));
+    g.hit(other,3000);
+    assert(!b.partner&&!b.escort&&b.orders.size()==1);
+    b.orders.clear();
+    assert(g.enqueue(hq,Engineer).empty()&&g.pairUnits(hq,b).empty());
+    assert(hq.queue.size()==1&&hq.queue.front()==Engineer&&b.escort);
+    g.hit(hq,9000);
+    assert(hq.reboot>0&&!hq.partner&&!b.partner&&!b.escort&&hq.queue.size()==1);
+    assert(!g.pairUnits(hq,b).empty());
+    // An escort that finds the enemy flag needs an independent trip home.
+    auto& courier=g.add(0,Raider,g.flags[1].home);
+    assert(g.pairUnits(b,courier).empty()&&courier.escort);
+    g.updateFlags();
+    assert(g.flags[1].carrier==courier.id&&!courier.partner&&!courier.escort&&!b.partner);
+    assert(!courier.orders.empty()&&dist(courier.orders.front().p,g.flags[0].home)<2);
+    std::cout<<"Invalid pairs, loss of either partner, HQ recall and flag recovery passed\n";
+}
 static void checkOrderHandoffs(){
     Game g;g.bots[1]=false;
     auto& original=g.add(0,Engineer,{35,96});
@@ -263,8 +802,9 @@ static void checkOrderHandoffs(){
     rival.p={136,34};
     run(g,30);assert(g.idle(original));
     original.hp-=110;
+    depot->hp-=9; // Repair the depot and still wait for it to service the engineer.
     g.command(original,site,false,depotId);g.command(original,{18,102},true);
-    run(g,15);assert(g.idle(original)&&original.hp==original.type().hp&&dist(original.p,{18,102})<2);
+    run(g,15);assert(depot->hp==depot->type().hp&&g.idle(original)&&original.hp==original.type().hp&&dist(original.p,{18,102})<2);
     auto& f=g.add(0,Factory,{54,98});
     g.add(0,Power,{64,104});
     g.economy();g.command(f,{66,92},false,0,true);
@@ -431,10 +971,15 @@ static void checkTargets(){
         assert(!g.canHit(source,*g.find(0,HQ)));
         assert(bool(targets(source.k))==bool(source.type().damage));
     }
+    for(Kind kind:{Behemoth,Tempest}){
+        auto& source=g.add(0,kind,{30,96});
+        assert(g.canHit(source,land)&&g.canHit(source,sea)&&g.canHit(source,air)&&!g.canHit(source,sub));
+    }
     auto& buoy=g.add(0,Turret,{44,68});
     assert(g.canHit(buoy,sea)&&!g.canHit(buoy,land)&&!g.canHit(buoy,air));
     auto& tank=*g.find(0,Tank);
     g.command(tank,{25,96});auto prior=tank.orders.front().p;
+    land.sight=air.sight=2;
     g.command(tank,air.p,false,air.id);
     assert(!tank.orders.front().focus&&sq(tank.orders.front().p-prior)==0);
     g.command(tank,land.p,false,land.id);assert(tank.orders.front().focus==land.id);
@@ -650,7 +1195,185 @@ static void checkModes(){
     g.reset(MatchMode::Siege);g.ticks=17999;g.hit(*g.find(0,HQ),100);g.step();assert(g.winner==1);
     std::cout<<"Flag races, drops, recoveries, hill contests and siege outcomes passed\n";
 }
+#include "tiers.h"
+#include "nukes.h"
+#include "satellites.h"
+#include "waves.h"
+#include "sharing.h"
+#include "autosites.h"
+#include "autoengineers.h"
+#include "pending_sites.h"
+#include "resume.h"
+#include "profiles.h"
+#include "openings.h"
+#include "assisted.h"
+#include "battlefields.h"
+#include "campaign.h"
+#include "rivals.h"
+#include "career.h"
+#include "checkpoint.h"
+#include "resources.h"
+#include "dominion.h"
+#include "expeditions.h"
+#include "crew.h"
+#include "airlift.h"
+#include "cargo.h"
+#include "cargo_templates.h"
+#include "combat_career.h"
+#include "archipelago.h"
+#include "large_routes.h"
+#include "routes.h"
+#include "challenges.h"
+#include "large_ai.h"
+#include "grand_front.h"
+#include "directives.h"
+#include "siege.h"
+#include "prototypes.h"
+#include "colossal_history.h"
+#include "battle_economy.h"
+#include "fields.h"
+#include "facilities.h"
+#include "legacy.h"
+#include "academy_career.h"
+#include "mode_plans.h"
+#include "unit_drills.h"
+#include "convoy.h"
+#include "support_drills.h"
+#include "climate.h"
+#include "mobile_tiers.h"
+#include "space_checks.h"
+#include "supply_pods.h"
+#include "relocate.h"
+#include "expansion.h"
+#include "match_rules.h"
+#include "sweep.h"
+#include "salvos.h"
+#include "counters.h"
+#include "rollouts.h"
+static void checkFlagships(){
+    Game g;g.bots[1]=false;
+    auto& factory=g.add(0,Factory,{40,100});
+    auto& yard=g.add(0,Yard,g.harbor[0]);
+    auto& field=g.add(0,Field,{36,107});
+    for(auto* site:{&factory,&yard,&field}){
+        Kind k=product(site->k,site->k==Factory?5:4);
+        assert(flagship(k)&&!g.enqueue(*site,k).empty());
+    }
+    g.team[0].metal=5000;
+    g.add(0,Core,{16,107});g.economy();
+    assert(!g.enqueue(yard,Tempest).empty()&&!g.enqueue(field,Behemoth).empty());
+    for(auto* site:{&factory,&yard,&field}){
+        int index=site->k==Factory?5:4;
+        Kind k=product(site->k,index);
+        Recipe mix{};mix[index]=2;
+        assert(!queueRecipe(g,{site->id},mix).added);
+        mix[index]=1;
+        site->repeat=true;
+        assert(queueRecipe(g,{site->id},mix).added==1&&site->job==Job::Power);
+        assert(!g.enqueue(*site,k).empty());
+    }
+    assert(g.team[0].metal==5000);
+    for(int i=0;i<3;++i)g.add(0,Power,{25.f+i*6,112});
+    g.economy();
+    assert(g.team[0].reserved==24&&g.team[0].metal==700);
+    run(g,55);
+    assert(g.team[0].load==35&&g.team[0].units==3&&!g.team[0].reserved);
+    auto* land=g.find(0,Behemoth);auto* ship=g.find(0,Leviathan);auto* air=g.find(0,Tempest);
+    assert(land&&ship&&air&&factory.queue.empty()&&yard.queue.empty()&&field.queue.empty());
+    assert(!g.enqueue(*ship,Tempest).empty()&&!g.land(*air,*ship).empty());
+    assert(!g.enqueue(factory,Behemoth).empty()&&!g.enqueue(field,Tempest).empty());
+    auto& ferry=g.add(0,Ferry,land->p);
+    assert(!g.board(*land,ferry).empty()&&captureWeight(Behemoth)==4&&captureWeight(Tempest)==0);
+    assert(!g.command(*land,g.nav.middle)&&!g.command(*land,g.nav.middle,false,0,false,2));
+    auto& rival=g.add(1,Tank,g.nav.middle);
+    rival.sight=2;
+    assert(g.command(*land,rival.p,false,rival.id)&&!land->waits(g.nav));
+    g.hit(*land,99999);
+    assert(g.enqueue(factory,Behemoth).empty());
+    std::cout<<"Three unique flagships, Core, power, repeat, transport and replacement passed\n";
+}
+#include "recovery.h"
+#include "specialists.h"
+#include "learned_style.h"
+#include "adaptive_ai.h"
+#include "rare_earths.h"
+#include "patrol_line.h"
+#include "build_relief.h"
+#include "living.h"
+#include "battalions.h"
+#include "mastery.h"
+#include "diplomacy.h"
+#include "duel.h"
 int main(){
+    checkDuel();
+    checkBuildRelief();
+    checkLiving();
+    checkBattalions();
+    checkMastery();
+    checkDiplomacy();
+    checkRareEarths();
+    checkPatrolLine();
+    checkLearnedStyle();
+    checkAdaptiveAI();
+    checkRoutes();
+    checkChallenges();
+    checkSpecialists();
+    checkRecovery();
+    academyCareerTests();
+    modePlanTests();
+    unitDrillTests();
+    experimentalDrills();
+    checkConvoys();
+    supportDrillTests();
+    climateTests();
+    mobileTierTests();
+    checkLegacy();
+    spaceTests();
+    checkSupplyPods();
+    facilityTests();
+    checkRollouts();
+    checkTiers();
+    checkNukes();
+    checkSatellites();
+    checkFallout();
+    checkFlagships();
+    checkSalvos();
+    checkCounters();
+    checkWaves();
+    checkSharing();
+    checkAutoSites();
+    checkAutoEngineers();
+    checkResume();
+    checkProfiles();
+    checkOpenings();
+    checkAssisted();
+    checkBattlefields();
+    checkCampaign();
+    checkRivals();
+    checkCareer();
+    checkCheckpoints();
+    checkResources();
+    checkDominion();
+    checkExpeditions();
+    checkCrew();
+    airliftTests();
+    cargoTests();
+    cargoTemplateTests();
+    combatCareerTests();
+    checkArchipelago();
+    checkLargeRoutes();
+    checkLargeAI();
+    checkGrandFront();
+    allied_checks::check();
+    checkSiege();
+    checkPrototypes();
+    checkColossalHistory();
+    battleEconomyTests();
+    fieldTests();
+    relocateTests();
+    expansionTests();
+    checkMatchRules();
+    checkSweep();
     checkModes();
     {
         Game practice;practice.reset(true);practice.practice=true;
@@ -659,6 +1382,8 @@ int main(){
         practice.reset(true);assert(!practice.practice);
     }
     checkOrders();
+    checkPairMovement();
+    checkPairRules();
     checkOrderHandoffs();
     checkStances();
     checkBattleEstimate();
@@ -666,11 +1391,23 @@ int main(){
     checkCapture();
     checkClearing();
     checkBatches();
+    checkRecipes();
+    checkTemplates();
     checkTerrain();
+    checkIslandAccess();
+    checkIslandOrders();
+    checkManualLift();
+    checkLiftCancellation();
     checkFormation();
     checkLevels();
     checkSupport();
+    checkFlightDeck();
+    checkDeckRules();
     checkBuilders();
+    checkPendingSites();
+    checkPlannedConstruction();
+    checkPlanReservations();
+    checkPlanValidation();
     checkTargets();
     checkGrid();
     Game g;g.bots[1]=false;
@@ -794,7 +1531,13 @@ int main(){
         std::cout<<"Idle player test, blitz "<<mode<<" winner "<<g.winner<<" after "<<g.time<<"s: "<<g.result<<"\n";
         assert(g.winner==1&&g.time>=600);
         g.reset(mode!=0);g.bots[0]=true;
-        run(g,1000);
+        // Untimed Classic can swing back after recovery. Allow the same
+        // simulation budget as matches.cpp and verify the actual objective.
+        run(g,g.timed()?g.limitSeconds():1800);
+        if(!g.timed()){
+            if(g.result=="Territorial dominance")assert(g.team[0].points==0||g.team[1].points==0);
+            else assert(g.result=="Headquarters destroyed"&&(!g.find(0,HQ)||!g.find(1,HQ)));
+        }
         std::cout<<"AI vs AI, blitz "<<mode<<" winner "<<g.winner<<" after "<<g.time<<"s: "<<g.result<<"\n";
         assert(g.winner>=0&&g.time>=600);g.bots[0]=false;
     }

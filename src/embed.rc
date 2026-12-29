@@ -1,3 +1,25 @@
+#include "../build/version.h"
 101 RCDATA "build\\abner.bin"
 102 RCDATA "src\\world.hlsl"
 1 ICON "art\\Abner.ico"
+1 VERSIONINFO
+FILEVERSION ABNER_NUMERIC_VERSION
+PRODUCTVERSION ABNER_NUMERIC_VERSION
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "Abner"
+            VALUE "FileDescription", "Abner"
+            VALUE "FileVersion", ABNER_RELEASE
+            VALUE "ProductVersion", ABNER_BUILD
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

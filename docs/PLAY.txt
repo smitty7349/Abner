@@ -1,0 +1,577 @@
+ABNER  /  BREAKWATER
+Quick start for Windows x64
+
+Extract the ZIP and run Abner.exe. You'll need a Direct3D 11 capable PC,
+a keyboard and a mouse. Single-player runs offline. F12 highlights a
+button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
+Esc to cancel. Press F12 again whenever you want to pick a new button.
+
+PRIVATE 3D MATCHES    /    VERSION 3.7.1
+
+Use matching builds on a trusted private IPv4 network. Traffic is
+unencrypted. Keep TCP 37432 private. Do not forward the port.
+
+1. Home > Host 3D match. Choose a format at the top right.
+   1 vs 1       Independent HQs. Play Blitz, Hill or Frontier.
+   3 or 4 solo  Free-for-all. Each player owns one army and economy.
+   2 vs 2       Alpha vs Bravo. Allies start at separate HQs and share
+                units, metal, power, vision and a single team score.
+2. Click Human or AI beside each seat. In 2 vs 2, Friends vs AI pairs
+   you with one guest. Rivals + AI allies gives each human an AI ally.
+   Choose AI skill when any seat uses AI. To try it alone, set every
+   other seat to AI. Turn Spectator on to allow one full-vision viewer.
+3. Use the map arrows and choose the match length, light and weather.
+   Three or four seats use Frontier. Hold outposts to score each second.
+   Control all for double points. Highest cumulative total wins.
+4. Select a network. The address 127.0.0.1 works only on this PC.
+   Create private room. Copy a DIFFERENT invite for each guest.
+   Send each privately. Keep the spectator invite separate.
+5. Guests open Join 3D LAN on Home, press Ctrl+V and then Enter.
+   Manual entry works too. Type the address, Tab, eight-digit code, Enter.
+6. Every human commander presses Ready. If one disconnects, the match
+   pauses once the host detects the loss. Rejoin with the original seat
+   invite and everyone readies again. Closing the host ends the match.
+   There are no private match checkpoints, career bonuses or XP.
+
+WATCH A MATCH
+
+Spectators see all active armies. They cannot issue orders or pause.
+Click a unit to follow. F releases it. Click terrain to focus there.
+1-4 jump to starting HQs. Tab cycles contested posts or all posts if
+none are contested. M toggles the map. Space hides the camera bar.
+A host who enabled Spectator can copy its invite during play with F4.
+
+PRIVATE MATCH CONTROLS    /    ALSO FOR THE GUEST IN 3D CO-OP
+
+H then 1    Cycle HQs and train an engineer. Repeat 1 to queue more.
+E then 1    Select an engineer and click a gold deposit for an extractor.
+E then 2    Place a power reactor. E then 3 places a land factory.
+1 to 6      Pick a build or train option. Tab flips pages. Hover for roles.
+Shift       Hold when placing to keep the same building selected.
+Backspace   Cancel the last production job at the selected producer.
+U / X       Upgrade selection or cancel a pending tier / stop orders.
+Left-drag   Select up to 128 mobile units. Right-click to move or attack.
+Shift+F     Hover your mobile leader to make the selection follow it.
+P / Ctrl    Hold while right-clicking to patrol / guard a position.
+Right-drag  Pan. WASD also moves the camera. Wheel zooms. M toggles map.
+Space       Hide or restore order controls. Hover the clock for the goal.
+Esc         Cancel placement or review leaving. Play continues during
+            the confirmation. This multiplayer panel has fewer orders
+            than offline Skirmish. Offline shortcuts below apply there.
+
+STRATEGIC COMMAND
+
+F2 on Home opens battle review, the scenario editor and LAN controls.
+Ctrl+F2 in Skirmish setup uses your selected map for the editor.
+Ctrl+F2 in battle opens the command panel and Host 3D LAN.
+
+Ctrl+Shift+G   Battalions. Try North guard. Adjust your metal reserve,
+               Save plan, then Deploy. Build a factory, power and depot.
+Ctrl+J         Field logistics. Stop a hover engineer above a narrow
+               channel. Press 1 for a pontoon, 2 for a permanent bridge.
+               Press 3 with siege artillery to shell a nearby bridge.
+               Link flak trucks to a land depot for faster reloads.
+Ctrl+D         Diplomacy. Pick a rival and propose a ceasefire. In
+               multi-side Frontier you can also ask for reinforcements.
+
+Watch last battle uses your latest completed recording on this build.
+Space pauses, arrows seek 15 seconds and V changes perspective. Try
+Heatmap, Analysis or Next loss. Take over before the end to practice.
+Recordings stop at 256 MiB of compressed frames or 20,000 frames.
+
+In the editor, pick an army and click terrain to place forces. Set route
+adds up to six objectives. Hold each for 20 seconds. Breakthrough picks
+three for you. Save to one of three slots. Cycle Mastery for an optional
+starting force. Practice awards no XP. Keep the same build for playback
+and custom operations. Right-drag pans, M fits the map and Esc exits.
+
+3D co-op needs two PCs running the same build on a trusted private LAN.
+The host starts a skirmish, then Ctrl+F2, Network, Host 3D LAN. Share
+the private IPv4 address and eight-digit code with one teammate. Close
+the panel to continue. The guest uses Home, F2, Join 3D LAN, address,
+Tab, code, Enter. Both control one army and spend the same resources.
+Guest controls include left-drag selection, right-click orders, P with
+right-click to patrol, Ctrl with right-click to guard, training and
+basic construction. Esc leaves. Rejoin while the room remains open.
+Game traffic is unencrypted. Keep TCP 37432 on your private network.
+
+FIELD COMMAND
+
+Select a unit or group. Hold Ctrl and right-drag to guard fixed posts,
+or hold P and right-drag to patrol the yellow line. Release the mouse
+to commit. Ready weapons fire at identified enemies they can hit in
+range. X stops the order. A plain right-drag still pans the map.
+
+Auto crew starts on for new engineers. Press B to build, then B again
+to switch between Auto crew and Solo builder. Auto crew can pass work
+to another engineer if the builder dies. If nobody is free, the HQ
+queues one relief engineer for 90 metal and 1 power. It tries again
+after another loss. Press H and click Stop retries to end the request.
+Select an engineer and right-click an unpaid site marked Awaiting
+engineer to assign it directly. Paid sites keep their original progress.
+
+Press M to find violet diamonds. Select a hover engineer, press B then
+1 and click one of those deposits. The extractor still pays metal and
+adds 1 Rare Earth (RE) every 45 seconds. Two sites earn 1 every 22.5s.
+Right-click an enemy wreck with an engineer or salvage crawler for
+1 RE or 2 for a heavy wreck, plus the normal metal.
+
+Press N or select a Tech Core. Click a research button or use its key.
+  F3  Sensors    Tier 1   4 RE   +20% radar and sonar range
+  F4  Orbital    Tier 2   6 RE   -20% cooldown on future satellite calls
+  F5  Weapons    Tier 3   8 RE   -20% reload time for Skyfall and Bastion
+Each choice lasts for the battle. Buy in any order with the required
+Core tier online. Your team starts with 0 and can hold 30 RE. Training
+and LAN Fronts keep their own rules.
+
+Computer commanders learn from saved openings and recent armies. Open
+Profiles with O to set steps or teach an opening. Pick AI difficulty in
+Skirmish. F1, then Field rules, shows what informed this match.
+
+Each opposing side favors units that helped it win, capture or score
+kills in past games. Medium and Hard can invest in an airfield or yard
+early, send scouts and use orbital charge to check a waypoint ahead of
+an attack. Prior results can shape the opening before anyone is spotted.
+
+Scouted bombers can draw interceptors and flak. Tanks can draw gunships.
+Only confirmed sightings trigger a new counter. In territory and Frontier
+games, a radar blip can draw a scout. Scouts search farther for 15s on
+Easy, 30s on Medium and 45s on Hard after a sighting.
+
+A jammer shields friendly units from radar, sonar and satellite recon.
+Close scouts can still spot them. Units that lose their target move to
+its last known position. Waypoint strength and HQ starts are public.
+
+S then X    Choose a Colossal map. Choose 4 vs 4 for allied command.
+V           Toggle the repair convoy and coastal rules on that setup.
+Ctrl+F      Give an ally a job or hold back part of the shared budget.
+Ctrl+L      Request transport after sending an army across water.
+Insert      Follow a convoy. Cover the moving ring or raid an enemy run.
+Ctrl+Y      At low tide, launch a landing carrier at a shoal with one
+            idle, unpaired engineer. Costs 420 metal and 3 power.
+End         Hide or restore panels. Right-drag to pan. M for the map.
+F10         Change graphics, contrast and shortcuts. Choose two keys
+            in Battle shortcuts to swap them. Ctrl combinations stay.
+F9          At Home or while paused, open saved games. In battle,
+            F9 still activates Tidal surge on selected submarines.
+
+Try campaign operations 11 through 13 to learn the new team battles.
+The Academy has 44 drills including Skyfall artillery and Bastion.
+
+CHOOSE YOUR FIRST GAME
+
+A       Commander Academy. Choose a chapter. Left and Right
+        browse exercises. Enter opens the briefing, then begins play.
+        Use Find unit to recover your selection or Retry for a fresh start.
+        Win the final ten-minute Blitz against an Easy commander.
+P       Practice. Learn the controls in ten steps while the AI waits.
+        Take your time. Your practice base resets when you start a match.
+Enter   Campaign. Pick an operation with Up or Down, set difficulty with
+        Left or Right and press Enter to deploy. Try First Light on Easy.
+S       Skirmish. Press M at deployment to browse all 25 battlefields.
+R       Commander career. Start a new battle with your earned bonuses
+        or choose World conquest to fight over all 25 provinces.
+O       Profiles. Choose a player and customize your opening.
+U       Unit history. Compare all armies in measured results.
+M       Fronts. Host, join or watch a private LAN match.
+W       At solo deployment, pick light and weather. Click the forecast
+        above the minimap during battle to pause and check the effects.
+
+COLOSSAL BATTLES AND ALLIES
+
+From Skirmish press X, then M to pick a Frontier map. Each Colossal
+battlefield spans 1,152 by 1,152. The default match lasts 40 minutes
+with 20 outposts. The highest cumulative score wins. Each HQ starts
+with 1,200 metal and 6 power. Normal Frontier settings stay separate.
+
+Choose 2 vs 2 for one AI ally. On Colossal, 4 vs 4 gives you three
+allies against four AIs. Choose 4 pairs for four teams of two, or
+8 solo for eight independent HQs. These are offline solo battles.
+Allies share metal, power, vision, score and control. Select allied
+units just like your own. Giving a mobile unit a direct move or attack
+order takes it out of allied automation.
+
+F8        Cycle through allied HQs.
+Ctrl+F8   Send up to six nearby allied fighters to the cursor. They
+          resume allied orders after arriving. Choose accessible ground.
+Shift+F8  Toggle new allied AI orders. Existing jobs still run.
+M         Toggle the full map. Scroll over a coast to zoom in on it.
+End       Hide or restore panels, including when only one unit is selected.
+
+At wide zoom, solid squares mark ground units, hollow squares mark
+buildings, circles mark ships and diamonds mark aircraft. A normal
+right-click passes through the command panels. The minimap and upper
+outpost letters still send orders to their marked destinations.
+
+FLAGSHIPS AND EXPERIMENTAL UNITS
+
+Each completed standard land factory adds a Behemoth slot. A naval
+yard adds a Leviathan slot and an airfield adds a Tempest slot. The
+team shares these slots. Queued and active units both count. Each
+flagship still requires a Tech Core, metal and 8 power.
+
+For an experimental factory, bring your HQ, Tech Core, one reactor
+and a land factory to tier 3. Select the factory, empty both queues,
+turn off Repeat and click Convert to experimental. Conversion is
+permanent. It costs 1,800 metal and adds 8 power demand. Keep the
+tier 3 infrastructure online for production. Each converted factory
+supports one queued or deployed experimental unit. When both lines
+are available, select the converted factory and press Z then 1 for
+Skyfall or Z then 2 for Bastion. Press Z again to cycle factories.
+
+Skyfall   3,600 metal and 36 power. Spot a surface target with a scout
+          and right-click it. Range is 160. The warning marks a fixed
+          impact zone for 3 seconds. Move out of the 12-unit radius.
+          Damage peaks at 320. Reload takes 16 seconds.
+Bastion   2,800 metal and 28 power. Keep a slow push together inside
+          its 10-unit shield radius. The shield absorbs 620 damage.
+          Bring flak support to cover the advance.
+
+REPEAT AN OPENING
+
+Open Skirmish, select a match type and press O. Keep the shared plan
+or choose Customize to give that mode its own opening. Edit steps lets
+you add engineers and buildings in order. The first builder is required.
+For example, add two engineers, two extractors, one reactor, two more
+extractors and three more reactors. Choose your saved layout to follow.
+Save the steps, close Profiles and choose Deploy with setup. If already
+deployed, use Run setup or Ctrl+Enter. Press O to monitor or stop Auto.
+Auto waits for resources and counts matching buildings you already have.
+
+CAREER SKILLS
+
+Each branch has ten ranks. Spend or refund up to five with Shift.
+Ranks five and ten unlock extra perks in Career and Conquest. Earn
+one point per level from 2 to 49 and two at 50.
+
+KEYBOARD OPENING
+
+Press H then 1 to order an engineer. Press Esc to leave production.
+When the engineer is ready, press E then B. Pick a recipe below.
+
+  1  Extractor       2  Reactor       3  Land factory    4  Naval yard
+  5  Airfield        6  Tech Core     7  Radar           8  Jammer
+  9  Depot           0  Turret        -  Flak            =  Base shield
+
+Enter queues a legal nearby site. Repeat Enter for more or click to
+choose a position. Esc closes the menu. A fixed HQ without an engineer
+can only train engineers and build local reactors.
+
+Find a producer with H, Z, C or V. Press its numbered recipes while
+the keys are highlighted. Shift plus a number queues five regular
+units. Backspace removes a job. Esc returns numbers to army recall.
+Ctrl+B opens Auto build for an engineer. Select Extractor and click
+Build all or press Enter to queue every open deposit. A number takes
+the closest available sites to the marker, even across open water.
+B then 1 then Shift+Enter also orders the full sweep. B then 1 then
+Enter orders just one. For a team of engineers, press J and choose
+All beside Extractors or press Ctrl+E in Tasks. Engineers wait for
+metal, skip occupied sites and can cross into hostile territory.
+
+Ctrl+U upgrades one building
+or a selection of one unit type. Ctrl+Shift+U upgrades that type across
+the map. HQ tier 2 opens tier 2. HQ tier 3 and a Tech Core open tier 3.
+Turrets advance from Turret to Medium turret to Heavy turret.
+
+ARMIES AND OFFICERS
+
+Select your escorts, point at one of your mobile units and press Shift+F.
+You can include the leader in the selection. It keeps its current orders
+and becomes selected. Send it to an outpost and the escorts stay with it
+as far as their own terrain and speed allow. Aircraft can escort troops.
+Select followers and press X or give them a new move to break away.
+
+Select two or more mobile units to clear the panels. Right-click the
+ground, including where the minimap used to be, to move the group.
+Right-drag to pan. Add Ctrl to hold a line or P to patrol it.
+The small bar disappears during a drag. Press M for the whole map.
+Open Commands or press End for the full panels and minimap. Click
+Hide HUD or press End again to get back to the field. Practice and
+Academy keep their lessons visible.
+
+Open Commands with a mixed group. In Filter selection, click a type name
+to keep just those units. Click All for that type across the map. Back
+to group restores the original selection. Double-clicking a deployed
+unit also selects every deployed unit of that type.
+
+Tab selects the fighting force. Ctrl+Z, Ctrl+C and Ctrl+V select
+ground, naval or air forces. Ctrl+E selects all engineers, Ctrl+G
+matches the selected unit type. Ctrl+1 through Ctrl+9 saves groups.
+Use Ctrl+Shift plus a number to add units. Tap a number to recall or
+Shift plus a number to combine. Press the semicolon key then a letter
+to send your selection to an outpost. Shift adds the order.
+
+F opens army groups. Left and Right change the move formation. R and E
+toggle repair and economy officers. Auto refill saves a group's current
+combat mix. Officers use idle helpers and producers after your opening
+and budget 200 metal for you. Press F again to return.
+
+FIRST LIGHT
+
+You're cyan. Hold more beacons than your rival to drain their 450 points.
+Empty their score or lead when the clock reaches zero after 12 minutes.
+
+With opening assistance on, your crew gets the base going while you plan.
+It uses your profile's automatic opening if enabled, or a starter plan.
+Press O and choose Stop Auto to take over. To build from scratch, turn
+assistance off before deploying and follow these steps.
+
+1. Press H to select your HQ. Train a hover engineer.
+2. Press E to select the engineer, then B to build. Choose Extractor and
+   click the nearest gold diamond. Each extractor brings in more metal.
+3. Build a Power reactor and a Land factory on clear ground. Hold Shift
+   to add another job. Short on metal? Place the next building anyway.
+   Your engineer will wait for the resources.
+4. Press Z to select the finished factory. Train a pair of hover-raiders.
+   If power runs out, production waits. Your existing units stay active.
+5. Select one raider and right-click a beacon letter to go claim it.
+   Send one to the near shore and the other across to the island.
+   Watch for the rings to turn cyan.
+
+For all three stars, win, run three extractors at once and collect a Tide
+Cache. Press F8 to find the next cache. Own the marked beacon and keep
+it scoring when the timer expires. Tied capture strength stalls scoring.
+
+FIELD CONTROLS
+
+Left-click or drag       Select one unit or a group. Shift adds to it.
+Right-click              Order a move, attack or capture.
+Right-drag or WASD       Pan the camera. Scroll to zoom.
+Ctrl + right-drag        Hold assigned positions on the yellow line.
+P + right-drag           Patrol sections of the line back and forth.
+P + right-click          Patrol from here to a point and back.
+End                      Show or hide the battlefield panels.
+M                        See the whole battlefield.
+Q                        Toggle queued orders. Press again to finish.
+I                        Cycle through idle units.
+Ctrl + 1 to 9            Save a group. Tap its number to select it.
+Z / C / V                Find a land factory, naval yard or airfield.
+T                        Open templates for a builder or factory.
+J                        Assign tasks to selected hover engineers.
+K                        Place a Pulse mine on land or Echo mine at sea.
+U                        At a naval yard or airfield, choose passengers.
+Y                        Preview relocation for one unit or building.
+F9                       Activate Tidal surge on selected submarines.
+F3 / F4 / F5             Choose Balanced, Defense or Attack.
+Space                    Pause or resume.
+F1                       Read the field manual. Tab turns the page.
+F10                      Set music, effects, camera speed and motion.
+F11                      Toggle borderless fullscreen.
+
+Hover over a beacon letter to check which units can reach it. Aircraft
+can't claim a beacon. Hover units cross water, and a dropship can ferry
+a tank. Hover over an opponent with your group selected for a forecast.
+
+ENGINEER TASKS
+
+Select unpaired hover engineers and press J. Capture nearest starts
+at five stops. Adjust the number or select letters to narrow the search.
+Engineers split reachable stops and skip friendly and assigned posts.
+They move on after a 20-second stalemate. Append keeps current routes.
+
+Choose how many extractors or reactors to build. A crew of three set
+to four reactors builds four in total. Engineers search within 60 map
+units and wait for metal. Keep three or four engineers within 12 map
+units for 10% faster building and repair. Five or more give 20%.
+
+SPECIALISTS
+
+Choose a production building, then press a number. Use 0 for slot ten.
+Keep a Tech Core online for the four units marked with *.
+
+Z   Land      7 Vanguard mech   8 Mole       9 Salvage crawler  0 Fortress*
+C   Naval     6 Kraken*         7 Ghost sub  8 Landing carrier  9 Minesweeper
+V   Air       7 Phantom         8 Valkyrie   9 Swarm carrier*   0 Eclipse*
+
+Select a landing carrier near idle land vehicles and press U to collect
+up to eight. Right-click a dry landing site or an island letter even
+while loading. A minesweeper clears the route. A Ghost sub jams coastal
+guns. Try this landing in Academy chapter 4.
+
+In solo battles, hover over an identified enemy to see the bounty.
+Destroy a unit to earn 10% of its base metal cost. Each crew promotion
+adds 10% to the bounty and each tier above 1 adds 20%. On Medium you
+get 10% extra against AI opponents. On Hard you get 25% extra.
+
+Right-click a wreck with one engineer or salvage crawler for metal.
+Engineers recover 25% and crawlers recover 50% of the base cost.
+The difficulty bonus also applies to enemy wrecks. Payouts round down.
+Hover over METAL to see your bounty and salvage totals.
+Wrecks last 90 seconds. A tier 3 crawler can rebuild a friendly vehicle.
+A tier 2 engineer can claim a derelict base building on Frontier maps or
+take an eligible enemy vehicle at 30% health or less.
+
+After battle, press A then E to compare each side's earnings and losses
+inflicted. Up to 1,000 combat XP counts toward your rank each battle.
+Open Challenges to track medals for destroying a flagship, defeating
+25 veterans and recovering 5,000 metal from wrecks. Each pays 500 XP
+once and unlocks a title in the Armory.
+
+Keep five tanks, two flak trucks and a shield carrier within 18 map
+units of each other to reduce frontal damage by 20%. F1 > Unit roles >
+Specialists lists the other formations. Crews gain a rank every three
+merit up to Legendary at 18. Keep your best crews alive in Conquest
+to bring up to two into your next battle on that world.
+
+Ctrl+O then 0 queues Eclipse at an airfield. Fly within 26 units of
+an enemy Recon or Repair pass to end it early.
+
+FIELD ORDERS
+
+Click Carrier at a naval yard (8 seats) or Dropship at an airfield
+(4 seats). U opens Passengers at either site and pauses the match.
+Click a vehicle or press 1 to 7 to add it. Fill or Shift + number
+fills spare seats. Click a seat to remove it. R loads tanks and flak,
+C clears all, Backspace undoes the last seat and Esc cancels edits.
+Enter queues the displayed mix. E builds empty. You pay for the craft
+and every new passenger. No land factory is required. Siege artillery
+and mobile fortresses need a Tech Core. Metal and power can wait.
+
+C then 0 or V then 6 repeats the last loaded carrier or dropship.
+C then 8 or V then 2 builds empty. T opens Unit batch. Use Passengers
+then Save mix to keep a separate loadout for a batch. Set a dry rally
+point or use Idle to select the finished transport and right-click land.
+U on a deployed transport still picks up vehicles you already own.
+
+Select a hover engineer and press K. Click a site or Shift-click several.
+Land gets Pulse mines. Water gets Echo mines, which also affect subs.
+Each costs 40 metal. Ctrl-click a friendly marker in this mode to
+retire it without a refund. Each side has 48 slots including queued
+sites. Press 1 through 9 before clicking to place a batch.
+
+At a land factory press K for Defense works. Press 1 for three Pulse
+kits (90 metal), 2 for three Stasis kits (105 metal) or 3 for a flak
+truck on the vehicle queue. Regular field sites use kits first.
+Shift+K on an engineer selects Stasis. These sites wait for a kit
+and slow affected units for eight seconds. A purple rim marks Stasis.
+
+Land depots double as barracks. Bring idle, unpaired tanks, flak trucks
+or artillery into the service ring. Select the depot. Press J to
+shelter up to 4, 6 or 8 vehicles by tier, U to deploy. Stored units
+repair, still use power and deploy automatically if the depot falls.
+
+Select a submarine and press F9. Ships and subs within 12 units gain
+40% speed and repair 6 HP per second for 8 seconds. Recharge takes 40
+seconds from activation. Multiple surges do not stack.
+
+Stuck? Try a normal right-click move first. Select one unit or finished
+building and press Y to preview a move up to 16 map units. Click to pay
+a quarter of its base price rounded up, minimum 20 metal. Esc cancels.
+HQ stays put. Finish cargo jobs, release pairs and clear active builder
+tasks first. Relocation preserves health, tiers and factory queues.
+
+COMMANDER CAREER
+
+Press R at Home. In Deploy, choose a map with M. Enter a seed from 1
+to 999999 for a new layout or use 0 for the original. Share the map
+name and seed so another player can play the same terrain offline.
+
+In Career and World conquest, clear rocks and trees by moving across
+them. Every ten rocks give one crystal. Your HQ and extractors also
+produce crystals. Spend 5 for a tier 2 upgrade or 10 for tier 3, plus
+the usual metal. Every ten trees give one biomass. Scoring posts also
+produce biomass. Your factories automatically spend 4 biomass for 30
+seconds of 25% faster training. The timer pauses when training stops.
+
+Keep a linked pair together or move three units as a group for 6% less
+hull damage. Gold chevrons mark veteran units.
+
+In Career and World conquest, click Orbit to see the next relay post.
+The first pass starts at 1:30, then every two minutes. During its 45
+seconds, score at the post with a unit present for 12 seconds in a row.
+Click the reward before you win to switch between 180 metal and a
+delivery of 4 crystals plus 4 biomass. One side wins each delivery.
+
+Every 1,000 XP earns a level. At level 50 you keep all 50 skill points
+and all starting bonuses. You never need to reset. Previously banked XP
+counts. An old Prestige badge restores 49,000 XP per reset, once.
+
+From Home press R, then T for Service tours. After reaching 50, play a
+match for at least a minute and finish it. Capturing posts, building an
+economy and fighting can all advance assignments in the same match.
+Each track rotates through four goals. Completing one earns 500 XP and
+a ribbon. Choose a title on that card. Progress has no expiry date.
+Every five levels past 50 adds a service star to your rank. In Armory,
+cycle Hull paint for Orchid at 50, Lagoon at 55, Copper at 60, Ion at 75
+and Aurora at 100. High contrast overrides paint on the battlefield.
+
+Tab cycles Deploy, Skills, Challenges, Armory, History, Factions and
+Tours. History keeps ten finished matches. Space plays the map summary.
+Left and Right step through it. Jump to a scoring swing or lead change.
+The timeline shows samples and can miss short exchanges.
+
+ARMY REPORT
+
+Press A at the result or select a match in Commander career > History
+and click Army report. Compare production, losses, direct defeats and
+post assists for each side. Select a side to see its mix, then press
+Tab for trends across up to ten recorded results. Arrow keys change
+sides. Esc returns. Earlier matches and v1.1 saves have no army totals.
+
+LEADERS AND ORBIT
+
+In Career press F and choose 1 through 5, or 0 for independent.
+Finish a career battle lasting at least a minute to unlock the second
+specialty. Q and W choose branches. In Conquest press P to switch
+worlds, S for a supply shipment or T for a truce during an invasion.
+
+Ctrl+O opens orbital command during live single-player battles. Finish
+a Tech Core and press 1 on the chart to build a station. A through T
+select a waypoint. 2 adds a collector. 3 delivers metal, 4 an engineer,
+5 recon, 6 repairs, 7 career supplies and 8 an Aurora shield.
+The battle continues. Enter centers on the post. Esc closes the chart.
+
+FREE SUPPLY PODS
+
+At 00:45, select a hover engineer, press Ctrl+O and click a crate.
+Or press 9 on that chart to find the pod closest to your camera.
+Right-click its ring on the battlefield. Collect with a ground or
+naval unit while no rival surface unit is inside. Aircraft can scout.
+
+Gold bars give 150 metal. A green chevron gives a free unit. The first
+wave offers tanks, then gunboats, flak trucks and hover-raiders in turn.
+Reinforcements use normal power. A full grid or blocked landing gives
+150 metal instead. Every four minutes a new wave replaces unclaimed pods.
+No Tech Core, station or waypoint required.
+
+FRONTS
+
+Press M at Home. Use the same build on a trusted private network.
+Traffic is unencrypted. The host chooses F for format, M for map,
+P for access and N for network address. H opens a room. Share the
+address and invite privately. Guests type the address, press Tab,
+enter the invite and press J to join or S to spectate. The host
+presses Enter to begin. V automates the opening. Use the shortcuts
+beside the map for orders. R replays the last completed match. L in
+setup opens this PC's competitive leaderboard.
+
+U at Home combines up to ten saved local results and ten Fronts
+matches played on this profile. Each team counts once per match.
+Replays and watching a match add no entries.
+
+SAVE AND RESUME
+
+Press Space and choose Save battle. Wait for the confirmation before
+quitting. Each profile has three manual slots and three autosaves.
+F9 while paused lets you choose a manual slot. Choose an occupied slot
+twice to replace a different battle. Recovery copies rotate every two
+minutes of game time. At Home, Resume opens the most recent available
+save. Press F9 to choose a different copy. Finishing a battle retires
+its other copies so you earn rewards once. Practice, Academy and finished
+matches do not create checkpoints. A conquest save needs the same turn.
+
+CHALLENGE A FRIEND
+
+In Skirmish choose Challenge code. Set a seed and copy with Ctrl+C.
+On the same game version, paste with Ctrl+V in the challenge panel,
+review the settings and deploy. Both players play offline. The code
+shares the starting rules. Your career, orders and results stay private.
+History > Retry seed restores new skirmish setups. Older or scripted
+matches use the same map and seed under standard skirmish rules.
+
+REPORT A PROBLEM
+
+Press F10 and choose Save diagnostics. The game writes build, display,
+map and recent command IDs to %LOCALAPPDATA%\Abner\diagnostics.txt.
+Review it before sharing. Nothing is sent automatically. Include the
+steps that led to the problem and your build label.

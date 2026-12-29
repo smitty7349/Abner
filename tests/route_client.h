@@ -1,0 +1,37 @@
+{
+    action(Start);game.bots[1]=false;game.team[0].metal=2000;
+    auto& airfield=game.add(0,Field,{37,108});
+    game.add(0,Power,{20,108});
+    V beach{43,98},island=game.nav.middle;
+    auto& tank=game.add(0,Tank,beach);
+    auto& raider=game.add(0,Raider,beach+V{4,2});
+    auto& plane=game.add(0,Jet,beach+V{7,3});
+    auto& ship=game.add(0,Boat,game.harbor[0]);
+    ensure(game.command(ship,game.harbor[1]));
+    auto previous=ship.orders.front().p;
+    selected={tank.id,raider.id,plane.id,ship.id};
+    game.economy();game.scan();freshSelection();
+    r.resize(1440,850,v);v.span=v.maxSpan();v.center=island;v.adjust();
+    mouse=v.screen(island,game.nav.height(island));notice=0;
+    vector<Approach> approach;
+    auto reach=selectionReach(island,0,&approach);
+    ensure(clearField()&&approach.size()==4&&reach.direct==1&&reach.air==1&&reach.lift==1&&reach.blocked==1);
+    record="build/route-map.bmp";draw();
+    ensure(tank.orders.empty()&&raider.orders.empty()&&game.nav.cache.empty());
+    mouseDown(2,false);mouseUp(2);
+    ensure(dist(ship.orders.front().p,previous)<.001f&&tank.waits(game.nav)&&!raider.orders.empty());
+    r.resize(960,624,v);v.span=v.maxSpan();v.adjust();
+    mouse=v.screen(island,game.nav.height(island));
+    record="build/route-lift.bmp";draw();click(RequestLift);
+    ensure(airfield.queue.size()==1&&airfield.queue.front().kind==Ferry);
+    action(RequestLift);ensure(airfield.queue.size()==1);
+    for(int t=0;t<150&&!game.find(0,Ferry);++t)play(1);
+    play(1);auto* hull=game.find(0,Ferry);ensure(hull&&hull->fetch==tank.id);
+    game.hit(*hull,10000,1);draw();
+    ensure(tank.waits(game.nav));click(RequestLift);ensure(airfield.queue.size()==1);
+    int rider=tank.id;
+    play(230);
+    auto* landed=game.get(rider);
+    ensure(landed&&game.nav.island(landed->p)&&!landed->carrier&&game.armies[0].landings==1);
+    log<<"Passed mixed map routes, blocked ship, one-click lift, loss and replacement\n";
+}

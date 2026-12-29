@@ -12,6 +12,8 @@ if errorlevel 1 exit /b 1
 set "CXX=cl /nologo /std:c++17 /EHsc /O2 /MP4 /MT /utf-8 /W4 /DNOMINMAX /DUNICODE /D_UNICODE /Iempires /Fobuild\empires\"
 set "CORE=empires\world.cpp empires\storage.cpp empires\atlas.cpp empires\rival.cpp"
 if "%1"=="test" goto test
+if "%1"=="rules" goto test
+if "%1"=="globe" goto test
 rc /nologo /fobuild\empires\empire.res empires\empire.rc || exit /b 1
 %CXX% %CORE% empires\main.cpp empires\minis.cpp build\empires\empire.res /Febuild\empires\Empires.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib || exit /b 1
 if "%1"=="quick" exit /b 0
@@ -21,6 +23,11 @@ exit /b 0
 :test
 %CXX% /DEMPIRES_HEADLESS %CORE% empires\test.cpp /Febuild\empires\check.exe || exit /b 1
 build\empires\check.exe || exit /b 1
+if "%1"=="rules" exit /b 0
 %CXX% /DEMPIRES_HEADLESS %CORE% empires\rival_test.cpp /Febuild\empires\rivals.exe || exit /b 1
-build\empires\rivals.exe
+if "%1"=="globe" (
+  build\empires\rivals.exe --globe
+) else (
+  build\empires\rivals.exe
+)
 exit /b %errorlevel%

@@ -159,7 +159,7 @@
             tool(145,DuelUpgrade,a.selected.size()>1?"Group tier   U":e->upgradePending?"Cancel tier   U":"Tier up   "+num(e->upgradeCost())+" M   U");
         if(!n){
             string hint=e&&transport(e->k)?"Right-click land to unload. Send land units to your transport to board.":
-                "Right-click to move or attack     /     P patrol     /     Ctrl guard     /     Right-drag to pan     /     M map";
+                "Right-click to move or attack   /   Hover leader + Shift+F to follow   /   P patrol   /   Ctrl guard   /   Right-drag to pan   /   M map";
             center({cx,h-21},hint,14,muted,1,w-54);return;
         }
         int start=n>6?6*room.page:0;

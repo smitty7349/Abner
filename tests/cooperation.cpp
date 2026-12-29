@@ -38,6 +38,25 @@ int main(){
     wing.close("Leaving");cycle(20);assert(room.wire&&!room.joined);
     assert(wing.open(false,room.ip,room.code));cycle(50);
     assert(wing.received&&client.find(0,Engineer)&&g.get(home)->queue.empty());
+    {
+        auto& leader=g.add(0,Ferry,{40,98});
+        auto& jet=g.add(0,Jet,{34,99});
+        auto& tank=*g.get(unit);
+        assert(g.command(leader,{48,96}));
+        wing.send({unit,leader.id,jet.id},partnerFollow,leader.p,leader.id);cycle(30);
+        assert(wing.lastOrder==2&&!leader.orders.empty()&&!leader.loading);
+        assert(g.following(tank)==&leader&&g.following(jet)==&leader&&!tank.boarding());
+        for(int i=0;i<150;++i)g.step();
+        assert(g.following(jet)==&leader&&dist(jet.p,leader.p)<6);
+        assert(g.command(leader,{32,96}));
+        for(int i=0;i<150;++i)g.step();
+        assert(g.following(jet)==&leader&&dist(jet.p,leader.p)<6);
+        assert(!g.followGroup(0,jet.id,{leader.id}).added);
+        assert(!g.followGroup(0,rival,{jet.id}).added);
+        assert(!g.followGroup(0,home,{jet.id}).added);
+        assert(!g.followGroup(0,999999,{jet.id}).added);
+        assert(g.command(jet,{60,96})&&!g.following(jet));
+    }
     g.winner=0;cycle(32);assert(client.winner==0);
     std::cout<<"3D LAN loopback: invitation, fog, unit patrol, authority, training, reconnection and result passed.\n";
 

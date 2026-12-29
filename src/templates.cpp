@@ -1,6 +1,8 @@
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 #include "templates.h"
 #include <filesystem>
 #include <fstream>
@@ -357,6 +359,7 @@ bool Templates::read(std::istream& in){
     return true;
 }
 
+#ifdef _WIN32
 namespace fs=std::filesystem;
 static fs::path templateFile(){
     std::wstring folder(32768,L'\0');
@@ -401,4 +404,5 @@ bool Templates::save() const{
     DeleteFileW(temp.c_str());
     return false;
 }
+#endif
 }

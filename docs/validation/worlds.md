@@ -1,0 +1,42 @@
+# Worlds 0.2.0 public preview and 0.2.1 candidate validation
+
+2026-12-28 · Windows x64 · Node 24 · Chrome · Corporate Synergy Solutions
+
+## Reproducible engine tests
+
+Build the modules and the LAN host as described in [Worlds](../features/worlds.md).
+
+```powershell
+node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/assets.test.mjs web/test.mjs
+Set-Location online
+pnpm typecheck
+```
+
+- All six WebAssembly tests passed. Abner covered 12 maps, team visibility, escort orders, cross-seat rejection, two accepted-order replays and a ten-minute simulation. Empires covered the five world sizes, production, restore integrity, private views, alternating turns and the 120-round result.
+- Both LAN regression scenarios passed. The optional cloud transport leaves the private server available.
+- The Convex package passed TypeScript checks and production schema validation.
+
+## Online test rooms
+
+Two independent Chrome profiles used the hosted development service. Authentication used synthetic test inboxes confined to development. The test transport and internal fixtures were removed from the project and development service before the production deployment.
+
+- Each profile signed in with its own code and restored the account after a reload. A host invited the second browser through a room URL. The guest marked ready, and the owner launched the game.
+- Empires accepted a production order, alternated turns, and rejected a deliberately out-of-turn request. A full 120-round campaign ended in a draw. Both account records showed one draw, 120 culture and 120 rounds after a fresh load. The guest left the finished game. The owner's rematch lobby retained only the owner.
+- A separate four-seat test with AI restored a 38,616-byte Epic campaign checkpoint and passed control to the second human. Abner published separate views and advanced its simulation clock.
+- An Abner browser match trained an engineer. After both browsers disconnected, both were able to sign back into the running battle with the engineer still present.
+
+## Public service
+
+The production Convex backend accepted the schema and installed the Better Auth component. The public Vercel alias and invite URL served the application without Vercel authentication. All 14 published files matched the 0.2.0 production build byte for byte. Initial sign-in requests exposed a false success on malformed provider credentials. After trimming whitespace and checking the delivery receipt, a failed transport returned 503 in development. One real production email reached the requested inbox. The browser authenticated, restored the session after reload and signed out.
+
+## Candidate
+
+The Abner match completed ten minutes including both server handoffs. Both accounts recorded one draw. The HTML email was checked at 390 and 728 pixels. A separate development message with embedded artwork was delivered to the requested inbox. Automated mail tests cover the fallback, escaping, receipt and failure cases.
+
+The compressed roster is 751,783 bytes, down from 6,628,964. A test compares the decompressed file with the original mesh data. The hash in its URL changes when the file changes. The game only preloads it for Abner.
+
+Local Chrome stress tests on Windows measured Abner at 26.4 FPS before and 60 FPS after caching scenery at overview scale on Starfall with 200 moving tanks. Tactical panning rose from 33 to 60 FPS. Distant objects use a resampled layer. On a fully revealed 96 × 61 Empires world at 1440 × 710, average CPU paint time went from 114.6 to 4.1 ms for a pan and 82.9 to 3.5 ms for zoom. A separate 1920 × 950 test with unusually dense coastal detail still took about 55 ms at some scales. These are local rendering tests and do not measure network latency.
+
+## Limits
+
+Testing did not exercise eight simultaneous rooms, international network latency, physical mobile devices, provider outages or every permutation of team sizes and late-game orders. The public preview uses invitation links. Its capacity is an application setting. A load test is still needed. No QA match data was seeded into the production database.

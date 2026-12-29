@@ -21,14 +21,22 @@ struct WorkSite {
     void refresh(const World& w){
         priority=0;project=NoWork;
         const auto& town=w.tiles[city];
-        for(int k=Crops;k<=Fishery;++k){
+        const auto& field=w.tiles[tile];
+        const auto& civ=w.civ[w.active];
+        for(int k=Crops;k<ImprovementCount;++k){
+            // A player can redevelop dunes. Auto only adds missing layers.
+            if(k!=Road&&field.improvement&&field.improvement!=Road)continue;
             if(!siteRule(w,tile,k).empty())continue;
             int value=k==Road?10:k==Quarry?18:k==Sawmill?23:24;
             if(town.jobs==1&&(k==Crops||k==Fishery))value+=40;
             if(town.jobs==2&&(k==Sawmill||k==Quarry))value+=k==Sawmill?45:35;
             if(town.jobs>=3&&k==Road)value+=45;
             if(!town.jobs&&town.project&&k==Sawmill)value+=10;
-            if(!town.jobs&&k==Quarry&&w.civ[w.active].ore<8)value+=10;
+            if(!town.jobs&&k==Quarry&&civ.ore<8)value+=field.terrain==3?15:10;
+            if(k==TradingPost)value=town.jobs>=3?60:civ.money<40?36:26;
+            if(k==SolarFarm)value=town.jobs==2?75:30;
+            if(field.resource==DuneGold&&k==Quarry)value=85;
+            if(field.resource==DuneOasis&&k==Crops)value=80;
             if(value>priority){priority=value;project=k;}
         }
     }
@@ -59,7 +67,7 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
     const bool nationwide=allWorkersAuto(w,s);
     std::vector<int> crews;
     std::vector<WorkSite> sites;
-    for(int i=0;i<N;++i){
+    for(int i=0;i<w.endIndex();++i){
         const auto& t=w.tiles[i];
         if(t.side()!=s)continue;
         if(t.workers&&builder(t,1,false,true)>=0){
@@ -68,7 +76,7 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
         }
     }
     if(crews.empty())return;
-    if(w.civ[s].money>=8)for(int j=0;j<N;++j){
+    if(w.civ[s].money>=8)for(int j=0;j<w.endIndex();++j){
         const auto& field=w.tiles[j];
         if(field.owner!=s||field.pop||field.disaster)continue;
         int city=workerCity(w,j);
@@ -91,7 +99,7 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
             WorkSite* best=nullptr;
             int high=0;
             for(auto& job:sites){
-                if(!job.priority||distance(at,job.tile)>1)continue;
+                if(!job.priority||w.distance(at,job.tile)>1)continue;
                 int score=job.priority+(job.city==home?100:0);
                 if(score>high){best=&job;high=score;}
             }
@@ -112,7 +120,7 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
             WorkSite* best=nullptr;
             int stop=-1,score=-100000;
             for(auto& job:sites){
-                if(!job.priority||job.assigned||distance(i,job.tile)<=1)continue;
+                if(!job.priority||job.assigned||w.distance(i,job.tile)<=1)continue;
                 auto consider=[&](int stand){
                     const auto& destination=w.tiles[stand];
                     if(!route.previous[stand]||destination.workers>=6||(destination.side()!=w.active&&!destination.openLand()))return;
@@ -123,13 +131,13 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
                     best=&job;score=rank;stop=step;
                 };
                 consider(job.tile);
-                for(int n:nearTiles(job.tile))consider(n);
+                for(int n:w.nearTiles(job.tile))consider(n);
             }
             if(!best)break;
             // Move a ready worker that still has charges, never a held one.
             std::swap(crew.builds[crew.moved[Worker]+crew.held[Worker]],crew.builds[idx]);
             if(!act(w,MoveWorker,i,stop).empty())break;
-            if(distance(stop,best->tile)>1){
+            if(w.distance(stop,best->tile)>1){
                 best->assigned=true;
                 if(actions)actions->push_back({best->city,i,best->tile,best->project,stop});
             }else{
@@ -139,11 +147,11 @@ static void runWorkers(World& w,std::vector<WorkerPlan>* actions=nullptr){
         }
     }
     // Spare builds can still advance an enabled city's construction for free.
-    for(int i=0;i<N;++i){
+    for(int i=0;i<w.endIndex();++i){
         const auto& crew=w.tiles[i];
         if(!crew.workers||crew.side()!=s)continue;
         int city=workerCity(w,i);
-        if(city<0||!w.tiles[city].autoWorkers||distance(i,city)>1)continue;
+        if(city<0||!w.tiles[city].autoWorkers||w.distance(i,city)>1)continue;
         while(builder(crew,1,false,true)>=0&&act(w,Assist,i,city).empty())
             if(actions)actions->push_back({city,i,city,NoWork});
     }
@@ -159,10 +167,10 @@ std::vector<WorkerPlan> workerPlans(const World& w){
 int workerShore(const World& w,int from,int water){
     if(!w.inside(from)||!w.inside(water)||w.tiles[water].terrain!=6||
        !w.tiles[from].workers||w.tiles[from].side()!=w.active)return -1;
-    if(distance(from,water)==1)return from;
+    if(w.distance(from,water)==1)return from;
     Routes route(w,from,N,true,-1,true);
     int best=-1,cost=2*N+1;
-    for(int n:nearTiles(water)){
+    for(int n:w.nearTiles(water)){
         if(!route.previous[n]||route.cost[n]>=cost||w.tiles[n].workers>=6)continue;
         if(w.tiles[n].side()!=w.active&&!w.tiles[n].openLand())continue;
         int stop=workStop(w,route,from,n,true);

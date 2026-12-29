@@ -2,8 +2,8 @@
 int closestCity(const World& w,int tile,int side){
     if(side<0||!w.inside(tile))return -1;
     int best=-1,range=N;
-    for(int i=0;i<N;++i)if(w.tiles[i].pop&&w.tiles[i].owner==side){
-        int d=distance(tile,i);
+    for(int i=0;i<w.endIndex();++i)if(w.tiles[i].pop&&w.tiles[i].owner==side){
+        int d=w.distance(tile,i);
         if(d<range){range=d;best=i;}
     }
     return best;
@@ -27,7 +27,7 @@ bool connected(const World& w,int from,int to){
     if(a.has(Harbor)&&b.has(Harbor)&&!a.damage&&!b.damage&&w.civ[a.owner].knows(Sailing))return true;
     std::array<bool,N> seen{};
     std::vector<int> path{from};seen[from]=true;
-    for(size_t n=0;n<path.size();++n)for(int j:nearTiles(path[n])){
+    for(size_t n=0;n<path.size();++n)for(int j:w.nearTiles(path[n])){
         if(j==to)return true;
         if(!seen[j]&&w.tiles[j].owner==a.owner&&w.tiles[j].terrain!=6){seen[j]=true;path.push_back(j);}
     }
@@ -70,39 +70,76 @@ static string siteRule(const World& w,int i,int p){
     }
     if(t.pop)return "Choose land outside a city";
     if(t.disaster)return "Wait for the storm to end";
-    if(p<Crops||p>Road)return "Choose an improvement";
+    if(p<Crops||p==Fishery||p>=ImprovementCount)return "Choose an improvement";
     if(p==Road&&t.road())return "Road already built";
-    if(p!=Road&&t.improvement&&t.improvement!=Road)return "One resource project per tile";
-    if(p==Crops&&t.terrain!=0&&t.terrain!=4&&t.resource!=1)return "Needs grass, coast or grain";
+    if(p==t.improvement)return "Already built";
+    // A manual order can redevelop a dune when a new technology arrives.
+    // Automated crews only choose projects on vacant or road-only sites.
+    if(p!=Road&&t.improvement&&t.improvement!=Road&&t.terrain!=3)return "One resource project per tile";
+    if(p==TradingPost||p==SolarFarm){
+        if(t.terrain!=3)return "Needs dunes";
+        int tech=p==TradingPost?Writing:Electricity;
+        if(!w.civ[w.active].knows(tech))return missing(w.civ[w.active],tech);
+    }
+    if(p==Crops&&t.terrain!=0&&t.terrain!=4&&t.resource!=1&&t.resource!=DuneOasis)return "Needs grass, coast, grain or an oasis";
     if(p==Quarry&&t.terrain!=2&&t.terrain!=3&&t.resource!=2&&t.resource!=4)return "Needs hills, dunes or ore";
     if(p==Sawmill&&t.terrain!=1)return "Needs forest";
-    if((p==Crops||p==Sawmill)&&t.district<0&&closestCity(w,i,w.active)<0)return "Needs an assigned city";
+    if((p==Crops||p==Sawmill||p==SolarFarm)&&t.district<0&&closestCity(w,i,w.active)<0)return "Needs an assigned city";
     return cost(w.civ[w.active],8);
 }
 int fireRange(const World& w,int side,int kind){
     if(side<0||side>=w.players)return 0;
     const auto& c=w.civ[side];
+    if(kind==Rocket)return 6;
+    if(targetedSkill(kind)&&kind!=Ranger&&kind!=Gun)return 1;
     if(kind==Ranger)return c.knows(Steel)?3:2;
     if(kind==Gun)return c.knows(Computing)?5:c.knows(Engines)?4:3;
     return 0;
 }
 // A self-targeted archer order is Forage. Hex zero is a valid shot.
 static bool rangedOrder(int i,int j,int k){
-    return k==Gun||(k==Ranger&&j!=i);
+    return k==Gun||k==Rocket||(k==Ranger&&j!=i);
 }
 static string tacticalCheck(const World& w,int i,int j,int k){
     auto& t=w.tiles[i];
     if(k<0||k>=Worker||!deployable(t,k))return "Select a military type with moves left";
+    if(passiveSkill(k))return skillHelp[k];
+    if(targetedSkill(k)&&!w.inside(j))return "Choose a target on the map";
+    if(k==Engineer||k==Car||k==Supply||k==Radar){
+        if(w.distance(i,j)>1||!visible(w,w.active,j))return "Choose a visible tile within one step";
+        const auto& b=w.tiles[j];
+        if(k==Engineer){
+            if(b.raid&&b.owner==w.active)return "";
+            if((b.terrain==1||b.terrain==2)&&!b.trail)return "";
+            return "Choose rough terrain or a disrupted friendly route";
+        }
+        if(k==Car)return b.road()&&!b.raid&&b.owner>=0&&w.links[w.active][b.owner].war?"":"Choose an enemy road at war";
+        if(b.side()!=w.active)return "Select a friendly target";
+        if(k==Radar)return !b.radarBoost&&(troops(b,Flak)||b.fighters)?"":"Link a flak gun or fighter base";
+        if(b.supplied||!deployable(b)||i==j)return "Select another ready army";
+        if(t.owner!=w.active||t.raid||(!t.road()&&!t.pop))return "Resupply from a friendly city or road";
+        bool linked=t.pop>0;
+        if(!linked){
+            std::array<bool,N> visited{};std::vector<int> path{i};visited[i]=true;
+            for(size_t n=0;n<path.size()&&!linked;++n)for(int h:w.nearTiles(path[n])){
+                if(visited[h]||w.tiles[h].owner!=w.active||!roadLink(w,path[n],h))continue;
+                visited[h]=true;path.push_back(h);linked|=w.tiles[h].pop>0;
+            }
+        }
+        return linked?"":"Connect this road to a city";
+    }
+    if(k==Rocket&&(t.reload||w.distance(i,j)<4))return t.reload?"Reloading this turn":"Minimum salvo range is 4";
     if(k==Infantry&&t.guard>=10)return "Already at maximum defense";
     if(k==Tank){
-        for(int n:nearTiles(i))if(w.tiles[n].side()==w.active&&w.tiles[n].army&&w.tiles[n].guard<10)return "";
+        for(int n:w.nearTiles(i))if(w.tiles[n].side()==w.active&&w.tiles[n].army&&w.tiles[n].guard<10)return "";
         return "Need an adjacent friendly army to protect";
     }
     if(rangedOrder(i,j,k)){
         const int range=fireRange(w,w.active,k);
-        if(i==j||!visible(w,w.active,j)||distance(i,j)>range)
+        if(i==j||!visible(w,w.active,j)||w.distance(i,j)>range)
             return "Select a visible target within "+to_string(range)+" hexes";
         const auto& b=w.tiles[j];
+        if(b.ship>=0&&!shipVisible(w,w.active,j))return "Choose an army with at least two troops";
         if(b.ship>=0&&k!=Gun)return "Only artillery can fire at ships from land";
         if(b.ship<0&&b.army<2)return "Choose an army with at least two troops";
         // A ship can be in another nation's waters, just as a camp can
@@ -115,10 +152,11 @@ static string tacticalCheck(const World& w,int i,int j,int k){
     return "";
 }
 static void hostilities(World& w,int attacker,int defender,bool attack=true){
+    discover(w,attacker,defender);
     auto& p=w.links[attacker][defender];auto& q=w.links[defender][attacker];
     if(!p.war){
         p.warStart=q.warStart=w.round;
-        news(w,string(nations[attacker])+" declared war on "+nations[defender]+(attack?".":" after repeated provocations."));
+        news(w,attacker,string(nations[attacker])+" declared war on "+nations[defender]+(attack?".":" after repeated provocations."),defender);
     }
     p.war=q.war=true;
     p.open=q.open=p.trade=q.trade=p.offer=q.offer=0;
@@ -130,11 +168,7 @@ static void provoke(World& w,int target,Action a){
     if(!w.human(target)&&!p.war&&!p.peace&&p.opinion<=outrage)
         hostilities(w,target,w.active,false);
 }
-static string hitShip(Tile& b){
-    if(--b.hull>0)return "Ship hit. "+to_string(b.hull)+" hull left";
-    b.ship=-1;b.sailed=false;
-    return "Ship sunk";
-}
+static string hitShip(World&,Tile&);
 static void tactical(World& w,int i,int j,int k){
     auto& t=w.tiles[i];int s=w.active,n=deployable(t,k);
     t.moved[k]+=n;t.movedGrads[k]=t.graduates[k];t.held[k]=0;t.fortified&=~(1<<k);t.exploring&=~(1<<k);
@@ -142,31 +176,57 @@ static void tactical(World& w,int i,int j,int k){
     if(rangedOrder(i,j,k)){
         auto& b=w.tiles[j];
         const int defender=b.ship>=0?b.ship:b.side();
-        if(b.ship>=0)effect=hitShip(b);
+        if(b.ship>=0)effect=hitShip(w,b);
         else{
-            const int damage=k==Gun?n:(n>=3?2:1);
+            int damage=k==Gun?n:k==Rocket?2:(n>=3?2:1);
+            if(k==Ranger&&(b.reactions&(1<<ShieldGuard))&&troops(b,ShieldGuard)){
+                --damage;b.reactions&=~(1<<ShieldGuard);
+            }
+            if(k==Rocket){
+                t.reload=2;
+                int hit=0;
+                for(int h:w.nearTiles(j)){
+                    auto& flank=w.tiles[h];int enemy=flank.side();
+                    if(hit>=2||flank.army<2||enemy<0||!visible(w,s,h)||!w.links[s][enemy].war)continue;
+                    retain(flank,flank.army-1);++hit;
+                    if(flank.ready>=0&&!troops(flank,flank.ready))flank.ready=-1;
+                    notify(w,enemy,"Rocket splash at hex "+to_string(w.hexNumber(h))+".");
+                }
+                effect=" + "+to_string(hit)+" splash";
+            }
             const int loss=min(b.army-1,damage);
             retain(b,b.army-loss);
             if(b.ready>=0&&!troops(b,b.ready))b.ready=-1;
-            effect=to_string(loss)+(loss==1?" troop lost":" troops lost");
+            effect=to_string(loss)+(loss==1?" troop lost":" troops lost")+effect;
         }
         if(defender>=0)hostilities(w,s,defender);
-        string report=string(k==Gun?"Bombardment":"Archer volley")+" at hex "+to_string(j+1)+"  /  "+effect+".";
+        string report=string(k==Gun?"Bombardment":k==Rocket?"Rocket salvo":"Archer volley")+" at hex "+to_string(w.hexNumber(j))+"  /  "+effect+".";
         notify(w,defender,report);notify(w,s,report);
         sight(w);
         return;
     }
     switch(k){
+    case Spear:case AntiTank:case Rifle:case ShieldGuard:
+        t.reactions|=1<<k;effect="Ready until the next turn";break;
+    case Supply:w.tiles[j].supplied=true;effect="March +2 this turn";break;
+    case Radar:w.tiles[j].radarBoost=2;effect="Air cover +2";break;
+    case Engineer:{
+        auto& dst=w.tiles[j];
+        if(dst.raid&&dst.owner==s){dst.raid=0;effect="Route restored";}
+        else {dst.trail=true;effect="Temporary trail open";}
+        break;}
+    case Car:w.tiles[j].raid=1;hostilities(w,s,w.tiles[j].owner);
+        notify(w,w.tiles[j].owner,"Road disrupted at hex "+to_string(w.hexNumber(j)));effect="Road disrupted";break;
     case Infantry:t.guard=min(10,t.guard+n*2);effect="Defense +"+to_string(t.guard);break;
     case Scout:
-        for(int h=0;h<N;++h)if(w.inside(h)&&distance(i,h)<=5)w.tiles[h].seen|=mask(w,s)|(1<<(8+s));
-        effect="Radius 5 revealed this turn";break;
+        for(int h=0;h<w.endIndex();++h)if(w.inside(h)&&w.distance(i,h)<=5)w.tiles[h].seen|=mask(w,s)|(1<<(8+s));
+        sight(w);effect="Radius 5 revealed this turn";break;
     case Ranger:{
         int town=closestCity(w,i,s);
         if(town>=0){int amount=min(6,n*2);w.tiles[town].food+=amount;effect=cityName(w.tiles[town])+" +"+to_string(amount)+" food";}
         break;}
     case Tank:
-        for(int h:nearTiles(i)){auto& b=w.tiles[h];if(b.side()==s&&b.army)b.guard=min(10,b.guard+3*n);}
+        for(int h:w.nearTiles(i)){auto& b=w.tiles[h];if(b.side()==s&&b.army)b.guard=min(10,b.guard+3*n);}
         effect="Adjacent troops protected";break;
     }
     notify(w,s,string(skills[k])+"  /  "+effect+".");

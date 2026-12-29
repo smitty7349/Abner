@@ -47,6 +47,17 @@
 - M2 | Playtest the battlefield collection with people. Review first capture, mouse panning, estimates, opening recovery, terrain legibility, match length and AI pressure.
 - Empires 1.1 | [T-043 Field armies and expanded worlds](tasks/T-043-field-armies.md) | high | local candidate
 - Empires 1.2 | [T-044 Open marches and city production](tasks/T-044-open-marches.md) | high | local candidate
+- Empires 1.15 | [T-054 City production requirements and borrowed services](tasks/T-054-empires-city-access.md) | high | local candidate
+- Worlds 0.2 | [T-060 Worldwide rooms and player accounts](tasks/T-060-global-play.md) | high | public preview
+- Browser 0.1 and Windows 3.7.1 | [T-059 Private rooms and group Follow](tasks/T-059-browser-rooms.md) | high | local preview
+- Empires 1.19 | [T-058 Android campaign and field command](tasks/T-058-empires-android.md) | high | local preview
+- Empires 1.18 | [T-057 Uncharted campaigns and first contact](tasks/T-057-empires-contact.md) | high | local candidate
+- Empires 1.17 | [T-056 Campaign outcomes and naval and air miniatures](tasks/T-056-empires-outcomes.md) | high | local candidate
+- Empires 1.16 | [T-055 Veteran ranks, city sieges and War mode](tasks/T-055-empires-sieges.md) | high | local candidate
+- Empires 1.14 | [T-053 Larger worlds and circumnavigation](tasks/T-053-empires-worlds.md) | high | local candidate
+- Empires 1.13 | [T-052 Desert development](tasks/T-052-empires-desert.md) | high | local candidate
+- Empires 1.12 | [T-051 Campaign military roster](tasks/T-051-empires-armed-forces.md) | high | local candidate
+- Empires | [T-050 Military roster expansion plan](tasks/T-050-empires-roster.md) | low | design complete
 - Empires 1.7 | [T-049 City upgrades, combined arms and victory balance](tasks/T-049-worker-auto.md) | high | local candidate
 - Empires 1.6 | [T-048 Founding crews, trade and road support](tasks/T-048-city-starts.md) | high | local candidate
 - Empires 1.5 | [T-047 Campaign playthrough, city alerts and results](tasks/T-047-playthrough.md) | high | local candidate

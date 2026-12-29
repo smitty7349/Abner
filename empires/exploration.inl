@@ -8,7 +8,7 @@ static int exploreDestination(World& w,int from,int range,int radius){
     // Honor reciprocal passage. Auto exploration never chooses a war corridor.
     for(int r=0;r<w.players;++r)chart.links[side][r].open=w.links[side][r].open;
     std::array<bool,N> live{},known{},danger{};
-    for(int i=0;i<N;++i)if(w.inside(i)){
+    for(int i=0;i<w.endIndex();++i)if(w.inside(i)){
         auto& t=w.tiles[i];
         live[i]=visible(w,side,i);
         known[i]=live[i]||(t.seen&bit);
@@ -20,11 +20,11 @@ static int exploreDestination(World& w,int from,int range,int radius){
             t.chartGuards=(t.chartGuards&~bit)|(rival&&t.army?bit:0);
         }
         if(known[i]&&(t.chartGuards&bit))
-            for(int j:nearTiles(i))danger[j]=true;
+            for(int j:w.nearTiles(i))danger[j]=true;
     }
     // Only currently visible safe land can form this turn's route. Friendly
     // formations allow passage but cannot absorb an exploration party.
-    for(int i=0;i<N;++i){
+    for(int i=0;i<w.endIndex();++i){
         auto& cell=chart.tiles[i];
         cell.terrain=6;
         if(!live[i]||(danger[i]&&i!=from))continue;
@@ -41,14 +41,14 @@ static int exploreDestination(World& w,int from,int range,int radius){
         const int r=(post.pop?max(3,radius):radius)+ground(post).sight;
         int gain=0;
         for(int y=max(0,i/Cols-r);y<=min(w.rows-1,i/Cols+r);++y)
-            for(int x=max(0,i%Cols-r);x<=min(w.cols-1,i%Cols+r);++x){
-                int j=y*Cols+x;
-                if(!known[j]&&distance(i,j)<=r)++gain;
+            for(int x=i%Cols-r;x<=i%Cols+r;++x){
+                int j=w.index(x,y);if(j<0)continue;
+                if(!known[j]&&w.distance(i,j)<=r)++gain;
             }
         return gain;
     };
     int best=-1,gain=0;
-    for(int i=0;i<N;++i)if(stop(i)){
+    for(int i=0;i<w.endIndex();++i)if(stop(i)){
         int n=discoveries(i);
         if(n&&(best<0||n>gain||(n==gain&&reach.cost[i]<reach.cost[best]))){best=i;gain=n;}
     }
@@ -56,11 +56,11 @@ static int exploreDestination(World& w,int from,int range,int radius){
 
     // Out of sight, use charted terrain and previous reports. Replan at each turn and approach
     // the nearest useful lookout by the last safe stop along its path.
-    for(int i=0;i<N;++i)if(known[i]&&!live[i]&&!danger[i]&&!(w.tiles[i].chartBlocks&bit))
+    for(int i=0;i<w.endIndex();++i)if(known[i]&&!live[i]&&!danger[i]&&!(w.tiles[i].chartBlocks&bit))
         chart.tiles[i].terrain=w.tiles[i].terrain;
     Routes onward(chart,from,N);
     int shortest=2*N+1;
-    for(int i=0;i<N;++i){
+    for(int i=0;i<w.endIndex();++i){
         if(i==from||!onward.previous[i]||onward.cost[i]>shortest)continue;
         const auto& t=chart.tiles[i];
         if(t.army||(t.side()!=side&&!t.openLand()))continue;

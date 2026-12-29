@@ -5,6 +5,7 @@ namespace riven {
 // Only the host advances the simulation. Commanders receive their team's
 // contacts. A separate, read-only spectator can see the entire battlefield.
 struct PartnerWire;
+inline constexpr int partnerFollow=6;
 struct Partner {
     std::shared_ptr<PartnerWire> wire;
     bool hosting=false,joined=false,received=false,duel=false;

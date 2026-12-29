@@ -325,13 +325,29 @@ void gun(Pen& p,Color c,float a){
     p.disc(-9,11,4.5f,c);
     p.oval(-9,11,2.2f,2.2f,light);
 }
-void pose(Pen& p,int kind,Color c,float a){
+#include "formation_art.inl"
+#include "fleet_art.inl"
+#include "air_art.inl"
+void pose(Pen& p,int kind,Color c,float a,int frame){
+    if(kind>=Units){
+        const int project=kind-Units;
+        if(isShip(project))fleetModel(p,project,c,frame);
+        else aircraftModel(p,project,c);
+        return;
+    }
     switch(kind){
         case Infantry:infantry(p,c,a);break;
         case Scout:scout(p,c,a);break;
         case Ranger:ranger(p,c,a);break;
         case Tank:tank(p,c,a);break;
         case Gun:gun(p,c,a);break;
+        case Spear:case ShieldGuard:ancients(p,c,a,kind==ShieldGuard);break;
+        case Cavalry:horsemen(p,c,a);break;
+        case Ram:siegeRam(p,c,a);break;
+        case Marine:case Engineer:case Rifle:case Airborne:specialist(p,kind,c,a);break;
+        case AntiTank:antiTank(p,c,a);break;
+        case Flak:case Car:case Supply:case Rocket:case Radar:vehicle(p,kind,c,a);break;
+        case Walker:siegeWalker(p,c,a);break;
         case Worker:worker(p,c,a);break;
         case Settler:settler(p,c,a);break;
     }
@@ -340,35 +356,50 @@ void pose(Pen& p,int kind,Color c,float a){
 // Draw the two idle poses once per device, including the unaligned rebels.
 // Four pixels per local unit keep the detail intact at close strategic zoom.
 constexpr float cellW=352,cellH=264;
-struct Figures {
-    ComPtr<ID2D1RenderTarget> device;
+// Lazy per-type pages. One row per nation. A single pose for air and sea,
+// two poses for land, and three deck loads for carriers.
+struct FigurePage {
     ComPtr<ID2D1Bitmap> images[4];
-    ComPtr<IDWriteTextFormat> labels[4];
-    void prepare(ID2D1RenderTarget* rt){
-        if(device.Get()==rt)return;
-        device=rt;
-        for(auto& b:images)b.Reset();
+    bool attempted=false;
+    void prepare(ID2D1RenderTarget* rt,int kind){
+        if(attempted)return;
+        attempted=true;
         ComPtr<ID2D1BitmapRenderTarget> sheet;
-        D2D1_SIZE_F size={cellW*Units,cellH*2*(Players+1)};
-        if(FAILED(rt->CreateCompatibleRenderTarget(size,&sheet)))return;
+        const int frames=kind<Units?2:kind==Units+Carrier?3:1;
+        D2D1_SIZE_F size={cellW*frames,cellH*(Players+1)};
+        auto create=[&]{
+            D2D1_SIZE_U pixels={UINT32(size.width),UINT32(size.height)};
+            return rt->CreateCompatibleRenderTarget(&size,&pixels,nullptr,
+                D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,sheet.ReleaseAndGetAddressOf());
+        };
+        if(FAILED(create()))return;
         Pen pen(sheet.Get());if(!pen.brush)return;
         pen.relief=true;
         sheet->BeginDraw();sheet->Clear(D2D1::ColorF(0u,0.f));
-        for(int s=0;s<=Players;++s)for(int frame=0;frame<2;++frame)
-            for(int unit=0;unit<Units;++unit){
-                pen.at={(unit+.5f)*cellW,(s*2+frame+.5f)*cellH};pen.k=4;
-                pose(pen,unit,team(s-1),frame?1.f:-1.f);
-            }
+        for(int s=0;s<=Players;++s)for(int frame=0;frame<frames;++frame){
+            pen.at={(frame+.5f)*cellW,(s+.5f)*cellH};pen.k=4;
+            pose(pen,kind,team(s-1),frame?1.f:-1.f,frame);
+        }
         if(FAILED(sheet->EndDraw())||FAILED(sheet->GetBitmap(&images[0])))return;
         // Linear interpolation only samples four texels. Filter by 2x at
         // each step to keep the armor and faces legible at board distance.
         for(int i=1;i<4;++i){
             size.width*=.5f;size.height*=.5f;
-            if(FAILED(rt->CreateCompatibleRenderTarget(size,sheet.ReleaseAndGetAddressOf())))break;
+            if(FAILED(create()))break;
             sheet->BeginDraw();sheet->Clear(D2D1::ColorF(0u,0.f));
             sheet->DrawBitmap(images[i-1].Get(),{0,0,size.width,size.height});
             if(FAILED(sheet->EndDraw())||FAILED(sheet->GetBitmap(&images[i])))break;
         }
+    }
+};
+struct Figures {
+    ComPtr<ID2D1RenderTarget> device;
+    std::array<FigurePage,Units+Projects> pages;
+    ComPtr<IDWriteTextFormat> labels[4];
+    FigurePage& page(ID2D1RenderTarget* rt,int kind){
+        if(device.Get()!=rt){pages={};device=rt;}
+        pages[kind].prepare(rt,kind);
+        return pages[kind];
     }
     IDWriteTextFormat* label(IDWriteFactory* fonts,int index){
         constexpr float fontSizes[]={8.f,11.f,13.f,16.f};
@@ -384,22 +415,21 @@ struct Figures {
     }
 };
 Figures& gallery(){static Figures art;return art;}
-void figure(ID2D1RenderTarget* rt,int kind,int side,float x,float y,float size,float time){
-    int frame=std::sin(time*3.3f+kind)>0;
-    auto& art=gallery();
-    art.prepare(rt);
+void figure(ID2D1RenderTarget* rt,int kind,int side,float x,float y,float size,float time,int aboard=0){
+    int frame=kind==Units+Carrier?std::clamp(aboard,0,2):int(kind<Units&&std::sin(time*3.3f+kind)>0);
+    auto& art=gallery().page(rt,kind);
     if(art.images[0]){
         D2D1_MATRIX_3X2_F transform{};rt->GetTransform(&transform);
         int mip=0;
-        while(mip<3&&size*transform._11*(1<<mip)<107&&art.images[mip+1])++mip;
+        while(mip<3&&size*std::abs(transform._11)*(1<<mip)<107&&art.images[mip+1])++mip;
         float u=cellW/(1<<mip),v=cellH/(1<<mip);
-        float row=(side+1)*2.f+frame,w=size*cellW/480.f,h=size*cellH/480.f;
+        float row=side+1.f,w=size*cellW/480.f,h=size*cellH/480.f;
         rt->DrawBitmap(art.images[mip].Get(),{x-w,y-h,x+w,y+h},1,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-            {kind*u,row*v,(kind+1)*u,(row+1)*v});
+            {frame*u,row*v,(frame+1)*u,(row+1)*v});
     }else{
         Pen pen(rt);if(!pen.brush)return;
-        pen.at={x,y};pen.k=size/60;
-        pose(pen,kind,team(side),frame?1.f:-1.f);
+        pen.at={x,y};pen.k=size/60;pen.relief=kind>=Units;
+        pose(pen,kind,team(side),frame?1.f:-1.f,frame);
     }
 }
 
@@ -424,7 +454,7 @@ void terrace(Pen& p){
         p.line(x-3,y-4,x+3,y-4,bronze,2);
     }
 }
-void mine(Pen& p){
+void mine(Pen& p,bool gold){
     p.shape(0x5a5960,{{-30,2},{-19,-13},{-5,-20},{11,-17},{27,-1},{16,8},{-8,12}},3);
     p.shape(0x99928b,{{-29,2},{-19,-13},{-3,-19},{-10,-8}});
     p.shape(0xe0d2b5,{{-20,-10},{-5,-20},{12,-16},{-6,-15}});
@@ -436,8 +466,8 @@ void mine(Pen& p){
     p.line(-10,9,5,7,leather,2);p.line(-8,13,8,11,leather,2);
     for(int j=0;j<4;++j){
         float x=16.f+(j%2)*6,y=8.f-(j/2)*5;
-        p.shape(j%2?0x9e5540:0xc97952,{{x-4,y},{x-2,y-6},{x+2,y-6},{x+5,y-2},{x+2,y+2}},1.5f);
-        p.line(x-2,y-5,x+2,y-5,light,1.5f);
+        p.shape(gold?0xffb414:j%2?0x9e5540:0xc97952,{{x-4,y},{x-2,y-6},{x+2,y-6},{x+5,y-2},{x+2,y+2}},1.5f);
+        p.line(x-2,y-5,x+2,y-5,gold?0xfffa8b:light,1.5f);
     }
 }
 void sawmill(Pen& p){
@@ -453,6 +483,45 @@ void sawmill(Pen& p){
         p.rod(x,y,x+13,y-6,0xae6944,6);p.disc(x,y,3,light);
         p.oval(x,y,1,1,bronze);
     }
+}
+void tradingPost(Pen& p,Color flag){
+    p.rod(12,-22,12,7,leather,2);
+    p.shape(flag,{{12,-24},{27,-20},{12,-16}},2.8f);
+    p.shape(0x965531,{{-18,-9},{16,-9},{16,11},{-18,11}},3);
+    p.shape(outline,{{-15,-6},{13,-6},{13,7},{-15,7}});
+    p.rod(-19,-6,-19,12,bronze,2);p.rod(16,-6,16,12,bronze,2);
+    // Striped canvas and a scalloped edge over the counter.
+    p.shape(light,{{-16,-19},{14,-19},{22,-5},{-24,-5}},4);
+    for(int i=0;i<5;++i){
+        float x=-16+i*6.f,y=-24+i*9.2f;
+        Color stripe=i%2?light:0xd54833;
+        p.shape(stripe,{{x,-19},{x+6,-19},{y+9.2f,-5},{y,-5}});
+        p.oval(y+4.6f,-5,4.6f,3.4f,dark(stripe));
+    }
+    p.line(-16,-19,14,-19,light,1.5f);
+    for(int i=0;i<3;++i)p.oval(-10.f+i*8,3,3.8f,3,i==1?0xa4cc41:sun);
+    p.rod(-17,7,15,7,0xf9b960,3);
+    p.shape(0xb76e35,{{13,3},{25,3},{25,14},{13,14}},3);
+    p.line(14,4,24,13,light,1.6f);p.line(14,13,24,4,light,1.6f);
+}
+void solarFarm(Pen& p,float phase){
+    p.disc(15,-14,8,0xffba25);
+    p.oval(13,-16,4,4,0xffee80);
+    for(float x:{-15.f,12.f}){
+        p.rod(x,3,x,12,steel,3);p.rod(x-5,12,x+5,12,shade,3);
+    }
+    p.shape(0x25447e,{{-20,-14},{27,-14},{19,7},{-28,7}},4);
+    p.shape(0x2677af,{{-20,-14},{9,-14},{-14,7},{-28,7}});
+    for(int i=0;i<6;++i){
+        float x=-20+i*9.4f;
+        p.line(x,-14,x-8,7,0xb1e1ed,1.25f);
+    }
+    for(int i=0;i<4;++i){
+        float x=-20-i*(8.f/3),y=-14+i*7.f;
+        p.line(x,y,x+47,y,0xb1e1ed,1.3f);
+    }
+    float glow=.6f+.35f*std::sin(phase);
+    p.line(-18,-6,-8,-6,light,1.8f,glow);p.line(-13,-11,-13,-1,light,2,glow);
 }
 // A fishing boat moored to a net pen. Water has no troops, so use the
 // whole center of the hex and keep the sail recognizable at atlas zoom.
@@ -501,8 +570,10 @@ void improve(Pen& pen,P pos,const Tile& t,float r,float phase){
     if(t.improvement!=Road)pen.oval(3,3,29,12,outline,.24f);
     switch(t.improvement){
         case Crops:terrace(pen);break;
-        case Quarry:mine(pen);break;
+        case Quarry:mine(pen,t.resource==DuneGold);break;
         case Sawmill:sawmill(pen);break;
+        case TradingPost:tradingPost(pen,team(t.owner));break;
+        case SolarFarm:solarFarm(pen,phase);break;
         case Road:
             // The atlas draws the paved junction below this milepost.
             if(r<74)break;
@@ -519,7 +590,10 @@ void improve(Pen& pen,P pos,const Tile& t,float r,float phase){
 struct Slot {
     int kind=0,count=0,figures=1,files=1;
     float x=0,top=0,width=0,badgeY=0,badgeH=0,height=0;
-    float aspect()const{return kind==Infantry?.96f:kind==Worker?1.02f:kind==Ranger?1.16f:1.32f;}
+    float aspect()const{
+        return kind==Infantry?.96f:kind==Worker||kind==ShieldGuard?1.02f:
+               kind==Ranger||kind==Rifle||kind==Marine||kind==Engineer?1.16f:1.32f;
+    }
     int rows()const{return (figures+files-1)/files;}
     void deploy(float room,float r){
         // A single standard-bearer at mid zoom, then staggered ranks. Keep
@@ -552,6 +626,26 @@ struct Deployment {
             if(amount>0)slots[types++]={kind,amount};
         }
         if(!types)return;
+        if(types>4){
+            // Multiple centered rows keep the silhouettes separated. At
+            // low zoom omit counts before they obscure the next rank.
+            const int rows=types<=8?2:types<=15?3:4;
+            const int columns=(types+rows-1)/rows;
+            const float high=t.pop?-.15f:t.improvement?-.30f:-.50f;
+            const float pitch=((t.pop?.54f:.58f)-high)*r/rows;
+            const float span=1.48f*r/columns;
+            for(int i=0;i<types;++i){
+                const int row=i/columns,n=std::min(columns,types-row*columns);
+                auto& slot=slots[i];
+                slot.x=point.x+(i%columns-.5f*(n-1))*span;
+                slot.width=span;
+                slot.top=point.y+high*r+row*pitch;
+                slot.badgeH=pitch<25?0:std::clamp(pitch*.35f,11.f,19.f);
+                slot.badgeY=slot.top+pitch-slot.badgeH*.5f-1;
+                slot.deploy(std::max(1.f,pitch-slot.badgeH-1),r);
+            }
+            return;
+        }
         float span=std::min(1.49f*r/types,.91f*r);
         float high=t.pop?(r>145?.036f:-.01f):t.improvement?-.23f:-.27f;
         for(int i=0;i<types;++i){
@@ -579,19 +673,20 @@ void drawSlot(Pen& p,IDWriteFactory* fonts,const Slot& s,const Tile& t,float tim
         float stagger=s.rows()>1?.08f*((row%2)?1.f:-1.f):0.f;
         float x=s.x+(file-.5f*(count-1)+stagger)*s.height*s.aspect();
         float y=s.top+s.height*(.5f+row*.68f);
-        float shadeW=s.height*(s.kind==Tank||s.kind==Scout||s.kind==Gun||s.kind==Settler?.57f:.35f);
+        const bool wide=(!footUnit(s.kind)&&s.kind!=Worker)||s.kind==Scout;
+        float shadeW=s.height*(wide?.57f:.35f);
         p.oval(x+s.height*.14f,y+s.height*.455f,shadeW*1.11f,s.height*.145f,outline,.24f);
         p.oval(x+s.height*.08f,y+s.height*.455f,shadeW,s.height*.115f,outline,.29f);
         p.oval(x,y+s.height*.455f,shadeW*.81f,s.height*.075f,outline,.50f);
         float phase=time+j*2.2f;
-        float lift=s.kind==Tank||s.kind==Gun?0:s.height*.014f*std::sin(phase*2.1f);
+        float lift=wide&&s.kind!=Scout&&s.kind!=Cavalry&&s.kind!=Walker?0:s.height*.014f*std::sin(phase*2.1f);
         figure(p.rt,s.kind,t.side(),x,y+lift,s.height,phase);
     }
     float d=s.badgeH*.5f,w=std::min(s.width*.47f,d*(s.count>=10?1.44f:1.06f));
     if(w<4)return;
-    // Seven different units can share the same hex. Narrow badges need
+    // Several different units can share the same hex. Narrow badges need
     // compact digits until the next zoom step gives each formation room.
-    int font=s.badgeH<15?1:s.badgeH<19?2:3;
+    int font=s.badgeH<13?0:s.badgeH<15?1:s.badgeH<19?2:3;
     if(s.count>=10)font=std::min(font,w<7?0:w<8?1:w<10?2:3);
     D2D1_RECT_F rect{s.x-w,s.badgeY-d,s.x+w,s.badgeY+d};
     D2D1_ROUNDED_RECT box{rect,d*.43f,d*.43f};
@@ -629,6 +724,11 @@ void strategic(Pen& pen,P point,const Tile& t,float r){
 }
 } // namespace
 
+void drawService(ID2D1RenderTarget* rt,int project,int side,float x,float y,float radius,int aboard){
+    if((!isShip(project)&&!isAir(project))||side<0||side>=Players||radius<=0)return;
+    // Land figures are indexed by unit, ships and aircraft by production project.
+    figure(rt,Units+project,side,x,y,2*radius,0,aboard);
+}
 void drawFigure(ID2D1RenderTarget* rt,int kind,int side,float x,float y,float size,float time){
     if(kind<0||kind>=Units||side<-1||side>=Players||size<=0)return;
     figure(rt,kind,side,x,y,size,time);
@@ -639,7 +739,8 @@ int pickFigure(const Tile& t,const Camera& cam,int tile,float x,float y){
     for(int i=0;i<group.types;++i){
         const auto& s=group.slots[i];
         float w=std::min(s.width*.5f,std::max(12.f,(s.files+.22f)*s.height*s.aspect()*.5f));
-        if(std::abs(x-s.x)<=w&&y>=s.top-3&&y<=s.badgeY+s.badgeH*.5f+3)return s.kind;
+        float margin=group.types>4?.5f:3.f;
+        if(std::abs(x-s.x)<=w&&y>=s.top-margin&&y<=s.badgeY+s.badgeH*.5f+margin)return s.kind;
     }
     return -1;
 }
@@ -677,8 +778,10 @@ void drawMinis(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
         float pos=progress*float(march->path.size()-1);
         size_t step=std::min(march->path.size()-2,size_t(pos));
         auto a=center(cam,march->path[step]),b=center(cam,march->path[step+1]);
+        b.x=adjacentX(w,r,a.x,b.x);
         float f=pos-float(step);
         P p{a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f};
+        if(cam.period)p.x=adjacentX(w,r,cam.pivot,p.x);
         auto& col=march->moving;
         if(r<44)strategic(pen,p,col,r);
         else{

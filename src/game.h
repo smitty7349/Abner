@@ -664,6 +664,9 @@ struct Game {
     void cancelLift(Entity& ferry);
     void steer(Entity& e,V p,float stop);
     bool idle(const Entity& e)const;
+    Entity* following(const Entity& unit);
+    bool followLoop(Entity& leader,const vector<int>& ids);
+    BatchResult followGroup(int side,int leaderId,const vector<int>& ids);
     string pairUnits(Entity& lead,Entity& escort);
     void unpair(Entity& e);
     int deckCount(const Entity& ship,bool inbound=false)const;

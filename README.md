@@ -4,13 +4,27 @@ Abner is a 3D strategy game for Windows x64. Play an offline campaign, choose fr
 
 [Windows recovery guide](docs/features/recovery.md) | [Test record](docs/validation/field-command.md) | [Release plan](docs/ROADMAP.md)
 
+## Play either game in your browser
+
+[Play Abner Worlds online](https://abner-worlds.vercel.app) · [Hosting, controls and limits](docs/features/worlds.md)
+
+Sign in with a six-digit email code and choose a player name. Host **Abner** for a live ten-minute battle or **Empires** for a turn-based campaign. Share the room link with friends. Everyone can join from their own browser and the computer fills unused seats at launch. Open your name in the lobby to see recent results and your record in each game.
+
+[Browser multiplayer 0.1.0](docs/features/browser-rooms.md) runs on a trusted private network. One Windows x64 PC hosts, and two to four players can join from browsers. Open `Play.cmd` in the extracted host package, choose a game and share the room invite. Abner runs in real time. Empires passes the turn between nations. Unoccupied seats go to the AI.
+
+In the browser version of Abner, select escorts, press **F** or choose **Follow**, then click a mobile leader. Use **Find leader** to give it the next order.
+
 ## Abner Empires | Separate strategy game
 
-[Empires 1.7.0](docs/features/empires.md) is an offline sister game for up to four local players. Lead a nation across a world of up to 1,457 hexes. Found defended cities, link them by road to share food and production, negotiate border access and research Banks and Factories. Queue five city projects and five research topics. Automate work across your districts, upgrade ten building lines and compare six paths to victory. Launch patrol boats, fly sorties and bombard from behind the front. Send scouts to explore, fortify high ground, rally troops trained in cities, choose veteran traits and negotiate a truce or take command in a four-minute 3D battle.
+[Empires for Android 1.19.0 preview](empires/android/README.md) includes offline campaigns, touch navigation and 3D field command. Build the Android project separately with JDK 17, the Android SDK and NDK, and Python 3.
 
-Run `empires\build.cmd` from this repository root and start `build\empires\Empires.exe`. Keep Theater.exe beside it. [Player guide](empires/PLAY.txt) | [Local verification](docs/validation/worker-auto.md).
+[Empires 1.18.0](docs/features/empires.md) is an offline sister game for up to four local players. Begin on an uncharted map with a random capital. Meet rivals by exploring, then press **D** to negotiate. Lead a nation across five world sizes up to 5,856 hexes. Travel east or west around the world on Grand and Epic maps. Found defended cities, link them by road to share food and production, negotiate border access and research Banks and Factories. Mine gold, farm oases and develop dunes with trading posts or solar farms. Filter construction by availability and borrow services from connected cities. Queue five city projects and five research topics. Automate work across your districts, upgrade ten building lines and compare five [victory paths](docs/features/empires.md#victory-race). Use **C** to find besieged cities and **F6** to toggle [War mode](docs/features/empires.md#war-mode-and-city-walls). Upgrade Walls to a Citadel and train veterans through rank ten. Field 20 land, 12 naval and eight air types. Press **F4** and hover over a ship or aircraft for a detailed preview. Ferry marines across a strait, launch fighters from a carrier or protect your city with radar and flak. Send scouts to explore, fortify high ground, rally troops trained in cities, choose veteran traits and negotiate a truce or take command in a four-minute 3D battle.
 
-## Version 3.7.0 | Private teams
+Run `empires\build.cmd` from this repository root and start `build\empires\Empires.exe`. Keep Theater.exe beside it. [Player guide](empires/PLAY.txt) | [Local verification](docs/validation/empires-worlds.md).
+
+## Windows 3.7.1 | Group Follow and private teams
+
+Select escorts, hover one of your mobile units and press **Shift+F**. The leader keeps its orders and becomes selected. Move it again to take the group with it. Select followers and press **X** to break away. Aircraft can escort ground units, and choosing Follow avoids automatic boarding. Each unit still has its own terrain and speed limits.
 
 For a co-op battle, choose **Home > Host 3D match > 2 vs 2 > Friends vs AI**. You each start with an HQ and share an army, income, vision and score. **Rivals + AI allies** gives each of you an AI partner on opposite teams. You can also play a duel, three or four independent armies, or four human commanders in pairs.
 

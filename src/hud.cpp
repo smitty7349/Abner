@@ -950,7 +950,7 @@ struct Paint {
         string status;Color tint=white;
         if(a.notice>0){status=a.message;tint=gold;}
         else if(a.queueMode){status="Queue on    /    Q to finish";tint=gold;}
-        else if(a.mobileGroup()&&a.drag==App::None)status="Right-drag    /    Ctrl to hold a line    /    P to patrol";
+        else if(a.mobileGroup()&&a.drag==App::None)status="Hover leader + Shift+F to follow    /    Ctrl hold    /    P patrol";
         if(!a.objectiveKey){
             int site=a.hoverBeacon();
             if(site>=0){
@@ -3071,7 +3071,7 @@ struct Paint {
                 {"Production","Share on lets idle sites take waiting orders. R repeats locally."},
                 {"Harvest",a.game.career.enabled?"Rocks give crystal, trees give biomass. Both also give metal.":"Drive through trees for 1 metal and rocks for 2. Once each."},
                 {"Power","Units use power for life. A reactor adds 12 and restarts jobs."},
-                {"Smart rally","Right-click allies to follow or repair. P + right-click patrols."},
+                {"Follow   Shift+F","Select escorts. Hover a friendly unit and press Shift+F. Move the leader."},
                 {"Flight deck","Right-click your Leviathan with aircraft. J launches from it."},
                 {"Groups","Ctrl + 1-9 assigns. Press a number to recall the group."},
                 {"Dropships","Right-click an island for auto-pickup. U loads nearby units."},

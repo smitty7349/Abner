@@ -3,19 +3,26 @@ static void storage8Tests(){
     assert(fs::create_directories(dir));
     const auto file=dir/"campaign.sav";
     World copy;
-    auto restore=[&](const World& source,char version){
-        assert(save(source,file.wstring()));
+    auto restore=[&](const World& source,auto version){
+        // Through v10 even a Classic save wrote 47 x 31 records. Expand the
+        // fixture to that wire stride so references and padding match, then
+        // put its real playable dimensions back into the campaign header.
+        World padded=source;
+        padded.cols=47;padded.rows=31;
+        assert(save(padded,file.wstring()));
         auto data=bytes(file);
-        assert(data.compare(0,10,"EMPIRES-8 ")==0);
-        // Without new units or graduates, v8 keeps the original v7 layout.
-        // Only the body carries a checksum.
-        if(version!='8'){
-            data[8]=version;
-            std::ofstream(file,std::ios::binary)<<data;
-        }
+        assert(data.compare(0,11,"EMPIRES-14 ")==0);
+        auto body=data.substr(data.find('\n')+1);
+        auto end=body.find('\n');
+        assert(end>=5&&body.compare(end-5,5,"47 31")==0);
+        body.replace(end-5,5,std::to_string(source.cols)+" "+std::to_string(source.rows));
+        uint32_t sum=2166136261u;
+        for(unsigned char c:body)sum=(sum^c)*16777619u;
+        std::ofstream(file,std::ios::binary)<<"EMPIRES-"<<version<<' '<<sum<<'\n'<<body;
         return load(copy,file.wstring());
     };
     auto base=opening();
+    for(auto& t:base.tiles)if(t.resource>=DuneGold)t.resource=0;
     base.civ[0].tech=(1<<TechCount)-1;
     base.civ[0].research=-1;
     base.tiles[home].built|=buildingBit(Factory);
@@ -26,7 +33,7 @@ static void storage8Tests(){
         auto& t=w.tiles[home];
         t.army=8;t.specialists={1,1,1,1};
         t.graduates={3,1,1,1,1};t.movedGrads={1,1,0,0,1};
-        t.moved={2,1,0,0,1,1,0};t.held[Infantry]=1;
+        t.moved={2,1,0,0,1};t.moved[Worker]=1;t.held[Infantry]=1;
         w.tiles[other].graduates[Scout]=1; // Training persists through handoff.
         assert(restore(w,'8'));
         const auto& loaded=copy.tiles[home];
@@ -41,7 +48,45 @@ static void storage8Tests(){
         assert(!t.fighters&&!t.bombers&&!t.fightersUsed&&!t.bombersUsed&&!t.intercepted);
         for(int k=0;k<Worker;++k)assert(!t.graduates[k]&&!t.movedGrads[k]);
     }
-    assert(!restore(base,'9'));
+    assert(restore(base,'9'));assert(!restore(base,'X'));
+    {
+        // All three persisted kinds of tile reference move to a new stride.
+        auto old=opening(4);
+        auto& city=old.tiles[home];city.army=0;city.specialists={};
+        auto& enemy=old.tiles[home+1];enemy.owner=1;enemy.district=-1;
+        old.active=1;old.round=16;sight(old);
+        order(old,Assault,home+1,home);
+        const int bay=(old.rows-1)*Cols+old.cols-1;
+        auto& boat=old.tiles[bay];boat.ship=1;boat.hull=2;boat.vessel=Minelayer;
+        auto& mine=old.tiles[bay-1];mine.mine=1;mine.mineParent=bay;
+        assert(restore(old,10));
+        auto checkReferences=[&]{
+            assert(copy.civ[0].lostCity==home&&copy.tiles[other+1].district==other);
+            assert(copy.tiles[bay-1].mineParent==bay&&copy.tiles[bay].vessel==Minelayer);
+        };
+        checkReferences();
+        assert(save(copy,file.wstring())&&load(copy,file.wstring()));
+        checkReferences();
+        // A reference into historic padding must never become a playable ID.
+        mine.mineParent=bay+1;
+        assert(!restore(old,10));
+        checkReferences();
+    }
+    for(int size=3;size<MapSizes;++size){
+        World w;start(w,72043,2,4,1,false,1,size);
+        const int last=(w.rows-1)*Cols+w.cols-1;
+        auto& boat=w.tiles[last];boat={};boat.terrain=6;boat.vessel=Minelayer;boat.ship=0;boat.hull=2;
+        auto& mine=w.tiles[last+1-w.cols];mine={};mine.terrain=6;mine.mine=0;mine.mineParent=last;
+        assert(save(w,file.wstring()));
+        auto data=bytes(file);
+        assert(load(copy,file.wstring())&&copy.cols==w.cols&&copy.rows==w.rows&&copy.wraps());
+        assert(copy.tiles[last+1-w.cols].mineParent==last&&copy.tiles[last].ship==0);
+        assert(copy.tiles[w.home(3)+1].district==w.home(3));
+        assert(save(copy,file.wstring())&&bytes(file)==data);
+        data.replace(8,2,"10");
+        std::ofstream(file,std::ios::binary)<<data;
+        assert(!load(copy,file.wstring()));
+    }
     {
         // Existing upgrades do not grant lower tiers or displace orders.
         auto old=base;
@@ -59,6 +104,7 @@ static void storage8Tests(){
     {
         constexpr int town=home+5,foreign=town-Cols,open=town+2;
         auto w=coastalVillage(town);
+        for(auto& t:w.tiles)if(t.resource>=DuneGold)t.resource=0;
         w.civ[0]=base.civ[0];
         auto& city=w.tiles[town];
         for(const auto& line:buildingLines)for(int p:line)if(p!=WarCollege)city.built|=buildingBit(p);
@@ -121,6 +167,7 @@ static void storage8Tests(){
 
         // A city can change hands after completion, retaining both defenses.
         auto captured=opening();
+        for(auto& t:captured.tiles)if(t.resource>=DuneGold)t.resource=0;
         captured.tiles[other].built=city.built|buildingBit(p);
         assert(restore(captured,'8')&&copy.tiles[other].built==captured.tiles[other].built);
         assert(!restore(captured,'7'));
@@ -172,7 +219,7 @@ static void storage8Tests(){
     badAircraft([](Tile& t){t.fighters=0;t.intercepted=true;});
     reject([](World& w){w.tiles[home].project=PatrolBoat;});
     reject([](World& w){w.tiles[home].ship=0;w.tiles[home].hull=3;});
-    reject([](World& w){w.tiles.back().ship=0;w.tiles.back().hull=3;});
+    reject([](World& w){auto& padding=w.tiles[30*Cols+46];padding.ship=0;padding.hull=3;});
     auto badShip=[&](int ship,int hull,bool sailed){
         reject([&](World& w){
             auto& sea=w.tiles[home+5];sea={};sea.terrain=6;

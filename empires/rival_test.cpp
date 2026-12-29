@@ -343,7 +343,7 @@ void labor() {
     start(w, 2103, 2, 3, 1, false, 1, 1);
     w.civ[0].focus = Science;
     const int home = w.home(0);
-    for (int i:nearTiles(home)) w.tiles[i].terrain = 1;
+    for (int i:w.nearTiles(home)) w.tiles[i].terrain = 1;
     w.ap = 0;
     auto saving = w;
     saving.civ[0].money = 53;
@@ -356,6 +356,49 @@ void labor() {
     assert(w.civ[0].money == money-48 && output(w,home).work == works+12);
     computer(w);
     assert(w.civ[0].money == money-48 && output(w,home).work == works+12);
+}
+
+void desertWorks() {
+    World w;
+    start(w,51,1,2,1,false,1);
+    w.ap = 0;
+    for (auto& t : w.tiles) { t = {}; t.terrain = 6; }
+    for (int s=0;s<2;++s) {
+        auto& seat = w.tiles[w.home(s)];
+        seat.terrain = 0;
+        seat.owner = s;
+        seat.pop = 3;
+    }
+    const int home = w.home(0);
+    w.tiles[home].workers = 1;
+    auto& field = w.tiles[home+1];
+    field.terrain = 3;
+    field.owner = 0;
+    field.district = home;
+    w.civ[0].ore = 20;
+    w.civ[0].money = 115;
+    auto expect = [&](int resource,int existing,int wanted) {
+        auto trial = w;
+        auto& t = trial.tiles[home+1];
+        t.resource = resource;
+        t.improvement = existing;
+        computer(trial);
+        assert(t.improvement == wanted && t.road());
+        assert(trial.civ[0].money == 115-8-(existing ? 0 : 8));
+    };
+    w.civ[0].focus = Wealth;
+    expect(DuneGold,NoWork,Quarry);
+    expect(DuneOasis,NoWork,Crops);
+    w.civ[0].tech = 1<<Writing;
+    expect(0,NoWork,TradingPost);
+    w.civ[0].tech |= (1<<Tools)|(1<<Steel)|(1<<Electricity);
+    expect(0,NoWork,TradingPost);
+    w.civ[0].focus = Science;
+    expect(0,NoWork,SolarFarm);
+    expect(DuneGold,TradingPost,TradingPost);
+    expect(DuneOasis,SolarFarm,SolarFarm);
+    w.civ[0].ore = 1;
+    expect(0,NoWork,Quarry);
 }
 
 void fisheries() {
@@ -389,7 +432,7 @@ void fisheries() {
     assert(!city.has(Harbor) && buildsLeft(city) == 2 && deployable(city,Worker) == 1);
     assert(city.army == 3 && city.settlers == 1);
     int sites = 0;
-    for (int i : nearTiles(home)) {
+    for (int i : w.nearTiles(home)) {
         const auto& water = w.tiles[i];
         assert(!water.army && !water.workers && !water.settlers && !water.pop);
         if (water.improvement == Fishery) { assert(water.owner == 0); ++sites; }
@@ -444,7 +487,7 @@ void openBorders() {
     w.round = 24;
     w.ap = 0;
     w.civ[0].focus = Domination;
-    for (int i : nearTiles(home)) w.tiles[i].army = 0;
+    for (int i : w.nearTiles(home)) w.tiles[i].army = 0;
     w.tiles[home].army = 1;
     w.tiles[home].specialists = {};
     w.tiles[home].workers = 0; // Isolate the cost of the occupation.
@@ -479,7 +522,7 @@ void openBorders() {
     w.tiles[home].army = 3;
     w.tiles[edge].army = 0;
     auto blocked = w;
-    for (int i : nearTiles(town)) {
+    for (int i : w.nearTiles(town)) {
         blocked.tiles[i] = Tile{};
         blocked.tiles[i].terrain = 6;
         blocked.tiles[i].seen = 0x11;
@@ -496,7 +539,7 @@ void roads() {
     const int home = w.home(0), town = home+3;
     w.ap = 0;
     w.civ[0].focus = Wealth;
-    for (int i : nearTiles(home)) w.tiles[i].improvement = Crops;
+    for (int i : w.nearTiles(home)) w.tiles[i].improvement = Crops;
     for (int i=home+1; i<=town; ++i) {
         auto& t = w.tiles[i];
         t.terrain = 0;
@@ -533,7 +576,7 @@ void frontier() {
     w.civ[0].money = 0;
     auto influence = w;
     // No further expansion sites to stage troops for after acquiring the resource.
-    for (int i : nearTiles(border)) if (influence.tiles[i].owner < 0) influence.tiles[i].terrain = 6;
+    for (int i : w.nearTiles(border)) if (influence.tiles[i].owner < 0) influence.tiles[i].terrain = 6;
     computer(influence);
     assert(influence.tiles[border].owner == 0 && !influence.tiles[border].army);
     assert(!influence.civ[0].culture && !influence.civ[0].money);
@@ -620,24 +663,76 @@ void reinforcements() {
     assert(!w.ap && w.tiles[home+8].army == 1);
 }
 
+void dateLine(int size) {
+    World w;
+    start(w, 511, 1, 2, 1, false, 1, size);
+    w.round = 25;
+    w.ap = 0;
+    w.civ[0].focus = Domination;
+    for (auto& t : w.tiles) { t = {}; t.terrain = 6; }
+    // The only adjacent land is on the opposite side of the atlas.
+    const int home = w.index(0,11), edge = w.index(w.cols-1,11);
+    auto& city = w.tiles[home];
+    city.terrain = 0;
+    city.owner = 0;
+    city.pop = city.army = 3;
+    auto& other = w.tiles[edge];
+    other.terrain = 0;
+    other.owner = 1;
+    other.pop = 3;
+    auto unseen = w;
+    computer(unseen);
+    assert(unseen.tiles[edge].owner == 1);
+    sight(w);
+    auto truce = w;
+    truce.links[0][1].peace = truce.links[1][0].peace = 2;
+    computer(truce);
+    assert(truce.tiles[edge].owner == 1);
+    auto exposed = w;
+    computer(exposed);
+    assert(exposed.tiles[edge].owner == 0 && exposed.tiles[edge].army == 2);
+    assert(exposed.tiles[home].army == 1);
+
+    // Artillery may shoot through the seam, but must have a sighting.
+    const int far = w.index(w.cols-3,11);
+    w.tiles[far] = other;
+    w.tiles[far].army = 3;
+    other = {};
+    other.terrain = 6;
+    city.army = city.specialists[Gun-1] = 1;
+    w.links[0][1].war = w.links[1][0].war = true;
+    sight(w);
+    auto blind = w;
+    blind.tiles[far].seen = 0;
+    computer(blind);
+    assert(blind.tiles[far].army == 3);
+    computer(w);
+    assert(w.tiles[far].army == 2 && city.moved[Gun] == 1);
+}
+
 void campaigns(int size, int samples, bool alternate) {
-    // Each size covers 3 climates x 4 lineups x 3 difficulties x 4 seeds.
+    // The full sample covers 3 climates x 4 lineups x 3 difficulties x 4 seeds.
+    // The two extended sizes pair temperate duels, arid free-for-alls and polar teams.
     // All seats negotiate via normal AI rules. A human placeholder would
     // leave proposals unanswered and distort the odds for Concord.
-    std::array<int,Legacy+1> endings{},rounds{};
+    std::array<int,Draw+1> endings{},rounds{};
     std::array<int,4> nationWins{},startsByNation{};
     int patrols=0,flights=0;
+    std::array<int,Projects> deployed{};
     std::array<int,Units> trained{};
     int developed = 0, contacted = 0;
     int shortest=Limit, longest=0, sum=0;
+    const bool globe = size >= 3;
     for (int k=0;k<samples;++k) {
         World w;
-        const int lineup = (k/3)%4;
-        start(w,(alternate?103913:11377)+k*31,k%3,std::min(4,2+lineup),1,lineup==3,(k/12)%3,size);
+        const int lineup = globe ? std::min(k*2,3) : (k/3)%4;
+        start(w,(alternate?103913:11377)+k*31,k%3,std::min(4,2+lineup),1,lineup==3,globe?k%3:(k/12)%3,size,true);
+        assert(w.sizeIndex()==size && w.wraps()==globe);
         // Check a separate set of maps with rotated initiative after tuning.
         if(alternate)w.first=w.active=(k/36)%w.players;
         w.humans=0;
         std::array<bool,Units> queued{};
+        std::array<bool,Projects> fielded{};
         bool improved = false, contact = false, naval = false, air = false;
         for (int turns=0; w.winner < 0 && turns < Limit*w.players; ++turns) {
             int s = w.active, round = w.round, ap = w.ap;
@@ -650,6 +745,10 @@ void campaigns(int size, int samples, bool alternate) {
             assert(civ.money >= 0 && civ.ore >= 0 && civ.culture >= 0);
             for (int i=0;i<N;++i) {
                 const auto& t = w.tiles[i];
+                if (!w.inside(i)) {
+                    assert(t.owner<0 && t.camp<0 && t.ship<0 && !t.army && !t.workers && !t.settlers);
+                    continue;
+                }
                 assert(t.owner >= -1 && t.owner < w.players);
                 assert(t.camp >= -1 && t.camp < w.players);
                 if (t.camp >= 0) assert(t.owner == -1 && (t.army || t.workers || t.settlers) && !t.pop && t.terrain != 6);
@@ -663,8 +762,14 @@ void campaigns(int size, int samples, bool alternate) {
                 assert(t.loyalty >= 0 && t.loyalty <= 100);
                 if (!contact && visible(w,s,i) && t.side() >= 0 && !w.ally(s,t.side())) contact = true;
                 if (t.improvement != NoWork) improved = true;
-                naval |= t.ship>=0;
-                air |= t.fighters>0||t.bombers>0;
+                if(t.ship>=0){
+                    assert(isShip(t.vessel)&&t.hull>0&&t.hull<=hullMax(t.vessel));
+                    fielded[t.vessel]=true;
+                    naval=true;
+                }
+                if(t.pop)for(int p=Fighters;p<Projects;++p)if(isAir(p)&&aircraft(t,p)){
+                    fielded[p]=true;air=true;
+                }
                 if (t.side() == s) for (int type=0;type<Units;++type)
                     assert(t.moved[type] >= 0 && t.moved[type] <= troops(t,type));
                 if (t.project) {
@@ -674,12 +779,20 @@ void campaigns(int size, int samples, bool alternate) {
             }
             advance(w);
         }
-        assert(w.winner >= 0 && w.winner < w.players && towns(w,w.winner));
-        assert(w.ending >= Domination && w.ending <= Legacy && goal(w,w.winner,w.ending)>=100);
+        if(w.ending==Draw)assert(w.winner==w.players&&w.round==Limit);
+        else{
+            assert(w.winner >= 0 && w.winner < w.players && towns(w,w.winner));
+            assert(std::find(victoryPaths.begin(),victoryPaths.end(),w.ending)!=victoryPaths.end());
+            assert(goal(w,w.winner,w.ending)==100);
+        }
+        if (globe)
+            std::cout << sizes[size] << " seed " << w.seed << " ended on round " << w.round
+                      << " with " << wins[w.ending] << (w.ending==Draw?std::string():" for seat "+std::to_string(w.winner)) << std::endl;
         ++endings[w.ending];rounds[w.ending]+=w.round;
         for(int s=0;s<w.players;++s){++startsByNation[s];nationWins[s]+=w.ally(s,w.winner);}
         if(!improved)std::cerr<<"No worker project on map size "<<size<<", seed "<<w.seed<<", round "<<w.round<<std::endl;
         developed += improved;
+        for(int p=PatrolBoat;p<Projects;++p)deployed[p]+=fielded[p];
         patrols+=naval;
         flights+=air;
         contacted += contact;
@@ -688,20 +801,28 @@ void campaigns(int size, int samples, bool alternate) {
         longest = std::max(longest,w.round);
         sum += w.round;
     }
-    std::cout << "Campaigns with patrol boats " << patrols << ", aircraft " << flights << "\n";
+    std::cout << "Campaigns with fleets " << patrols << ", aircraft " << flights << "\n";
     for(int s=0;s<4;++s) std::cout << "Seat " << s << " wins incl. team " << nationWins[s] << "/" << startsByNation[s] << "\n";
     std::cout << samples << " " << sizes[size] << " AI campaigns, " << shortest << " to " << longest
               << " rounds, average " << double(sum)/samples << ".\n";
     std::cout << "Campaigns spotting opponents " << contacted << ", improving tiles " << developed << ", queuing";
     for (int u=0; u<Units; ++u) std::cout << " " << unitNames[u] << " " << trained[u];
     std::cout << "\n";
-    std::cout.flush();
+    for(int p=PatrolBoat;p<Projects;++p)if(isShip(p)||isAir(p))std::cout<<projects[p].name<<" "<<deployed[p]<<" ";
+    std::cout<<std::endl;
     assert(developed == samples);
+    // Three large-world smoke campaigns per size exercise every climate.
+    // Distribution checks below require the full 144-campaign sample.
+    if (globe) {
+        assert(contacted && patrols && flights && trained[Settler]);
+        return;
+    }
     // On larger worlds rivals should usually meet before the economic race ends.
     assert(contacted*4 >= samples*3);
     // A city now starts with two workers. Exercise replacement training
     // after a loss rather than requiring redundant hires in every map pool.
-    for (int k=0;k<Units;++k) if(k!=Worker) assert(trained[k]>0);
+    for(int k:{Infantry,Scout,Ranger,Tank,Gun,Settler,Spear,Cavalry,Rifle})assert(trained[k]>0);
+    assert(patrols&&flights);
     World replacement;
     start(replacement,35,1,2,1,false,1,size);
     auto& town=replacement.tiles[replacement.home(0)];
@@ -712,21 +833,33 @@ void campaigns(int size, int samples, bool alternate) {
     town.settlers=town.moved[Settler]=1;
     computer(replacement);
     assert(town.project==Workers);
-    for (int end=0; end<=Legacy; ++end) {
+    std::cout << "Draws " << endings[Draw] << std::endl;
+    for (int end:victoryPaths) {
         std::cout << wins[end] << " " << endings[end] << " wins, mean round " << double(rounds[end])/std::max(1,endings[end]) << "\n";
-        if (end != Legacy) assert(endings[end] > 0);
+        }
+    std::cout << std::flush;
+    for(int end:victoryPaths){
+        assert(endings[end]>0);
     }
 }
+#include "rival_outcomes_test.inl"
 }
 
 int main(int argc,char** argv) {
+    rivalOutcomeTests();
     const bool alternate=argc==2&&std::string(argv[1])=="--alternate";
+    for (int size=3;size<MapSizes;++size) dateLine(size);
+    if (argc==2 && std::string(argv[1])=="--globe") {
+        for (int size=3;size<MapSizes;++size) campaigns(size,3,false);
+        return 0;
+    }
     orders();
     recruitment();
     formations();
     truce();
     independentMoves();
     labor();
+    desertWorks();
     fisheries();
     settlement();
     openBorders();

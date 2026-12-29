@@ -930,6 +930,8 @@ bool Game::command(Entity& e,V p,bool append,int focus,bool patrol,int beacon){
     p=nav.bounds(p,1.6f);
     auto* contact=get(focus);
     bool attack=contact&&contact->side!=e.side;
+    if(contact&&!attack&&e.mobile()&&contact->mobile()&&
+       (contact==&e||followLoop(*contact,{e.id})))return false;
     if(attack&&(ceasefire(e.side,contact->side)||seen(*contact,e.side)!=2))return false;
     if(attack&&(e.mobile()||!producer(e.k))&&!canHit(e,*contact))return false;
     if(patrol||focus||beacon>=int(beacons.size()))beacon=-1;

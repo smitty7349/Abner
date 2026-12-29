@@ -6,7 +6,7 @@ a keyboard and a mouse. Single-player runs offline. F12 highlights a
 button. Use Tab, Shift+Tab or arrows to move, Enter to activate, or
 Esc to cancel. Press F12 again whenever you want to pick a new button.
 
-PRIVATE 3D MATCHES    /    VERSION 3.7.0
+PRIVATE 3D MATCHES    /    VERSION 3.7.1
 
 Use matching builds on a trusted private IPv4 network. Traffic is
 unencrypted. Keep TCP 37432 private. Do not forward the port.
@@ -51,6 +51,7 @@ Shift       Hold when placing to keep the same building selected.
 Backspace   Cancel the last production job at the selected producer.
 U / X       Upgrade selection or cancel a pending tier / stop orders.
 Left-drag   Select up to 128 mobile units. Right-click to move or attack.
+Shift+F     Hover your mobile leader to make the selection follow it.
 P / Ctrl    Hold while right-clicking to patrol / guard a position.
 Right-drag  Pan. WASD also moves the camera. Wheel zooms. M toggles map.
 Space       Hide or restore order controls. Hover the clock for the goal.
@@ -273,6 +274,12 @@ the map. HQ tier 2 opens tier 2. HQ tier 3 and a Tech Core open tier 3.
 Turrets advance from Turret to Medium turret to Heavy turret.
 
 ARMIES AND OFFICERS
+
+Select your escorts, point at one of your mobile units and press Shift+F.
+You can include the leader in the selection. It keeps its current orders
+and becomes selected. Send it to an outpost and the escorts stay with it
+as far as their own terrain and speed allow. Aircraft can escort troops.
+Select followers and press X or give them a new move to break away.
 
 Select two or more mobile units to clear the panels. Right-click the
 ground, including where the minimap used to be, to move the group.

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09191e">
+<title>Abner · Multiplayer</title>
+<link rel="icon" href="/crest.svg">
+<link rel="stylesheet" href="/lobby.css">
+<script type="module" src="/lobby.js"></script>
+</head>
+<body>
+<div id="portal">
+<header class="mast"><div class="wrap">
+<div class="brand"><img width="34" height="36" alt="" src="/crest.svg">ABNER <i></i> <span>Multiplayer</span></div>
+<button class="subtle help" type="button"><span>?</span> How to play</button>
+</div></header>
+<main id="home" class="wrap">
+<div class="welcome"><h1>Choose a game</h1>
+<button id="join" class="button outline"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3h7v18h-7M2 12h13M9 6l6 6-6 6"/></svg>Join with code</button></div>
+<div id="returns"></div>
+<div class="choices">
+<article class="cover" data-game="abner">
+<canvas width="1200" height="724" aria-hidden="true"></canvas>
+<div class="details"><div class="type">Real-time strategy</div><h2>Abner</h2>
+<p>Build a coastal base and command land, sea and air forces in a live battle for outposts.</p>
+<div class="foot"><span class="count"></span><button class="button primary host" aria-label="Host Abner">Host game <span>→</span></button></div></div>
+</article>
+<article class="cover" data-game="empires">
+<canvas width="1200" height="724" aria-hidden="true"></canvas>
+<div class="details"><div class="type">Turn-based strategy</div><h2>Empires</h2>
+<p>Lead a nation through six ages. Explore the world, grow cities and negotiate with rivals.</p>
+<div class="foot"><span class="count"></span><button class="button primary host" aria-label="Host Empires">Host game <span>→</span></button></div></div>
+</article>
+</div>
+</main>
+<main id="waiting" class="wrap" hidden></main>
+<footer class="wrap"><div class="network"><i></i><span id="connection">Checking host…</span></div><span>Browser preview &nbsp; / &nbsp; v0.1.0</span></footer>
+</div>
+<div id="match" hidden><header id="bar"></header><main id="board"></main><div id="interrupted" hidden role="status"></div></div>
+<dialog id="modal"></dialog><div role="status" id="notice" hidden></div>
+</body></html>

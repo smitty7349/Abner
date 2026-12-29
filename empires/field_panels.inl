@@ -1,8 +1,68 @@
 // Included by main.cpp inside namespace empire. All positions are logical pixels.
+// Land groups, ships and aircraft share a picker. Air and sea project IDs
+// are outside the land/civilian range, even for the original patrol boat.
+static constexpr int airOrders[]={Fighters,Bombers,Spotter,Airlift,TorpedoBomber,Gunship,Electronic,Interceptor};
+static int planeCount(const Tile& t,int p){
+    if(t.ship<0)return aircraft(t,p);
+    return p==Fighters?t.deckFighters:p==TorpedoBomber?t.deckTorpedoes:0;
+}
+static int readyFlights(const Tile& t,int p){
+    if(!flightReady(t,p)||p==Interceptor)return 0;
+    int used=t.ship<0?flown(t,p):p==Fighters?t.usedDeckFighters:t.usedDeckTorpedoes;
+    return max(0,planeCount(t,p)-used);
+}
+static int localCount(const Tile& t,int k){
+    if(k<Units)return troops(t,k);
+    if(isShip(k))return t.ship>=0&&t.vessel==k;
+    return planeCount(t,k);
+}
+static string shortName(int k){
+    if(k<Units){
+        switch(k){
+        case ShieldGuard:return "Shields";
+        case Ram:return "Rams";
+        case Engineer:return "Engineers";
+        case AntiTank:return "AT guns";
+        case Flak:return "Flak";
+        case Car:return "Cars";
+        case Supply:return "Supply";
+        case Airborne:return "Airborne";
+        case Rocket:return "Rockets";
+        case Radar:return "Radar";
+        case Walker:return "Walkers";
+        default:return unitNames[k];
+        }
+    }
+    return k==Electronic?"EW plane":k==Spotter?"Spotter":projects[k].name;
+}
+static std::vector<int> groupsHere(const Tile& tile){
+    std::vector<int> kinds;
+    for(int k=0;k<Units;++k)if(troops(tile,k))kinds.push_back(k);
+    return kinds;
+}
+static bool canSail(const Tile& t);
+static int readySorties(const Tile& t){
+    int ready=0;
+    for(int p:airOrders)ready+=readyFlights(t,p);
+    return ready;
+}
+static bool shipAction(int p){
+    return p==Transport||p==Privateer||p==Tender||p==Destroyer||p==Submarine||p==Carrier||p==Minelayer;
+}
+static string keyHint(int k){
+    if(k<=Gun)return num(k+1)+"   ";
+    if(k>=Worker)return k==Worker?"6   ":"7   ";
+    return "";
+}
 void Client::selectKind(int k){
     if(!w.inside(selection)||w.tiles[selection].side()!=w.active)return;
     if(k>=0&&!troops(w.tiles[selection],k)){toast("No "+string(unitNames[k])+" here.");return;}
     detachment=k;target=-1;
+    groupPage=0;
+    if(k>=0){
+        const auto groups=groupsHere(w.tiles[selection]);
+        groupPage=int(std::find(groups.begin(),groups.end(),k)-groups.begin())/7;
+    }
 }
 int Client::remainingMoves()const{
     int n=0;
@@ -20,7 +80,7 @@ void Client::nextUnit(int kind){
         const auto& t=w.tiles[i];
         if(t.side()!=w.active||!readyCount(t,group))continue;
         panel=None;message.clear();transit={};
-        cam.r=max(105.f,cam.r);focus(i);detachment=group;return;
+        cam.r=max(105.f,cam.r);focus(i);selectKind(group);return;
     }
     toast(kind==Worker?"No workers awaiting moves. Press U to find all workers.":"No matching units awaiting moves. Press U for the full roster.");
 }
@@ -76,16 +136,15 @@ struct ReadyForces {
     int ships=0,planes=0;
     explicit ReadyForces(const World& w){
         for(const auto& t:w.tiles){
-            if(t.ship==w.active&&!t.sailed)++ships;
-            if(t.owner==w.active&&t.pop&&!t.damage&&t.has(Airbase))
-                planes+=t.fighters-t.fightersUsed+t.bombers-t.bombersUsed;
+            if(t.ship==w.active&&canSail(t))++ships;
+            if(t.ship==w.active||(t.owner==w.active&&t.pop))planes+=readySorties(t);
         }
     }
 };
-void Client::requestEnd(){
+void Client::requestEnd(bool alwaysReview){
     worksForecast=workerPlans(w);
     if(remainingMoves())nextUnit(-1);
-    else if(worksForecast.empty()){
+    else if(!alwaysReview&&worksForecast.empty()){
         ReadyForces forces(w);
         if(!forces.ships&&!forces.planes){endTurn();return;}
     }
@@ -94,7 +153,7 @@ void Client::requestEnd(){
 // Routes name the eventual project but spend neither a build nor credits.
 // Share the same accounting between the review and city works panels.
 struct WorkerSummary {
-    std::array<int,Fishery+1> counts{};
+    std::array<int,ImprovementCount> counts{};
     int travel=0,paid=0;
     explicit WorkerSummary(const std::vector<WorkerPlan>& plans,int city=-1){
         for(const auto& p:plans){
@@ -125,7 +184,7 @@ void Client::reviewMoves(){
     box({0,y,1440,158},bg);box({0,y,1440,3},mint);line(18,y+79,1422,y+79);
     if(n){
         drawFigure(rt,detachment,w.active,52,y+41,50,time);
-        text(94,y+29,299,num(n)+" "+(n==1?singleNames[detachment]:unitNames[detachment])+"   /   Hex "+num(selection+1),21,paper,2);
+        text(94,y+29,299,num(n)+" "+(n==1?singleNames[detachment]:unitNames[detachment])+"   /   Hex "+num(w.hexNumber(selection)),21,paper,2);
         text(94,y+56,299,num(total)+(total==1?" unit awaiting orders":" units awaiting orders"),16,mint,1);
         button({394,y+17,105,48},"Hold    S",[&]{toggleHold();},0,"Skip this group for one turn. Manual moves remain available.");
         button({508,y+17,111,48},"Fortify    K",detachment<Worker?Fn([&]{toggleFortify();}):Fn{},0,
@@ -144,17 +203,23 @@ void Client::reviewMoves(){
     int guards=guardReady(false);
     button({832,y+91,141,55},"Guard "+num(guards)+"    G",guards?Fn([&]{guardReady(true);}):Fn{},0,
            "Fortify all fully ready military groups. Civilians, explorers and groups with other orders keep their plans.",16);
-    button({1145,y+17,277,48},"Confirm end turn    Enter",[&]{endTurn();},n?0:1,
+    button({1145,y+17,277,48},"End turn    Enter",[&]{endTurn();},n?0:1,
            "Leave remaining groups in place and carry out automatic worker orders.");
-    for(int k=0;k<Units;++k){
-        float x=18+116.f*k;
+    std::vector<int> readyKinds;
+    for(int k=0;k<Units;++k)if(count[k])readyKinds.push_back(k);
+    int pages=max(1,(int(readyKinds.size())+5)/6);
+    reviewTypes=clamp(reviewTypes,0,pages-1);
+    for(int idx=0;idx<6&&reviewTypes*6+idx<int(readyKinds.size());++idx){
+        int k=readyKinds[reviewTypes*6+idx];
+        float x=18+116.f*idx;
         Rect area{x,y+91,108,55};
-        bool ready=count[k]>0;
-        box(area,ready&&area.has(mouse)?slate:navy);border(area,n&&k==detachment?mint:ed);
-        text(x+7,y+107,96,num(k+1)+"  "+unitNames[k],14,ready?paper:muted,1);
-        text(x+7,y+130,96,num(count[k])+" ready",14,ready?mint:muted);
-        if(ready)hits.push_back({area,[=]{nextUnit(k);},"Visit the next ready group of this type."});
+        box(area,area.has(mouse)?slate:navy);border(area,n&&k==detachment?mint:ed);
+        text(x+7,y+107,96,keyHint(k)+shortName(k),14,paper,1);
+        text(x+7,y+130,96,num(count[k])+" ready",14,mint);
+        hits.push_back({area,[=]{nextUnit(k);},string(unitNames[k])+"   /   Visit the next ready group."});
     }
+    if(pages>1)button({716,y+91,104,55},num(reviewTypes+1)+" / "+num(pages)+"   >",[=]{reviewTypes=(reviewTypes+1)%pages;},0,"More groups with moves left.");
+    if(!total)text(23,y+119,686,"All land orders settled",18,mint,1);
     ReadyForces forces(w);
     if(forces.planes||forces.ships){
         float edge=y==0?158.f:y-48;
@@ -301,8 +366,13 @@ void Client::mapOrders(int hovered){
         Pt start=center(cam,selection);
         for(size_t k=1;k<path.size();++k){
             Pt next=center(cam,path[k]);
-            line(start.x,start.y,next.x,next.y,bg,6,.8f);
-            line(start.x,start.y,next.x,next.y,color,2.5f);
+            auto segment=[&](float a,float b){
+                line(a,start.y,b,next.y,bg,6,.8f);
+                line(a,start.y,b,next.y,color,2.5f);
+            };
+            float x=adjacentX(w,cam.r,start.x,next.x);
+            segment(start.x,x);
+            if(x!=next.x)segment(start.x+next.x-x,next.x);
             dot(next.x,next.y,k+1==path.size()?5.f:3.f,color);
             start=next;
         }
@@ -310,10 +380,13 @@ void Client::mapOrders(int hovered){
         auto& dest=w.tiles[end];
         if(a==Pave)routeHint="Pave    /    "+num(roadPrice(w,path))+" credits";
         else if(worker)routeHint=detachment==Settler?"Move settler":"Move worker";
+        else if(a==Assault&&wallHolds(dest))routeHint="Siege    /    Break 1 of "+num(wallLayers(dest))+" layers    /    Troops stay here";
         else{
             int sent=sentCount(origin,detachment,request);
             sent=min(sent,armyLimit(w,w.active)-(a==March?dest.army:0));
             routeHint=a==Assault?(dest.army?"Review attack":"Review occupation"):dest.owner<0?"Neutral    /    No claim":"March";
+            if(a==Assault&&!dest.army&&(dest.workers||dest.settlers)&&dest.side()>=0)
+                routeHint="Capture "+civilianNames(dest)+(w.links[w.active][dest.side()].war?"    /    No battle":"    /    Declares war");
             if(a==March&&dest.army){
                 auto stack=reinforcement(w,selection,end,detachment,request);
                 routeHint="Merge    "+num(dest.army)+" + "+num(sent)+" = "+num(stack.army)+" troops    /    Attack  "+num(fieldAttack(w,dest))+" to "+num(fieldAttack(w,stack));
@@ -334,73 +407,134 @@ static string graduateHint(const Tile& t,int k){
     int n=t.graduates[k];
     return num(n)+(n==1?" graduate":" graduates")+" (+1 ATK, +1 DEF each). ";
 }
+// Use roster order for filtering. Stable number keys on the map are independent of these pages.
+enum TrainingGroup { Available,AllTypes,FrontLine,FireSupport,Recon,Auxiliary,TrainingGroups };
+static constexpr const char* filters[]={"Can train","All units","Front line","Fire support","Recon","Support"};
+static int roleOf(int k){
+    if(k==Ranger||k==Gun||k==Rocket||k==AntiTank||k==Flak)return FireSupport;
+    if(k==Scout||k==Car||k==Radar)return Recon;
+    if(k==Engineer||k==Supply||k>=Worker)return Auxiliary;
+    return FrontLine;
+}
+static constexpr const char* counters[]={
+    "Archers in cover","Screen the archers","Scouts or cavalry","Anti-tank guns",
+    "Scouts or cavalry","Volley from range","Braced spearmen","A second volley",
+    "Remove the escort","Hold landing sites","Deny the crossing","Bombard first",
+    "Unarmored infantry","A second sortie","Guard the road","Raid the route",
+    "Guard drop sites","Close inside four hexes","Raid the radar","Anti-tank guns"
+};
+static_assert(std::size(counters)==Worker);
+std::vector<int> Client::trainingChoices()const{
+    const int filter=trainingFilter[selection];
+    std::vector<int> kinds;
+    for(int k:{Worker,Infantry,Scout,Ranger,Gun,Tank,Settler,Spear,Cavalry,ShieldGuard,Ram,Marine,Engineer,Rifle,AntiTank,Flak,Car,Supply,Airborne,Rocket,Radar,Walker}){
+        if(filter==Available){
+            const auto reason=queueCheck(w,selection,training[k]);
+            if(!reason.empty()&&reason!="Queue full")continue;
+        }else if(filter!=AllTypes&&filter!=roleOf(k))continue;
+        kinds.push_back(k);
+    }
+    return kinds;
+}
 void Client::trainPanel(){
     const auto& town=w.tiles[selection];int s=w.active;
-    int rate=output(w,selection).work;
-    int bonus=town.has(WarCollege)?1:0;
-    text(230,232,424,cityName(town)+"    /    "+num(rate)+" work per turn    /    "+num(town.army)+" / "+num(armyLimit(w,s))+" troops here",17,muted);
-    if(bonus)text(658,232,284,"Academy    +1 ATK, +1 DEF per troop",15,mint,1,2);
-    button({957,212,254,40},"City buildings    B",[&]{show(Industry);});
-    constexpr int order[]={Worker,Infantry,Scout,Ranger,Gun,Tank,Settler};
-    for(int id=0;id<Units;++id){
-        int k=order[id],project=training[k];
-        auto& item=projects[project];
-        float x=229+499.f*(id%2),y=262+111.f*(id/2);
-        bool wide=k==Settler;
-        Rect card{x,y,wide?981.f:482.f,wide?59.f:103.f};
-        string why=queueCheck(w,selection,project);bool active=town.project==project;
-        int n=batch(w,s,k),work=item.cost;
-        bool able=why.empty();
-        box(card,active?0x154940:card.has(mouse)&&able?slate:navy);
+    const int rate=output(w,selection).work,bonus=town.has(WarCollege)?1:0;
+    const auto kinds=trainingChoices();
+    const int pages=max(1,(int(kinds.size())+7)/8);
+    trainingPage=clamp(trainingPage,0,pages-1);
+    text(229,184,720,cityName(town)+"   /   "+num(rate)+" work per turn   /   "+num(town.army)+" of "+num(armyLimit(w,s))+" troops"+(bonus?"    /    Academy +1 ATK and DEF":""),14,bonus?mint:muted);
+    for(int f=0;f<TrainingGroups;++f)button({229+128.f*f,211,121,38},filters[f],[=]{
+        trainingFilter[selection]=static_cast<unsigned char>(f);trainingPage=0;
+    },trainingFilter[selection]==f?2:0,"Tab changes filters. Number keys add a batch from this page.",15);
+    button({1000,211,53,38},"<",trainingPage?Fn([&]{flipProduction(-1);}):Fn{},0,"Page Up");
+    text(1056,230,96,num(trainingPage+1)+" / "+num(pages),16,muted,3,1);
+    button({1157,211,53,38},">",trainingPage+1<pages?Fn([&]{flipProduction(1);}):Fn{},0,"Page Down");
+    if(kinds.empty())text(230,392,980,town.damage?"Repair this city to resume training. Choose All units to browse.":"Nothing can train here. Choose All units to see the requirements.",19,gold,1,1);
+    if(trainingFilter[selection]==Available&&!kinds.empty()&&kinds.size()<Units&&int(kinds.size())%8&&trainingPage==pages-1){
+        int next=int(kinds.size())%8;
+        Rect locked{229+499.f*(next%2),260+100.f*(next/2),482,93};
+        box(locked,locked.has(mouse)?slate:bg);border(locked,ed);
+        text(locked.x+21,locked.y+23,442,"View "+num(Units-int(kinds.size()))+" more unit types    >",17,mint,1);
+        string prompt=!town.has(Barracks)?"Build Barracks to train spearmen. Press B to build.":
+            !town.has(Garrison)?"Upgrade Barracks to a Garrison to train siege units.":"See all research and building requirements.";
+        text(locked.x+21,locked.y+44,442,prompt,15,paper,0,0,44);
+        hits.push_back({locked,[&]{trainingFilter[selection]=AllTypes;trainingPage=0;},"Browse the complete land roster."});
+    }
+    for(int slot=0;slot<8&&slot+8*trainingPage<int(kinds.size());++slot){
+        const int k=kinds[slot+8*trainingPage],p=training[k];
+        const auto& item=projects[p];
+        float x=229+499.f*(slot%2),y=260+100.f*(slot/2);
+        Rect card{x,y,482,93};
+        auto why=queueCheck(w,selection,p);
+        bool active=town.project==p,able=why.empty();
+        int n=batch(w,s,k),eta=max(1,(item.cost+rate-1)/max(1,rate));
+        box(card,!able?0x14222a:active?0x154940:card.has(mouse)?slate:navy);
         box({x,y,4,card.h},active?mint:able?gold:ed);
-        drawFigure(rt,k,s,x+55,y+card.h/2,wide?48.f:66.f,time);
-        text(x+106,y+21,176,num(n)+"  "+(n==1?singleNames[k]:unitNames[k]),20,paper,2);
-        int eta=max(1,(work+rate-1)/max(1,rate));
-        string turns=rate>0?num(eta)+(eta==1?" turn":" turns"):"Stalled";
-        text(x+card.w-211,y+(wide?29:21),194,why.empty()?turns:why,15,able?gold:active?mint:muted,1,2);
-        if(wide)text(x+320,y+29,444,item.effect,15,muted);
-        else text(x+106,y+35,360,item.effect,15,muted,0,0,41);
-        int supply=k>=Worker?0:k==Tank?3:k==Gun?2:1;
-        string cost=num(work)+" work   /   "+num(supply*n)+" supply";
-        if(k<Worker)cost=num(unitAttack[k]+bonus)+" ATK   "+num(unitDefense[k]+bonus)+" DEF each   /   "+cost;
-        text(x+106,y+(wide?43:87),355,cost,14,k<Worker?mint:muted,1);
-        if(able&&k<Worker&&town.army+n>armyLimit(w,s))why="You can queue this batch. Move troops out to make room before deployment.";
-        if(k<Worker&&bonus&&why.empty())why="Ratings include academy training. Each new troop keeps +1 ATK and +1 DEF when it leaves this city.";
-        hits.push_back({card,able?Fn([=]{addProject(project);}):Fn{},why});
+        drawFigure(rt,k,s,x+48,y+49,59,time);
+        if(!able)box({x+4,y,88,card.h},0x14222a,.55f);
+        text(x+11,y+12,20,num(slot+1),13,muted,3);
+        text(x+93,y+19,220,(n>1?num(n)+" × ":"")+(n==1?string(singleNames[k]):string(unitNames[k])),18,able?paper:muted,1);
+        text(x+304,y+19,165,num(item.cost)+" work"+(rate?"   /   "+num(eta)+(eta==1?" turn":" turns"):"   /   Stalled"),15,able?gold:muted,1,2);
+        text(x+93,y+45,378,k==Worker?"Move once and build or assist three times.":k==Settler?"Found a city on owned land, 3 hexes from others.":item.effect,15,muted);
+        string info=k<Worker?num(unitAttack[k]+bonus)+" ATK   "+num(unitDefense[k]+bonus)+" DEF   /   "+num(supplyCost(k)*n)+" supply":"Civilian";
+        if(able)text(x+93,y+72,378,info,15,mint,1);
+        else{
+            lockMark(*this,x+100,y+72);
+            text(x+114,y+72,356,why,15,muted,1);
+        }
+        if(able&&k<Worker&&town.army+n>armyLimit(w,s))why="Make room before deployment.";
+        string tip=k<Worker?string(skillHelp[k])+" Counter — "+counters[k]+".":item.effect;
+        if(!why.empty())tip=why+"   "+tip;
+        hits.push_back({card,able?Fn([=]{addProject(p);}):Fn{},tip});
     }
 }
 void Client::roster(){
-    int s=w.active;
-    std::vector<int> sites;
-    int total[Units]{};
+    const int s=w.active;
+    std::vector<int> sites,kinds;
+    int total[Projects]{};
     for(int i=0;i<N;++i){
-        auto& t=w.tiles[i];if(t.side()!=s)continue;
+        const auto& t=w.tiles[i];
+        if(t.ship==s)++total[t.vessel];
+        if(t.ship==s||(t.owner==s&&t.pop))
+            for(int p:airOrders)total[p]+=planeCount(t,p);
+        if(t.side()!=s)continue;
         for(int k=0;k<Units;++k)total[k]+=troops(t,k);
         if(t.workers||t.settlers||t.army)sites.push_back(i);
     }
-    for(int k=0;k<Units;++k){
-        float x=230+k*141.f;
+    for(int k=0;k<Projects;++k)if(total[k])kinds.push_back(k);
+    int pages=max(1,(int(kinds.size())+6)/7);
+    rosterTypes=clamp(rosterTypes,0,pages-1);
+    button({755,131,56,42},"<",rosterTypes?Fn([&]{--rosterTypes;}):Fn{},0,"Previous types   /   Page Up");
+    text(817,152,180,"Types "+num(rosterTypes+1)+" / "+num(pages),16,paper,1,1);
+    button({1001,131,56,42},">",rosterTypes+1<pages?Fn([&]{++rosterTypes;}):Fn{},0,"Next types   /   Page Down");
+    for(int id=0;id<7&&rosterTypes*7+id<int(kinds.size());++id){
+        int k=kinds[7*rosterTypes+id];
+        float x=230+id*141.f;
         Rect card{x,225,133,102};
-        box(card,card.has(mouse)&&total[k]?slate:navy);
-        drawFigure(rt,k,s,x+34,262,49,time);
+        box(card,card.has(mouse)?slate:navy);
+        if(k<Units)drawFigure(rt,k,s,x+34,262,49,time);
+        else drawService(rt,k,s,x+34,262,28);
         text(x+66,263,64,num(total[k]),20,paper,1);
-        text(x,304,133,unitNames[k],16,total[k]?mint:muted,1,1);
-        if(total[k])hits.push_back({card,[=]{
-            panel=None;
+        text(x,303,133,shortName(k),15,mint,1,1);
+        hits.push_back({card,[=]{
             for(int n=1;n<=N;++n){
-                int i=(selection+n)%N;
-                if(w.tiles[i].side()==s&&troops(w.tiles[i],k)){cam.r=max(cam.r,105.f);focus(i);detachment=k;break;}
+                int i=(selection+n)%N;const auto& tile=w.tiles[i];
+                if((tile.ship>=0?tile.ship:tile.side())!=s||!localCount(tile,k))continue;
+                panel=None;cam.r=max(cam.r,105.f);focus(i);
+                if(k<Units)selectKind(k);
+                else if(isAir(k)){show(Operations);switchOperations(1);}
+                break;
             }
-        },"Find the next group of this type, including guards."});
+        },(k<Units?string(unitNames[k]):string(projects[k].name))+"   /   Find the next group, including guards."});
     }
-    text(230,363,979,"Ready / total per hex. Choose a figure to find it. X marks exploring groups and K marks fortified groups.",17,muted);
+    text(230,363,979,"Land forces    /    Ready and total. X marks exploring groups, K marks fortified groups. Click a figure to select it.",16,muted);
     const int perPage=6,lastPage=max(0,(int(sites.size())-1)/perPage);
     rosterPage=clamp(rosterPage,0,lastPage);
     for(int row=0;row<perPage&&row+rosterPage*perPage<int(sites.size());++row){
         int i=sites[row+rosterPage*perPage];auto& t=w.tiles[i];
         float y=391+50.f*row;Rect r{230,y,979,45};
         box(r,r.has(mouse)?slate:navy);
-        text(247,y+22,215,(t.pop?cityName(t):string(terrainNames[t.terrain]))+"   /   "+num(i+1),17,paper,1);
+        text(247,y+22,215,(t.pop?cityName(t):string(terrainNames[t.terrain]))+"   /   "+num(w.hexNumber(i)),17,paper,1);
         hits.push_back({r,[=]{
             focus(i);panel=None;
             if(!w.tiles[i].army)detachment=w.tiles[i].workers?Worker:Settler;
@@ -408,15 +542,23 @@ void Client::roster(){
         if(t.army&&choicesLeft(t)>0){
             button({1129,y+5,74,35},"Train",[=]{focus(i);show(Promotions);},1,"Choose a veteran trait.",14);
         }else text(1135,y+22,68,"Visit  >",15,gold,1);
-        for(int k=0;k<Units;++k)if(int n=troops(t,k)){
-            float x=467.f+k*94;
+        auto groups=groupsHere(t);
+        int col=0;
+        for(int k:groups){
+            int n=troops(t,k);
+            float x=467.f+col++*94;
+            if(col==7&&groups.size()>7){
+                button({x,y+4,91,37},"+"+num(int(groups.size())-6)+" more",[=]{focus(i);selectKind(k);panel=None;},2,
+                    "Open this formation and cycle the rest of its groups with the page button.",14);
+                break;
+            }
             Rect group{x,y,92,45};
             if(group.has(mouse))border(group,mint);
             drawFigure(rt,k,s,x+20,y+22,31,time);
             bool scouting=(t.exploring&(1<<k))!=0;
             string status=scouting?"X  ":(t.fortified&(1<<k))?"K  ":"";
             text(x+40,y+22,51,status.empty()?num(readyCount(t,k))+"/"+num(n):status+num(n),15,scouting?gold:readyCount(t,k)?mint:muted,1);
-            hits.push_back({group,[=]{cam.r=max(cam.r,105.f);focus(i);detachment=k;panel=None;},
+            hits.push_back({group,[=]{cam.r=max(cam.r,105.f);focus(i);selectKind(k);panel=None;},
                             graduateHint(t,k)+unitNames[k]+(scouting?" exploring. Press X to stop.":(t.fortified&(1<<k))?" fortified. Press K to release.":" on this hex.")});
         }
     }
@@ -431,13 +573,35 @@ void Client::inspector(){
     auto& t=w.tiles[i];constexpr float l=1120;
     bool current=visible(w,s,i),owned=t.side()==s;
     auto label=current&&t.owner>=0?nations[t.owner]:current?(t.camp>=0?"Neutral camp":t.pop||t.army?"Independent":"Unclaimed"):"Unobserved";
-    text(l,106,176,string(label)+"    /    "+num(i+1),14,current&&t.owner>=0?colors[t.owner]:muted,1);
+    text(l,106,176,string(label)+"    /    "+num(w.hexNumber(i)),14,current&&t.owner>=0?colors[t.owner]:muted,1);
     button({1306,91,108,33},cam.r>=290?"Return  Z":"Inspect  Z",[&]{detail();},0,"Center and zoom into this tile.",14);
-    text(l,136,294,current&&t.pop?cityName(t):terrainNames[t.terrain],25,paper,2);
+    if(isAir(aim)){
+        text(l,146,294,t.ship<0?cityName(t):"Flight deck",23,paper,2);
+        text(l,184,294,"AIR MISSION",14,gold,1);
+        drawService(rt,aim,s,l+147,327,133);
+        text(l,476,294,projects[aim].name,22,colors[s],2);
+        text(l,512,294,"Range "+num(flightRange(t,aim))+"   /   "+num(readyFlights(t,aim))+" ready",16,mint,1);
+        text(l,543,294,operationHelp(aim),17,paper,0,0,142);
+        text(l,707,294,"Select a target on the map.",16,muted,1);
+        button({l,747,294,44},"Change aircraft    F4",[&]{aim=-1;show(Operations);},2);
+        return;
+    }
+    const int tier=current?wallTier(t):0;
+    text(l,136,tier?166.f:294.f,current&&t.pop?cityName(t):terrainNames[t.terrain],25,paper,2);
+    if(tier){
+        string labelText=t.wallHit?"Siege ":tier==3?"Citadel ":tier==2?"Bastion ":"Walls ";
+        text(l+166,137,127,labelText+num(wallLayers(t))+"/"+num(tier),16,t.wallHit?red:wallLayers(t)?mint:gold,1,2);
+        hits.push_back({{l+166,124,127,28},nullptr,t.wallHit?"Walls held. Send troops before ending your turn.":
+            wallLayers(t)?"Each intact layer stops an assault for one turn. One layer repairs after a quiet turn.":"Breached. The next attack reaches the defenders."});
+    }
     string tag=current&&t.pop?terrainNames[t.terrain]:"";
     if(originalCapital(w,i))tag+=tag.empty()?"Original capital":" / Original capital";
     if(current&&t.pop&&t.has(Shelter))tag+=t.has(WeatherNet)?" / Protected":" / Shelter";
-    if(t.resource)tag+=(tag.empty()?"":" / ")+string(resourceNames[t.resource]);
+    if(t.resource&&(current||!w.uncharted))tag+=(tag.empty()?"":" / ")+string(resourceNames[t.resource]);
+    if(current&&t.resource==3&&(!t.disaster||t.pop))tag+=t.owner<0?" (+1 culture if owned)":" (+1 culture)";
+    if(current&&t.resource==DuneGold)tag+=" ("+num(42-t.mined)+" left)";
+    if(current&&owned&&t.cultural)tag="Influence"+(tag.empty()?string():" / "+tag);
+    if(current&&t.raid)tag+=" / Raided";
     if(current&&t.disaster)tag+=" / Crisis "+num(t.disaster);
     else if(current&&t.improvement)tag+=" / "+string(workNames[t.improvement])+(t.paved?" + road":"");
     else if(current&&(t.resource==2||t.resource==4))tag+=" / "+num(42-t.mined)+" left";
@@ -445,27 +609,50 @@ void Client::inspector(){
     if(!tag.empty())text(l,161,296,tag,14,t.disaster&&current?red:muted);
     if(current){
         float by=tag.empty()?172.f:183.f;
-        text(l,by,296,terrainBenefit(t),15,mint,1);
-        const char* hint=t.terrain==1||t.terrain==2?"Rough terrain. Each archer adds 2 power and each tank loses 3 on both sides of a battle here.":
+        text(l,by,296,mapBenefit(w,i),15,mint,1);
+        const char* hint=t.resource==3?"The owner earns 1 culture per turn toward Influence. Claim the tile with L or I. Visiting alone gives no reward.":
+            t.terrain==1||t.terrain==2?"Rough terrain. Each archer adds 2 power and each tank loses 3 on both sides of a battle here.":
             t.terrain==0||t.terrain==4?"Station a soldier or worker on owned fields for one extra yield per turn. Cities and crises do not qualify.":
-            t.terrain==3?"The formation gets +2 attack when it launches a battle from here.":
+            t.resource==DuneGold?"Gold gives 2 credits per turn. A mine adds 3 credits and 2 ore. After 42 productive turns only the ore remains.":
+            t.resource==DuneOasis?"An oasis gives its assigned city 2 food per turn. A farm adds another 2 food.":
+            t.terrain==3?"Attack from dunes for +2 power. Writing unlocks trading posts and Electricity unlocks solar farms here.":
             t.terrain==5?"Natural cover rises from +1 to +3 when troops fortify. K also adds the usual +2 defense.":
             "A shore worker can build a fishery on owned water.";
         hits.push_back({{l,by-10,294,21},nullptr,hint});
     }
-    if(current&&t.ship>=0){
-        text(l,235,294,"Patrol boat",24,colors[t.ship],2);
-        text(l,274,294,string(nations[t.ship])+"     /     "+num(t.hull)+" of 3 hull",17,paper,1);
+    if(current&&t.mine>=0)text(l,206,294,string(w.met(s,t.mine)?nations[t.mine]:"Unidentified")+" naval mine",14,red,1);
+    if(current&&t.ship>=0&&shipVisible(w,s,i)){
+        text(l,235,294,projects[t.vessel].name,24,colors[t.ship],2);
+        text(l,271,294,string(nations[t.ship])+"  /  "+num(t.hull)+" of "+num(hullMax(t.vessel))+" hull  /  "+num(shipSpeed(t.vessel))+" steps",16,paper,1);
+        text(l,295,294,projects[t.vessel].effect,16,muted,0,0,60);
         if(t.ship==s){
-            text(l,330,294,t.sailed?"Orders complete. Ready next turn.":"Right-click water to sail up to 5 hexes or an enemy to fire.",18,mint,1,0,92);
-            text(l,427,294,"At war, hit a ship within 2 hexes or fire on adjacent troops. A patrol boat cannot take land or remove the last defender.",16,muted,0,0,132);
-            button({l,600,294,44},"Next boat    F3",[&]{nextShip();},2);
+            bool unarmed=t.vessel==Transport||t.vessel==Carrier||t.vessel==Tender||t.vessel==Minelayer;
+            text(l,353,294,!canSail(t)?"Movement spent this turn.":unarmed?"Right-click water to sail.":"Right-click to sail or attack.",16,!canSail(t)?muted:mint,1);
+            text(l,378,294,fleetHint(t),17,paper,1,0,64);
+            if(t.vessel==Transport){
+                string cargo;
+                for(int k=0;k<Worker;++k)if(t.cargo[k]){
+                    if(!cargo.empty())cargo+="  /  ";
+                    cargo+=num(t.cargo[k])+" "+(t.cargo[k]==1?string(singleNames[k]):shortName(k));
+                }
+                text(l,439,294,cargo.empty()?"Marines board first. Up to three troops.":cargo,15,gold,1,0,48);
+            }
+            if(t.vessel==Carrier){
+                text(l,451,294,num(t.deckFighters)+(t.deckFighters==1?" fighter":" fighters")+"   /   "+num(t.deckTorpedoes)+(t.deckTorpedoes==1?" torpedo bomber":" torpedo bombers"),15,gold,1);
+                button({l,539,294,44},"Deck sorties   F4",[&]{show(Operations);},readySorties(t)?2:0);
+            }
+            if(shipAction(t.vessel))
+                button({l,486,294,44},"Special order   Q",canSail(t)?Fn([&]{doSpecial();}):Fn{},canSail(t)?1:0,fleetHint(t));
+            button({l,600,294,44},"Next ship    F3",[&]{nextShip();},2);
         }
+        bool fishery=false;
         if(t.owner==s&&!t.improvement){
-            for(int n:nearTiles(i))if(check(w,Improve,n,Fishery,i).empty()){
-                button({l,668,294,44},"Build fishery    /    8 credits",[=]{auto err=act(w,Improve,n,Fishery,i);toast(err.empty()?w.log[s].front():err);});break;
+            for(int n:w.nearTiles(i))if(check(w,Improve,n,Fishery,i).empty()){
+                fishery=true;
+                button({l,651,294,44},"Build fishery    /    8 credits",[=]{auto err=act(w,Improve,n,Fishery,i);toast(err.empty()?w.log[s].front():err);});break;
             }
         }
+        drawService(rt,t.vessel,t.ship,l+147,fishery?755.f:741.f,fishery?69.f:107.f,t.deckFighters+t.deckTorpedoes);
         return;
     }
     if(current&&t.terrain==6){
@@ -481,7 +668,7 @@ void Client::inspector(){
             action({l,525,294,45},"Influence    I   /   10 culture",InfluenceLand,i);
         }else if(!t.improvement){
             int shore=-1;
-            for(int n:nearTiles(i))if(w.tiles[n].side()==s&&w.tiles[n].workers&&(shore<0||buildsLeft(w.tiles[n])))shore=n;
+            for(int n:w.nearTiles(i))if(w.tiles[n].side()==s&&w.tiles[n].workers&&(shore<0||buildsLeft(w.tiles[n])))shore=n;
             string why=t.disaster?"Wait for calmer water.":shore<0?"Needs a worker on the adjacent shore.":check(w,Improve,shore,Fishery,i);
             button({l,469,294,45},"Build fishery    /   8 credits",why.empty()?Fn([=]{
                 auto error=act(w,Improve,shore,Fishery,i);
@@ -499,41 +686,53 @@ void Client::inspector(){
     }
     if(current&&!t.army&&(t.owner>=0||t.pop)&&!t.workers&&!t.settlers){
         box({l,212,294,136},navy);box({l,212,3,136},gold);
-        text(l+16,237,260,"Exposed   /   No troops",18,gold,1);
-        text(l+16,263,262,owned?"Send troops here or use Rally. An enemy can occupy this tile without a fight.":"An army can take this tile without a battle if treaties allow it.",16,paper,0,0,82);
+        text(l+16,237,260,wallHolds(t)?"Walls only   /   No troops":"Exposed   /   No troops",18,gold,1);
+        text(l+16,263,262,wallHolds(t)?(owned?"Send troops or use Rally before the last layer falls.":"Break the walls before occupying this city."):
+            owned?"Send troops here or use Rally. An enemy can occupy this tile without a fight.":"An army can take this tile without a battle if treaties allow it.",16,paper,0,0,82);
     }
     if(current&&(t.army||t.workers||t.settlers)){
+        const auto present=groupsHere(t);
         string strength=num(t.army)+"/"+num(armyLimit(w,t.side()))+"    "+num(fieldAttack(w,t))+" ATK   "+num(positionDefense(w,t))+" DEF";
-        text(l,215,194,t.army?strength:"Exposed   /   No troops",14,t.army?paper:gold,1);
+        text(l,215,194,t.army?strength:wallHolds(t)?"Walls only   /   No troops":"Exposed   /   No troops",14,t.army?paper:gold,1);
         if(owned&&t.army){
             bool earned=choicesLeft(t)>0;
             Rect badge{1342,305,72,60};
             box(badge,earned?gold:badge.has(mouse)?slate:bg);
             text(1342,323,72,hasGeneral(w,t)?"General":"Rank "+num(t.veteran),14,earned?ink:gold,1,1);
             text(1342,351,72,earned?"Pick  E":"Traits  E",13,earned?ink:paper,1,1);
-            hits.push_back({badge,[&]{show(Promotions);},earned?"Choose a veteran trait for this army.":"See veteran traits. Win defended battles to earn choices."});
+            hits.push_back({badge,[&]{show(Promotions);},earned?"Choose a veteran trait for this army.":"E shows training, bonuses and milestones through rank 10."});
         }
-        if(t.army)hits.push_back({{l,198,194,35},nullptr,t.army>armyLimit(w,t.side())?"Legacy reserve. Only one formation at a time can march or fight.":"Troops / cap. ATK from here, DEF here with cover and fortifications. Target terrain and troop matchups affect the final odds."});
-        if(owned)button({1316,199,98,32},"All    0",[&]{selectKind(-1);},detachment<0?2:0,"Send soldiers with a move left. Ctrl + right-click keeps one guard. Workers stay here.",14);
-        for(int k=0;k<Units;++k){
-            int n=troops(t,k);if(!owned&&!n)continue;
-            float x=l+74.f*(k%4),y=239+66.f*(k/4);Rect r{x,y,72,60};
+        if(t.army){
+            const bool home=homePride(t)!=0;
+            if(home&&present.size()<=7)text(l+179,215,61,"Home +1",13,mint,1,2);
+            string note=home?"Home pride adds 1 ATK and 1 DEF to the formation here. ":"Neutral camps have no home bonus. ";
+            note+=t.army>armyLimit(w,t.side())?"Only one formation can fight at once.":"ATK from here, DEF with local cover. Terrain and troop matchups affect final odds.";
+            hits.push_back({{l,198,249,35},nullptr,note});
+        }
+        if(owned)button({1371,199,43,32},"All 0",[&]{selectKind(-1);},detachment<0?2:0,"Send ready soldiers. Ctrl + right-click keeps one guard. Workers stay.",13);
+        const int pages=max(1,(int(present.size())+6)/7);
+        groupPage=clamp(groupPage,0,pages-1);
+        if(pages>1)button({l+193,199,55,32},num(groupPage+1)+"/"+num(pages)+" >",[=]{groupPage=(groupPage+1)%pages;},0,"More groups. Use [ and ] to cycle this tile.",14);
+        for(int col=0;col<7&&col+groupPage*7<int(present.size());++col){
+            int k=present[groupPage*7+col],n=troops(t,k);
+            float x=l+74.f*(col%4),y=239+66.f*(col/4);Rect r{x,y,72,60};
             bool chosen=owned&&detachment==k;
-            box(r,chosen?0x19534d:r.has(mouse)&&n?slate:bg);
+            box(r,chosen?0x19534d:r.has(mouse)?slate:bg);
             if(chosen)border(r,mint,1.6f);
-            if(n)drawFigure(rt,k,t.side(),x+21,y+20,29,time);
-            text(x+36,y+20,34,n?num(n):"–",18,n?paper:ed,1,1);
+            drawFigure(rt,k,t.side(),x+21,y+20,29,time);
+            text(x+36,y+20,34,num(n),18,paper,1,1);
             bool exploring=owned&&(t.exploring&(1<<k));
-            Color status=exploring?gold:!n?muted:!owned||readyCount(t,k)?mint:deployable(t,k)?gold:muted;
-            text(x,y+47,72,unitNames[k],13,status,1,1);
+            Color status=exploring?gold:!owned||readyCount(t,k)?mint:deployable(t,k)?gold:muted;
+            text(x,y+47,72,shortName(k),13,status,1,1);
             if(exploring)box({x+8,y+56,56,2},gold);
-            string shortcut=k==Ranger?"Volley (Q), Forage (Shift+Q)":k<Worker?string(skills[k])+" (Q)":"";
-            string hint=k<Worker?shortcut+"   "+skillHelp[k]:projects[training[k]].effect;
-            if(k<Worker)hint="Base "+num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF. "+hint;
-            if(exploring)hint="Auto exploring. X stops. K fortifies. "+hint;
-            else if(owned&&n)hint=num(readyCount(t,k))+" ready, "+num(t.moved[k])+" moved, "+num(t.held[k])+" held. "+hint;
-            if(k<Worker&&t.graduates[k])hint=graduateHint(t,k)+"Base "+num(unitAttack[k])+" ATK, "+num(unitDefense[k])+" DEF. "+shortcut;
-            hits.push_back({r,owned&&n?Fn([=]{selectKind(k);}):Fn{},owned?num(k+1)+"   "+hint:hint});
+            string hint=keyHint(k)+unitNames[k];
+            if(k<Worker){
+                hint+="   "+num(unitAttack[k])+" ATK   "+num(unitDefense[k])+" DEF. ";
+                if(!owned)hint+="Counter — "+string(counters[k])+". ";
+                else if(t.graduates[k])hint+=graduateHint(t,k);
+                hint+=skillHelp[k];
+            }else hint+="   "+string(projects[training[k]].effect);
+            hits.push_back({r,owned?Fn([=]{selectKind(k);}):Fn{},hint});
         }
     }
     auto foundingPreview=[&](float y){
@@ -587,13 +786,17 @@ void Client::inspector(){
     int total=detachment<0?t.army:troops(t,detachment);
     string instruction=num(waiting)+" ready    /    "+num(total-available)+" moved";
     if(available>waiting)instruction+="    /    "+num(available-waiting)+" held";
-    if(!total)instruction=t.workers?"Select a worker to move or build":"Unguarded   /   Rally troops here";
+    if(!total)instruction=t.workers?"6 to move workers   /   F for projects":"Unguarded   /   Rally troops here";
     if(t.influence)instruction="Border pressure    "+num(t.influence);
-    if(detachment==Worker)instruction=num(buildsLeft(t))+" builds left    /    "+num(waiting)+" moves";
+    if(detachment==Worker)instruction=num(buildsLeft(t))+(buildsLeft(t)==1?" build left":" builds left")+"    /    "+num(waiting)+(waiting==1?" move":" moves");
     bool military=detachment>=0&&detachment<Worker&&total;
     if(military){
         instruction=(t.exploring&(1<<detachment))?"Auto exploring":(t.fortified&(1<<detachment))?"Fortified   +2 DEF":num(unitAttack[detachment])+" ATK   "+num(unitDefense[detachment])+" DEF each";
-        button({1271,374,143,32},detachment==Ranger?"Volley    Q":string(skills[detachment])+"   Q",available?Fn([&]{doSpecial();}):Fn{},2,skillHelp[detachment],14);
+        if(t.reactions&(1<<detachment))instruction="Prepared";
+        if(detachment==Flak&&(t.aaSpent||t.jammed))instruction=t.jammed?"Jammed":"Spent";
+        if(detachment==Rocket&&t.reload)instruction="Reloading";
+        button({1271,374,143,32},detachment==Ranger?"Volley    Q":string(skills[detachment])+(passiveSkill(detachment)?"":"   Q"),
+            available||passiveSkill(detachment)?Fn([&]{doSpecial();}):Fn{},2,skillHelp[detachment],14);
     }
     if(detachment<0&&t.exploring)instruction="Exploring  /  "+num(waiting)+" ready for orders";
     text(l,391,military?148.f:296.f,instruction,15,t.influence?red:gold,1);
@@ -608,6 +811,15 @@ void Client::inspector(){
         if(t.settlers&&detachment==Settler){
             text(l,432,294,"Founding party",18,paper,2);
             foundingPreview(460);
+        }else if(t.workers&&t.terrain==3){
+            text(l,432,294,"Dune projects    /    8 cr",17,paper,1);
+            duneButton({l,451,143,35},i,Crops);
+            duneButton({1271,451,143,35},i,Quarry);
+            duneButton({l,493,143,35},i,TradingPost);
+            duneButton({1271,493,143,35},i,SolarFarm);
+            duneButton({l,535,143,35},i,Road);
+            text(1271,552,143,num(buildsLeft(t))+(buildsLeft(t)==1?" build left":" builds left"),15,mint,1,1);
+            if(town>=0)text(l,586,294,"Supplies "+cityName(w.tiles[town]),14,mint);
         }else if(t.workers&&!t.paved){
             text(l,438,295,"Worker projects    /    8 cr",17,paper,1);
             for(int k=Crops;k<=Road;++k){
@@ -619,7 +831,7 @@ void Client::inspector(){
             text(l,446,294,t.improvement?string(workNames[t.improvement])+(t.paved?" + road":""):"Frontier",22,paper,2);
             text(l,476,293,t.improvement?string(benefits[t.improvement])+(t.paved?". +2 credits and faster road travel.":". Founding a city replaces this improvement."):"Bring a worker to improve this hex. Found a city at least three hexes from another city.",16,muted,0,0,102);
         }
-        if((!t.workers||t.paved)&&town>=0)text(l,573,294,"Supplies "+cityName(w.tiles[town]),15,mint);
+        if((!t.workers||(t.paved&&t.terrain!=3))&&town>=0)text(l,573,294,"Supplies "+cityName(w.tiles[town]),15,mint);
         action({l,602,294,42},"Found city    /    1 settler",Settle,i,0,1,"Uses one settler and one civic order.");
         button({l,653,294,42},"Gather reinforcements    G",[&]{beginGather();},0,
                "Box existing troops to bring them here. Train new troops in a city.");
@@ -641,15 +853,17 @@ void Client::inspector(){
         text(l,501,295,"Road aid    "+sign(aid.food)+" food    "+sign(aid.work)+" work",14,mint,1);
         hits.push_back({{l,489,295,21},nullptr,"Already included above. Press F for supply routes. Positive numbers arrive here, negative numbers go to other cities."});
     }
-    int turns=t.project?(workCost(w,t.project)-t.works+max(y.work,1)-1)/max(1,y.work):0;
-    text(l,524,178,t.project?string(projects[t.project].name)+"   "+num(queueSize(t))+"/5":"Choose a project",16,paper,1);
-    int trainee=trainedKind(t.project),missing=deploymentShortfall(w,i);
+    const int project=activeProject(w,t),work=activeWork(w,t);
+    const bool war=inWarMode(w,t);
+    int turns=project?(workCost(w,project)-work+max(y.work,1)-1)/max(1,y.work):0;
+    text(l,524,178,war?"War  /  "+string(projects[project].name):project?string(projects[project].name)+"   "+num(queueSize(t))+"/5":"Choose a project",16,paper,1);
+    int trainee=trainedKind(project),missing=deploymentShortfall(w,i);
     bool done=deploymentReady(w,i);
-    string status=t.damage?"Damaged  "+num(t.damage):!t.project?(t.governor?"Governor":"Idle"):
+    string status=t.damage?"Damaged  "+num(t.damage):!project?(t.governor?"Governor":"Idle"):
         missing?"Move "+num(missing)+" out":done?"Ready":!y.work?"On hold":num(turns)+(turns==1?" turn":" turns");
     if(missing)hits.push_back({{l,506,294,48},nullptr,deploymentHint(w,i)+(done?". The queue is paused.":" before training finishes.")});
     text(l+175,524,119,status,15,t.damage?red:gold,1,2);
-    meter(l,548,294,t.works,workCost(w,t.project));
+    meter(l,548,294,work,workCost(w,project));
     button({l,569,142,44},"Train    T",[&]{show(Train);},1);
     button({1271,569,143,44},"Build    B",[&]{show(Industry);});
     if(t.damage)action({l,623,142,40},"Repair 12",Repair,i);
@@ -658,13 +872,13 @@ void Client::inspector(){
         toast(deploymentHint(w,i)+(trainee>=Worker?". Right-click a destination.":". Shift + right-click to send one."));
     },1,deploymentHint(w,i)+". A finished batch deploys automatically at turn end.");
     else if(done)action({l,623,142,40},"Deploy now",Rush,i,0,0,"Spend one order now or wait for free deployment at turn end.");
-    else action({l,623,142,40},t.project?"Rush "+num(price(w,t)):"Rush",Rush,i,0,0,"Finish production here now.");
+    else action({l,623,142,40},project?"Rush "+num(price(w,t)):"Rush",Rush,i,0,0,"Finish production here now.");
     action({1271,623,143,40},"Muster    +"+num(recruit(w,s)),Muster,i,0,0,t.has(WarCollege)?
            "Recruit academy infantry (+1 ATK, +1 DEF each) for 24 credits and 3 ore.":"Recruit infantry immediately for 24 credits and 3 ore.");
     action({l,673,142,37},"Festival    16 cr",Festival,i,0,0,"Restore 25 loyalty.");
     action({1271,673,143,37},"Rally    A",Rally,i,0,0,"Leave one guard on each adjacent tile. Bring the rest here.");
-    button({l,720,142,36},"City jobs",[&]{show(Labor);},0,jobs[t.jobs]);
-    button({1271,720,143,36},"Air & sea   F4",[&]{show(Operations);},t.fighters>t.fightersUsed||t.bombers>t.bombersUsed?2:0,
+    button({l,720,142,36},"City jobs",[&]{show(Labor);},0,war?"War mode assigns jobs. F6 restores your preferences.":jobs[t.jobs]);
+    button({1271,720,143,36},"Air & sea   F4",[&]{show(Operations);},readySorties(t)?2:0,
         "Manage air sorties, build boats or advance the space program.");
     works(765);
 }
@@ -673,7 +887,7 @@ void Client::arrival(){
     for(int step=1;step<=N;++step){
         int i=(newest+step)%N;auto& t=w.tiles[i];
         if(t.owner==w.active&&t.ready>=0){
-            newest=i;focus(i);detachment=t.ready;return;
+            newest=i;focus(i);selectKind(t.ready);return;
         }
     }
     toast("No new groups this turn. U opens the full roster.");
@@ -694,8 +908,14 @@ void Client::detailsAt(int hovered){
     if(k>=0){
         title=num(troops(t,k))+"  "+(troops(t,k)==1?singleNames[k]:unitNames[k]);body=graduateHint(t,k);
         if(body.empty())body=projects[training[k]].effect;
+    }else if(t.ship>=0&&shipVisible(w,w.active,hovered)){
+        title=string(nations[t.ship])+"   /   "+projects[t.vessel].name;
+        body=num(t.hull)+" hull    /    "+projects[t.vessel].effect;
     }else if(t.resource&&std::hypot(x+.48f,y+.39f)<.14f){
-        constexpr const char* notes[]={"","Feeds its assigned city. A worker can add a farm.","Supplies ore. Build a mine for 2 extra ore.","Adds one culture per turn.","Adds science and boosts its city’s academy."};
+        constexpr const char* notes[]={"","Feeds its assigned city. A worker can add a farm.","Supplies ore. Build a mine for 2 extra ore.","The owner earns +1 culture per turn toward Influence. Visiting alone gives no loot.","Adds science and boosts its city’s academy.",
+            "+2 credits. Mine for +3 more credits and +2 ore. Gold lasts 42 productive turns.",
+            "+2 food for the local city. A farm adds another 2 food per turn."};
+        static_assert(std::size(notes)==std::size(resourceNames));
         title=resourceNames[t.resource];body=notes[t.resource];
     }else if(t.road()&&std::hypot(x,y+.18f)<.14f){
         title="Road";body=benefits[Road];
@@ -703,9 +923,10 @@ void Client::detailsAt(int hovered){
         title=string(workNames[t.improvement])+(t.paved?" + road":"");body=string(benefits[t.improvement])+(t.paved?". Road adds 2 credits and faster travel.":"");
     }else if(t.pop&&abs(x)<.38f&&y<-.04f&&y>-.64f){
         title=cityName(t)+"    /    "+num(t.pop)+" residents";
-        body=t.project?string("Producing ")+projects[t.project].name:t.owner==w.active?"T to train units. B for city projects.":"No production underway.";
+        int project=activeProject(w,t);
+        body=project?string("Producing ")+projects[project].name:t.owner==w.active?"T to train units. B for city projects.":"No production underway.";
     }else{
-        title=terrainNames[t.terrain];body=detachment==Settler&&w.inside(selection)&&w.tiles[selection].side()==w.active?settlementHint(w,hovered):terrainBenefit(t);
+        title=terrainNames[t.terrain];body=detachment==Settler&&w.inside(selection)&&w.tiles[selection].side()==w.active?settlementHint(w,hovered):mapBenefit(w,hovered);
     }
     if(mouse.x<151&&!hidden)return;
     float width=hidden?1440.f:1098.f;

@@ -4,6 +4,7 @@
 namespace empire {
 // Figure coordinates use the same logical pixels as the board and inspector.
 void drawFigure(ID2D1RenderTarget* rt,int kind,int side,float x,float y,float size,float time);
+void drawService(ID2D1RenderTarget* rt,int project,int side,float x,float y,float radius,int aboard=2);
 struct Transit {
     std::vector<int> path;
     Tile stationed{},moving{};

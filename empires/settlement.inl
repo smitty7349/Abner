@@ -9,8 +9,8 @@ static std::string settlementHint(const World& w,int i){
     bool fog=false,port=site.terrain==4;
     int open=0;
     for(int y=i/Cols-2;y<=i/Cols+2;++y)for(int x=i%Cols-2;x<=i%Cols+2;++x){
-        if(y<0||y>=w.rows||x<0||x>=w.cols)continue;
-        int j=y*Cols+x,d=distance(i,j);
+        int j=w.index(x,y);if(j<0)continue;
+        int d=w.distance(i,j);
         if(!d||d>2)continue;
         if(!visible(w,w.active,j)){fog=true;continue;}
         const auto& t=w.tiles[j];

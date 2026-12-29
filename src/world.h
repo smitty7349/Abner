@@ -319,7 +319,19 @@ inline float airY(Kind k){return k==Eclipse?8.f:spec[k].domain==Air?4.6f:0;}
 
 // A cached field per shared destination lets formations round the long peninsulas.
 struct Navigation : Landscape {
+#ifdef __wasi__
+    // Full grid indices consume 57 MiB for 72 large-map flows. A route
+    // always moves to a neighbouring cell, so store its direction instead.
+    struct Flow {int goal;Domain domain; vector<int8_t> next;};
+    int nextCell(const Flow& flow,int i)const{
+        const int offset[]={0,1,-1,W,-W,W+1,W-1,-W+1,-W-1};
+        const int code=flow.next[i];
+        return code<0?-1:i-offset[code];
+    }
+#else
     struct Flow {int goal;Domain domain; vector<int> next;};
+    int nextCell(const Flow& flow,int i)const{return flow.next[i];}
+#endif
     vector<float> depth;
     vector<Surface> tiles;
     vector<uint8_t> deck;
@@ -406,17 +418,34 @@ struct Navigation : Landscape {
     void cacheFlow(int g,Domain d){
         if(colossal)return; // Rectangle routes are independent of cache order.
         if(cache.size()>=72)cache.pop_front();
-        cache.push_back({g,d,vector<int>(N,-1)});
+        cache.push_back({g,d,{}});
         auto& steps=cache.back().next;
-        vector<int> q={g};q.reserve(N);steps[g]=g;
+        steps.assign(N,-1);
+        vector<int> q={g};q.reserve(N);
+#ifdef __wasi__
+        steps[g]=0;
+#else
+        steps[g]=g;
+#endif
         for(size_t at=0;at<q.size();++at){
             int j=q[at];
+#ifdef __wasi__
+            int8_t code=0;
+#endif
             for(int step:{1,-1,W,-W,W+1,W-1,-W+1,-W-1}){
+#ifdef __wasi__
+                ++code;
+#endif
                 int k=j+step;
                 if(!ok(k,d)||steps[k]>=0)continue;
                 if(abs(step)!=1&&abs(step)!=W&&
                    (!ok(j+(step>0?W:-W),d)||!ok(j+(k%W-j%W),d)))continue;
-                steps[k]=j;q.push_back(k);
+#ifdef __wasi__
+                steps[k]=code;
+#else
+                steps[k]=j;
+#endif
+                q.push_back(k);
             }
         }
     }
@@ -458,10 +487,10 @@ struct Navigation : Landscape {
             cacheFlow(g,d);
             f=cache.end()-1;
         }
-        int h=f->next[src];
+        int h=nextCell(*f,src);
         if(h<0)return p;
         for(int i=0;i<4&&h!=f->goal;++i){
-            int k=f->next[h];V b=pos(k);
+            int k=nextCell(*f,h);V b=pos(k);
             if(!clear(p,b))break;
             h=k;
         }

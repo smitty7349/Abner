@@ -136,9 +136,12 @@ vector<Entity*> App::producers(){
     }
     return sites;
 }
-Entity* App::pick(V m,bool own){
+Entity* App::pick(V m,bool own,int followSide){
     float best=1.03f;Entity* hit=nullptr;
-    for(auto& e:game.all)if(e.active()&&(!e.side||(!own&&e.sight==2))){
+    for(auto& e:game.all)if(e.active()){
+        if(followSide>=0){
+            if(e.side!=followSide||!e.mobile())continue;
+        }else if(e.side&&(own||e.sight!=2))continue;
         float h=game.nav.height(e.p)+airY(e.k)+(e.k==HQ?2.24f:e.type().size*.53f);
         float radius=max(v.area.colossal&&v.scale()<4&&e.k!=HQ?5.f:10.f,(e.type().size+.31f)*v.scale());
         float d=dist(m,v.screen(e.p,h))/radius;

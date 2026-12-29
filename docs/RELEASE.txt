@@ -1,7 +1,15 @@
-ABNER  /  BREAKWATER                                       VERSION 3.7.0
+ABNER  /  BREAKWATER                                       VERSION 3.7.1
 Windows x64  |  Offline single-player, private 3D matches, co-op and Fronts
 
-PRIVATE TEAMS    /    LOCAL WINDOWS CANDIDATE
+GROUP FOLLOW    /    LOCAL WINDOWS CANDIDATE
+
+NEW IN 3.7.1
+
+Select escorts, hover a friendly mobile leader and press Shift+F.
+The leader keeps its orders. Give it another destination at any time.
+Aircraft can escort a convoy and tanks can follow a transport without
+boarding it. Each unit still has its own travel limits. Select a follower
+and press X to detach it. Available in skirmishes and private 3D games.
 
 NEW IN 3.7.0
 

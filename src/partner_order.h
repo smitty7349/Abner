@@ -6,7 +6,7 @@ struct PartnerRequest {
     vector<int> ids;
     bool valid(const Game& g)const{
         if(ids.empty()||ids.size()>128||focus<0||focus>100000000||op<0||
-           !(op<=5||(op>=10&&op<=10+ShieldHub-Mine)||
+           !(op<=partnerFollow||(op>=10&&op<=10+ShieldHub-Mine)||
              (op>=100&&op<100+MeshCount)||(op>=200&&op<200+MeshCount))||
            !(p.x>=0&&p.x<=g.nav.W&&p.z>=0&&p.z<=g.nav.H))return false;
         for(auto i=ids.begin();i!=ids.end();++i)
@@ -74,6 +74,11 @@ static PartnerReply partnerApply(Game& g,const PartnerRequest& o,const Partner& 
     if(seat<0||seat>=g.players)return {0,"Observer only"};
     if(!room.live())return {0,"Waiting for commanders"};
     if(g.winner>=0)return {0,"Battle complete"};
+    if(o.op==partnerFollow){
+        const auto result=g.followGroup(seat,o.focus,o.ids);
+        if(!result.added)return {0,result.error};
+        return {result.added,std::to_string(result.added)+" following "+g.get(o.focus)->title()};
+    }
     Entity* target=g.get(o.focus);
     if(o.focus&&(!target||!target->active()||(target->side!=seat&&g.seen(*target,seat)!=2)))
         return {0,"No identified target"};

@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.abner.empires'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    ndkVersion '28.2.13676358'
+    defaultConfig {
+        applicationId 'org.abner.empires'
+        testInstrumentationRunner 'org.abner.empires.MapSmoke'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.19.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        externalNativeBuild {
+            cmake { arguments '-DANDROID_STL=c++_static' }
+        }
+    }
+    externalNativeBuild {
+        cmake { path '../native/CMakeLists.txt'; version '3.22.1' }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            externalNativeBuild { cmake { cppFlags '-O2' } }
+        }
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig true }
+}
+
+// Same mesh overlay as Theater.exe. Only the packed file goes into the app.
+def fieldAssets = layout.buildDirectory.dir('generated/fieldAssets')
+def stageFieldMeshes = tasks.register("stageFieldMeshes", Exec) {
+    def game = file('../../..')
+    def bundle = fieldAssets.get().file("roster.bin").asFile
+    inputs.files(new File(game,'art/roster.bin'),new File(game,'tools/roster.txt'),new File(game,'tools/sculta/pack.py'))
+    inputs.files(fileTree(new File(game,'art/sculta')) { include '*.glb' })
+    outputs.file(bundle)
+    workingDir game
+    commandLine providers.gradleProperty('python').getOrElse('python'), 'tools/sculta/pack.py', 'art/roster.bin', bundle
+}
+android.sourceSets.main.assets.srcDir(fieldAssets)
+tasks.named('preBuild').configure { dependsOn stageFieldMeshes }

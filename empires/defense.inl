@@ -27,12 +27,25 @@ void Client::incoming(){
     auto& c=w.civ[side];
     bool can=army?c.money>=cost&&t.guard<10:t.pop&&c.money>=cost&&c.ore>=1;
     box({1098,76,342,824},bg);box({1098,76,3,824},red);
-    text(1125,121,283,(t.pop&&towns(w,side)==1?"LAST CITY    /    ":"YOUR TILE    /    ")+num(threat.to+1),15,gold,1);
+    text(1125,121,283,(t.pop&&towns(w,side)==1?"LAST CITY    /    ":"YOUR TILE    /    ")+num(w.hexNumber(threat.to)),15,gold,1);
     text(1125,165,283,t.pop?cityName(t):terrainNames[t.terrain],27,paper,2);
     text(1125,209,282,string(nations[side])+" vs "+nations[w.active],19,red,1);
     text(1125,238,285,w.links[side][w.active].war?"AT WAR":"WAR DECLARATION",15,red,2);
-    text(1125,275,281,"Enemy strength     "+num(f.attack),18,paper);
-    text(1125,312,281,"Your defense         "+num(f.defense),18,mint,1);
+    if(wallHolds(t)){
+        const int left=wallLayers(t)-1;
+        text(1125,288,281,"WALLS HOLD",22,mint,1);
+        text(1125,334,281,num(wallLayers(t))+" of "+num(wallTier(t))+" layers intact",18,paper,1);
+        meter(1125,359,281,wallLayers(t),wallTier(t),mint);
+        text(1125,383,281,left?num(left)+(left==1?" layer will remain.":" layers will remain."):
+            "This strike breaks the last layer.",17,gold,1);
+        text(1125,414,281,"Your city and troops are safe for this attack. No other army can assault this city before you finish your next turn.",17,paper,0,0,152);
+        text(1125,556,281,"Send troops or use Rally on your turn. Open Cities with C to find sieges.",16,muted,0,0,95);
+        button({1125,676,281,53},"Hold the walls    /    D",[&]{defend(false);},2);
+        text(1125,766,281,"No credits, ore or orders required.",16,mint);
+        return;
+    }
+    text(1125,275,281,"Enemy strength     "+num(f.attack)+(visible(w,side,threat.from)&&homePride(w.tiles[threat.from])?"   /   Home +1":""),17,paper);
+    text(1125,312,281,"Your defense         "+num(f.defense)+(homePride(t)?"   /   Home +1":""),17,mint,1);
     auto holdChance=[&](Fight attack){
         if(!attack.defense)return 0;
         return 100-min(98,attack.odds+(baseOrder(threat.action)==Delegate?12:0));
@@ -60,11 +73,12 @@ void Client::incoming(){
     if(emptyField(t))button({1125,617,281,51},"Yield empty tiles    /    Free    Y",[&]{yieldFields();},0,
         "Skip other empty fields against this nation for the rest of this turn.");
     button({1125,682,281,51},army?"Defend as is    /    Free    D":"Yield this tile    /    Free    D",[&]{defend(false);},2);
-    text(1125,772,279,emptyField(t)?string("Y also yields other empty tiles attacked by ")+nations[w.active]+" this turn. Cities and units still pause. J lists losses.":"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
+    text(1125,772,279,emptyField(t)?string("Y also yields other empty tiles attacked by ")+nations[w.active]+" this turn. Cities and guards still pause. J lists losses.":"No civic orders or movement required. The enemy turn resumes after combat.",15,muted,0,0,90);
 }
 void Client::defend(bool boost){
     if(panel!=Incoming)return;
     auto& t=w.tiles[threat.to];int side=t.side();auto& c=w.civ[side];
+    if(boost&&wallHolds(t))return;
     if(boost){
         if(t.army){
             if(c.money<10||t.guard>=10)return;
@@ -77,7 +91,8 @@ void Client::defend(bool boost){
     int troopsBefore=t.army;
     auto reason=act(w,threat.action,threat.from,threat.to,threat.kind);
     if(!reason.empty()){toast(reason);return;}
-    defenseResult="Hex "+num(threat.to+1)+(t.side()==side?" held. "+num(troopsBefore-t.army)+" defenders lost.":" fell to "+string(nations[w.active])+".");
+    defenseResult=t.wallHit?cityName(t)+" held. Reinforce on your turn. "+num(wallLayers(t))+" wall layers left.":
+        "Hex "+num(w.hexNumber(threat.to))+(t.side()==side?" held. "+num(troopsBefore-t.army)+" defenders lost.":" fell to "+string(nations[w.active])+".");
     panel=None;runOpponents(true);
 }
 void Client::toggleFortify(){
@@ -91,22 +106,39 @@ void Client::toggleFortify(){
     toast(fixed?"Fortified. "+num(positionDefense(w,t))+" defense here. K releases this group.":"Fortification lifted.");
 }
 void Client::doSpecial(){
-    if(detachment==Gun||detachment==Ranger){
-        if(!w.inside(selection)||w.tiles[selection].side()!=w.active||!deployable(w.tiles[selection],detachment)){
-            toast("Choose a ready archer or artillery unit.");return;
-        }
+    if(!w.inside(selection)){toast("Select a unit first.");return;}
+    const auto& t=w.tiles[selection];
+    if(t.ship==w.active){
+        if(!canSail(t)){toast("Ship already committed.");return;}
+        if(!shipAction(t.vessel)){toast(fleetHint(t));return;}
+        beginAim(PatrolBoat);return;
+    }
+    if(detachment<0||detachment>=Worker){toast("Choose a military type on this tile with [ or ].");return;}
+    if(passiveSkill(detachment)){toast(skillHelp[detachment]);return;}
+    if(targetedSkill(detachment)){
+        if(t.side()!=w.active||!deployable(t,detachment)){toast("Choose a group with moves left.");return;}
+        if(detachment==Rocket&&t.reload){toast("The battery is reloading.");return;}
         beginAim(detachment);return;
     }
-    if(detachment<0||detachment>=Worker){toast("Choose a military type with 1 to 5 first.");return;}
     order(Special,selection,selection);
 }
 
 void Client::veteranPanel(){
     const auto& t=w.tiles[selection];
-    int left=choicesLeft(t);
-    text(230,245,646,"Hex "+num(selection+1)+"    /    "+num(t.army)+" troops    /    Rank "+num(t.veteran)+" of 3",23,paper,1);
-    text(862,245,347,left?num(left)+(left==1?" choice available":" choices available"):t.veteran==3?"Fully trained":"No choices available",19,left?gold:muted,1,2);
-    text(230,286,980,hasGeneral(w,t)?"General in command. All 12 together gain 1 extra attack and defense.":"Win on attack or defense to gain a rank. Occupying an unguarded tile does not count.",18,muted);
+    const int rank=t.veteran,left=choicesLeft(t);
+    string heading="Rank "+num(rank)+" of "+num(maxVeteranRank)+"    /    Hex "+num(w.hexNumber(selection))+"    /    "+num(t.army)+(t.army==1?" troop":" troops");
+    if(hasGeneral(w,t))heading+="    /    General +1 ATK/DEF";
+    text(230,233,762,heading,22,paper,1);
+    text(997,233,211,left?num(left)+(left==1?" trait to choose":" traits to choose"):rank>=3?"All traits trained":"No choices available",19,left?gold:muted,1,2);
+    const float step=984.f/maxVeteranRank;
+    for(int n=1;n<=maxVeteranRank;++n)
+        box({230+step*(n-1),260,step-6,8},rank>=n?mint:ed);
+    string bonuses="Rank bonus    "+sign(veteranPercent(rank))+"% attack and defense";
+    if(veteranAttack(rank))bonuses+="    /    "+sign(veteranAttack(rank))+" attack";
+    if(veteranDefense(rank))bonuses+="    /    "+sign(veteranDefense(rank))+" defense";
+    text(230,295,678,bonuses,18,mint,1);
+    text(910,295,298,rank==maxVeteranRank?"Maximum rank":
+        "Next rank    "+sign(veteranPercent(rank+1)-veteranPercent(rank))+" percentage points",17,muted,1,2);
     const char* names[]={"Vanguard","Bulwark","Field medics"};
     const char* perks[]={"+20% attack","+20% defense","Recover 1 in 4 losses"};
     const char* notes[]={"Hit harder when starting a battle. Even a single soldier gains at least 1 attack.",
@@ -125,6 +157,17 @@ void Client::veteranPanel(){
             if(!why.empty())toast(why);
         }):Fn{},chosen?2:1);
     }
-    text(230,674,975,"Training is permanent and costs no orders or movement. Split groups keep their training.",18,paper,1);
-    text(230,706,969,"Merging averages ranks by troop count. The larger group keeps its choices up to the new rank. In a tie, the troops already there keep theirs.",17,muted,0,0,68);
+    constexpr int milestones[]={5,7,10};
+    const char* rewards[]={"+1 attack","+1 defense","+1 attack and defense"};
+    for(int k=0;k<3;++k){
+        const float x=230.f+332*k;
+        const int remaining=milestones[k]-rank;
+        const bool earned=remaining<=0;
+        text(x,651,314,"Rank "+num(milestones[k])+"    /    "+rewards[k],17,earned?mint:paper,1);
+        text(x,677,314,earned?"Earned":"Automatic in "+num(remaining)+(remaining==1?" win":" wins"),15,earned?mint:muted);
+    }
+    line(230,702,1208,702);
+    text(230,727,978,rank==maxVeteranRank?"Further wins grant no more ranks or traits. You can still spend any unused choices.":
+        "Win a contested battle on attack or defense to advance. Ranks 1 to 3 each unlock one free trait.",17,paper,1);
+    text(230,749,978,"Splits keep training. Merges average ranks by troop count. The larger group keeps its traits up to the new rank. The resident group wins ties.",16,muted,0,0,48);
 }

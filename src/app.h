@@ -523,7 +523,8 @@ struct App {
     Reach selectionReach(V target,float radius=0,vector<Approach>* approaches=nullptr);
     int hoverBeacon()const;
     vector<Entity*> producers();
-    Entity* pick(V m,bool own);
+    Entity* pick(V m,bool own,int followSide=-1);
+    void followLeader();
     bool chosen(int i) const{return std::find(selected.begin(),selected.end(),i)!=selected.end();}
     void reset(MatchMode mode,bool training=false,const MatchRules* fixedRules=nullptr);
     void advance(float seconds);

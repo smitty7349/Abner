@@ -14,6 +14,19 @@ namespace fs=std::filesystem;
 
 namespace {
 constexpr int home=starts[0],other=starts[1];
+// Independent planar reference for the original movement and picking cases.
+int distance(int a,int b){
+    int dz=a/Cols-b/Cols,dx=a%Cols-b%Cols-a/Cols/2+b/Cols/2;
+    return (abs(dx)+abs(dz)+abs(dx+dz))/2;
+}
+std::vector<int> nearTiles(int i){
+    std::vector<int> r;r.reserve(6);
+    for(int y=std::max(i/Cols-1,0);y<=std::min(Rows-1,i/Cols+1);++y)
+        for(int x=std::max(i%Cols-1,0);x<=std::min(Cols-1,i%Cols+1);++x)
+            if(distance(i,y*Cols+x)==1)r.push_back(y*Cols+x);
+    return r;
+}
+
 World opening(int players=2,bool teams=false){
     World w;
     start(w,51703,0,players,players,teams,1);
@@ -111,10 +124,10 @@ void openMarches(){
     assert(act(w,March,field,home,Tank).empty()&&city.army==4&&troops(city,Tank)==1);
     assert(!edge.army&&!edge.veteran&&troops(edge,Tank)==0);
 
-    // An unprotected capital has no defensive roll, even behind walls.
+    // A breached, unguarded capital has no defensive roll.
     w=opening();
     auto& unguarded=w.tiles[home];auto& raider=w.tiles[field];
-    unguarded.army=0;unguarded.specialists={};unguarded.built=1<<Fort;
+    unguarded.army=0;unguarded.specialists={};unguarded.built=1<<Fort;unguarded.wallLoss=1;
     unguarded.workers=1; // A capture must not replenish the founding crew.
     raider.owner=1;raider.seen|=34;unguarded.seen|=34;raider.veteran=1;w.active=1;
     auto rng=w.rng;
@@ -656,6 +669,24 @@ void researchQueues(){
     assert(last.knows(Stars)&&validResearch(last)&&researchSize(last)==0&&last.research==-1);
 }
 void roadNetwork(){
+    // Bare dunes pay no credits for staffing. Both improvements keep
+    // producing when the builder returns to the city.
+    for(bool roadFirst:{false,true}){
+        auto w=opening();
+        auto& plot=w.tiles[home+1];
+        plot={};plot.terrain=3;plot.owner=0;plot.seen=17;plot.district=home;
+        auto before=income(w,0);
+        int cash=w.civ[0].money;
+        plot.workers=1;
+        assert(output(w,home+1).money==0&&output(w,home+1).ore==0);
+        order(w,Improve,home+1,roadFirst?Road:Quarry);
+        order(w,Improve,home+1,roadFirst?Quarry:Road);
+        assert(w.civ[0].money==cash-16&&plot.builds[0]==2);
+        order(w,MoveWorker,home+1,home);
+        auto after=income(w,0);
+        assert(!plot.workers&&plot.road()&&plot.improvement==Quarry);
+        assert(after.money==before.money+2&&after.ore==before.ore+2);
+    }
     for(int k:{Crops,Quarry,Sawmill})for(bool roadFirst:{false,true}){
         auto w=opening();
         auto& field=w.tiles[home+1];field.terrain=k==Crops?0:k==Quarry?2:1;
@@ -861,21 +892,28 @@ void terrainBenefits(){
         a={};a.camp=s;a.army=2;
         b={};b.owner=1-s;b.army=2;
         auto duel=[&]{return forecast(w,from,to);};
-        assert(duel().attack==6&&duel().defense==8);
+        assert(duel().attack==6&&duel().defense==9);
+        const auto fromCamp=duel();
+        a.owner=s;a.camp=-1;
+        assert(duel().attack==7&&duel().defense==9&&duel().odds>fromCamp.odds);
+        b.owner=-1;b.camp=1-s;
+        assert(duel().attack==7&&duel().defense==8);
+        a.owner=-1;a.camp=s;b.owner=1-s;b.camp=-1;
         b.terrain=3;assert(duel().attack==6);
         a.terrain=3;b.terrain=1;
         assert(fieldAttack(w,a)==8&&duel().attack==8);
-        assert(fieldDefense(w,b)==8&&positionDefense(w,b)==10&&duel().defense==10);
+        assert(fieldDefense(w,b)==9&&positionDefense(w,b)==11&&duel().defense==11);
         b.terrain=2;
-        assert(positionDefense(w,b)==11&&duel().defense==11);
+        assert(positionDefense(w,b)==12&&duel().defense==12);
         b.terrain=5;
-        assert(duel().defense==9);
+        assert(duel().defense==10);
         w.active=1-s;assert(fortifyGroup(w,to,-1));w.active=s;
-        assert(positionDefense(w,b)==13&&duel().defense==13);
+        assert(positionDefense(w,b)==14&&duel().defense==14);
         b.pop=2;b.built=1<<Fort;
-        assert(positionDefense(w,b)==19&&duel().defense==19);
+        assert(positionDefense(w,b)==20&&duel().defense==20);
         b.army=b.fortified=0;
-        assert(!positionDefense(w,b)&&!duel().defense);
+        b.workers=b.settlers=1;
+        assert(!homePride(b)&&!positionDefense(w,b)&&!duel().defense);
     }
 
     // A worker can remain in camp, but the extra ring of sight goes away
@@ -1033,11 +1071,15 @@ void armyProgression(){
         for(int k=0;k<Worker;++k)assert(batch(teams,s,k)==(k==Infantry?2:1));
         for(int i:nearTiles(teams.home(s)))assert(teams.tiles[i].owner==s&&teams.tiles[i].army==1);
     }
-    constexpr int attacks[]={3,3,4,8,4},defenses[]={4,2,3,6,2};
+    constexpr int attacks[]={3,3,4,8,4,3,5,2,1,4,2,5,3,2,4,1,4,3,1,9};
+    constexpr int defenses[]={4,2,3,6,2,4,3,5,1,4,3,4,3,3,3,2,3,2,3,6};
+    static_assert(std::size(attacks)==Worker&&std::size(defenses)==Worker);
     for(int k=Infantry;k<Worker;++k){
         Tile t;t.owner=0;t.army=1;
         if(k!=Infantry)t.specialists[k-1]=1;
         assert(unitAttack[k]==attacks[k]&&unitDefense[k]==defenses[k]);
+        assert(fieldAttack(teams,t)==attacks[k]+1&&fieldDefense(teams,t)==defenses[k]+1);
+        t.owner=-1;t.camp=0;
         assert(fieldAttack(teams,t)==attacks[k]&&fieldDefense(teams,t)==defenses[k]);
     }
 
@@ -1069,12 +1111,12 @@ void armyProgression(){
     // Exactly twelve troops under a fully trained command get one extra
     // point after technology modifiers. A detachment loses the bonus.
     city.army=12;city.specialists={};
-    assert(hasGeneral(w,city)&&fieldAttack(w,city)==51&&fieldDefense(w,city)==59);
+    assert(hasGeneral(w,city)&&fieldAttack(w,city)==52&&fieldDefense(w,city)==60);
     auto& enemy=w.tiles[home+1];enemy.owner=1;enemy.terrain=0;
-    assert(forecast(w,home,home+1).attack==51);
-    assert(forecast(w,home,home+1,-1,true).attack==46);
+    assert(forecast(w,home,home+1).attack==52);
+    assert(forecast(w,home,home+1,-1,true).attack==47);
     city.army=11;
-    assert(!hasGeneral(w,city)&&fieldAttack(w,city)==46&&fieldDefense(w,city)==53);
+    assert(!hasGeneral(w,city)&&fieldAttack(w,city)==47&&fieldDefense(w,city)==54);
     city.army=0;city.seen|=34;w.active=1;
     order(w,Assault,home+1,home);
     assert(city.owner==1&&!city.has(WarCollege)&&!w.civ[1].officers&&armyLimit(w,1)==3);
@@ -1137,9 +1179,9 @@ void armyCapacity(){
     auto legacy=opening();
     auto& a=legacy.tiles[home];auto& b=legacy.tiles[field];
     a.army=10;a.specialists={};b.owner=1;b.army=12;b.terrain=0;
-    assert(!hasGeneral(legacy,b)&&fieldAttack(legacy,a)==9&&fieldDefense(legacy,b)==12);
+    assert(!hasGeneral(legacy,b)&&fieldAttack(legacy,a)==10&&fieldDefense(legacy,b)==13);
     auto f=forecast(legacy,home,field);
-    assert(f.attack==9&&f.defense==12);
+    assert(f.attack==10&&f.defense==13);
     auto defeat=legacy;
     battleResult(defeat,f,false,0,0);
     assert(defeat.tiles[home].army==7&&readyCount(defeat.tiles[home])==7);
@@ -1147,12 +1189,14 @@ void armyCapacity(){
     battleResult(legacy,f,true,100,100);
     assert(a.army==7&&readyCount(a)==7&&b.army==3&&b.owner==0&&!readyCount(b));
 }
+#include "globe_test.inl"
 void fieldArmies(){
-    for(int size:{1,2})for(int climate=0;climate<3;++climate)for(int seed=1;seed<=80;++seed){
+    globeTests();
+    for(int size=1;size<MapSizes;++size)for(int climate=0;climate<3;++climate)for(int seed=1;seed<=80;++seed){
         World w;start(w,seed,climate,4,1,false,1,size);
         assert(w.cols==widths[size]&&w.rows==heights[size]);
         std::vector<int> visit{w.home(0)};bool seen[N]{};seen[visit[0]]=true;
-        for(size_t n=0;n<visit.size();++n)for(int i:nearTiles(visit[n]))
+        for(size_t n=0;n<visit.size();++n)for(int i:w.nearTiles(visit[n]))
             if(!seen[i]&&w.tiles[i].terrain!=6){visit.push_back(i);seen[i]=true;}
         for(int i=0;i<N;++i){
             auto& t=w.tiles[i];assert(seen[i]==(t.terrain!=6));
@@ -1163,10 +1207,24 @@ void fieldArmies(){
             assert(seen[h]&&land(w,side)==7&&capital(w,side)==h&&t.workers==2);
             assert(t.army==3&&troops(t,Infantry)==1&&troops(t,Scout)==1&&troops(t,Ranger)==1);
             bool iron=false,grain=false,coast=false;
-            for(int j:nearTiles(h)){
+            for(int j:w.nearTiles(h)){
                 iron|=w.tiles[j].resource==2;grain|=w.tiles[j].resource==1;coast|=w.tiles[j].terrain==4;
             }
             assert(iron&&grain&&coast);
+        }
+        if(w.wraps()){
+            std::vector<int> ocean{0};
+            assert(!seen[0]);seen[0]=true;
+            for(size_t k=0;k<ocean.size();++k)for(int next:w.nearTiles(ocean[k])){
+                if(!seen[next]){seen[next]=true;ocean.push_back(next);}
+            }
+            assert(ocean.size()+visit.size()==size_t(w.cols*w.rows));
+            bool bridge=false;
+            for(int y=0;y<w.rows;++y)
+                bridge|=w.tiles[w.index(-1,y)].terrain!=6&&w.tiles[w.index(0,y)].terrain!=6;
+            assert(bridge);
+            for(int x=0;x<w.cols;++x)assert(w.tiles[x].terrain==6&&w.tiles[w.index(x,w.rows-1)].terrain==6);
+            for(int side=0;side<Players;++side)assert(w.tiles[w.home(side)+(side<2?-2:2)].terrain==6);
         }
         if(seed==1){
             World race=w;
@@ -1205,6 +1263,10 @@ void fieldArmies(){
     trainOfficers(w);
     for(int k=0;k<Units;++k){
         World game=w;auto& a=game.tiles[home];int before=troops(a,k),n=batch(game,0,k);
+        if(k>=Spear&&k<Worker){
+            game.civ[0].tech=(1<<TechCount)-1;game.civ[0].research=-1;game.civ[0].money=2000;
+            for(auto& line:buildingLines)for(int building:line)a.built|=buildingBit(building);
+        }
         order(game,Build,home,training[k]);assert(troops(a,k)==before);
         for(int round=0;round<20&&a.project;++round){advance(game);advance(game);}
         assert(!a.project&&troops(a,k)==before+n&&game.civ[0].stage==0);
@@ -1270,7 +1332,7 @@ void fieldArmies(){
     trainOfficers(game);trainOfficers(game,1);
     left.army=11;left.specialists={2,2,2,2};right.army=10;right.specialists={2,2,2,2};
     battleResult(game,forecast(game,home,field,-1,true),false,50,50);
-    for(int k=Scout;k<Worker;++k)assert(troops(left,k)==1&&troops(right,k)==1);
+    for(int k=Scout;k<Worker;++k)assert(troops(left,k)==(k<=Gun)&&troops(right,k)==(k<=Gun));
     assert(left.army==6&&right.army==5&&readyCount(left)==1&&readyCount(left,Infantry)==1);
     Tile one=left;one.army=1;one.specialists={};
     assert(forecast(game,home,field).attack==fieldAttack(game,one));
@@ -1291,6 +1353,7 @@ void relations(){
     w.civ[1].tech|=1<<Philosophy;
     order(w,Peace,0);assert(q.offer==2&&!q.peace);
     advance(w);order(w,Peace,1);
+    assert(w.links[1][0].brokered&&!w.links[0][1].brokered);
     assert(p.peace==8&&q.peace==8&&!q.offer);
     blocked(w,Sanction,1);
     int cash=w.civ[1].money;
@@ -1370,7 +1433,7 @@ void veteranRewards(){
     // Attackers lose seven, defenders lose five. Each side saves two.
     battleResult(retreat,forecast(retreat,home,field),false,40,60);
     assert(a.army==6&&a.traits==4&&!readyCount(a));
-    assert(b.army==5&&b.veteran==3&&b.traits==4);
+    assert(b.army==5&&b.veteran==4&&b.traits==4);
 
     // Splitting preserves training on both sides of the split.
     auto split=opening();
@@ -1516,7 +1579,7 @@ void battles(){
     front(w);
     auto& a=w.tiles[home];auto& b=w.tiles[home+1];
     Fight f=forecast(w,home,home+1);
-    assert(f.attack==46&&f.defense==42&&f.odds==54);
+    assert(f.attack==47&&f.defense==43&&f.odds==54);
     b.built=1<<Fort;
     assert(forecast(w,home,home+1).odds<f.odds);
     b.built=0;
@@ -1600,39 +1663,88 @@ void settlements(World& w,int count){
     }
     assert(towns(w,0)==count);
 }
+// End-of-turn goals use actual yields. Fixtures set up productive districts,
+// then exercise advance() and normal player orders to decide the result.
+void productiveCities(World& w,int side){
+    int placed=0;
+    for(int i=0;i<w.endIndex()&&placed<prosperityCities(w)+12;++i){
+        auto& t=w.tiles[i];
+        if(!w.inside(i)||t.terrain==6||t.side()>=0||t.pop||originalCapital(w,i))continue;
+        t={};t.owner=side;t.pop=5;t.loyalty=90;
+        for(int p:{Farm,House,Market,Bank,ExchangeHall,Temple,Cathedral,Monument})
+            t.built|=buildingBit(p);
+        ++placed;
+    }
+}
+void markTerritory(World& w,int s){
+    int n=0;
+    for(int i=0;i<w.endIndex()&&n<influenceTarget(w);++i){
+        auto& t=w.tiles[i];
+        if(w.inside(i)&&t.side()<0&&!t.pop&&!originalCapital(w,i)&&t.terrain!=6){
+            t.owner=s;t.cultural=true;++n;
+        }
+    }
+    assert(n==influenceTarget(w));
+}
 void victories(){
     {
-        World w=opening();settlements(w,prosperityCities(w));
-        w.civ[0].money=prosperityCredits(w);
-        assert(goal(w,0,Wealth)<100);
-        int banks=0;
-        for(auto& t:w.tiles)if(t.pop&&t.owner==0&&banks++<prosperityBanks(w))t.built=buildingBit(Market)|buildingBit(Bank);
-        assert(goal(w,0,Wealth)==100);
-        --w.civ[0].money;
-        assert(goal(w,0,Wealth)<100);
-        advance(w);ended(w,0,Wealth);
-    }
-    {
-        World w=opening();settlements(w,4);
-        for(auto& t:w.tiles)if(t.owner==0&&t.pop)t.built=1<<School;
-        auto& c=w.civ[0];
+        auto w=opening();auto& c=w.civ[0];
+        c.money=c.culture=c.favor=50000;
+        settlements(w,4);
+        for(auto& t:w.tiles)if(t.owner==0&&t.pop)t.built=buildingBit(School)|buildingBit(Market)|buildingBit(Bank);
         c.tech=1<<Fusion;
         blocked(w,Research,Stars);
         c.tech|=1<<Rocketry;
         order(w,Research,Stars);c.studied=techs[Stars].cost-1;
-        advance(w);ended(w,0,Science);
+        advance(w);
+        assert(c.knows(Stars)&&w.winner<0&&goal(w,0,Science)==0&&leadingGoal(w,0)!=Science);
+        assert(!c.prosperityTurns&&!c.influenceTurns&&!c.concordTurns);
+        c.tech=(1<<TechCount)-1;
+        advance(w);advance(w);
+        assert(w.winner<0&&goal(w,0,Legacy)==0&&raceAlert(w,1).side<0);
     }
     {
-        World w=opening();w.civ[0].culture=cultureTarget(w)-1;
-        advance(w);ended(w,0,Culture);
+        auto w=opening();auto& c=w.civ[0];
+        productiveCities(w,0);markTerritory(w,0);
+        order(w,Workforce,home,1);assert(!c.prosperityTurns&&!c.influenceTurns);
+        advance(w);assert(c.prosperityTurns==1&&c.influenceTurns==1);
+        advance(w);
+        for(auto& t:w.tiles)if(t.owner==0){t.loyalty=35;t.cultural=false;}
+        advance(w);assert(!c.prosperityTurns&&!c.influenceTurns&&w.winner<0);
     }
     {
-        World w=opening(3);
-        w.civ[0].favor=favorTarget(w)-1;
-        for(int j=1;j<=2;++j){
-            auto& p=w.links[0][j];p.peace=2;p.trade=2;w.links[j][0]=p;
+        auto w=opening();auto& c=w.civ[0];c.culture=50;
+        for(int i:{home+2,home+3}){
+            w.tiles[i]={};w.tiles[i].seen=17;
+            order(w,i==home+2?InfluenceLand:BuyLand,i);
+            assert(influencedTiles(w,0)==1);
         }
-        advance(w);ended(w,0,Council);
+        auto& field=w.tiles[home+1];field.owner=1;field.army=0;field.specialists={};
+        w.tiles[home].built=buildingBit(Temple);
+        order(w,Convert,home,home+1);assert(!field.cultural);
+        order(w,Convert,home,home+1);assert(field.cultural&&influencedTiles(w,0)==2);
+        advance(w);
+        auto& enemy=w.tiles[home+2];enemy.owner=1;enemy.cultural=false;enemy.army=3;enemy.district=-1;
+        field.army=0;field.specialists={};
+        sight(w);order(w,Assault,home+2,home+1);
+        assert(field.owner==1&&!field.cultural&&!influencedTiles(w,1));
+    }
+    {
+        auto w=opening(4);auto& c=w.civ[0];c.favor=5000;
+        for(int j:{1,2}){
+            auto& p=w.links[0][j];p.peace=p.trade=p.open=6;w.links[j][0]=p;
+        }
+        assert(!leadsPact(w,0));
+        advance(w);assert(c.concordTurns==0);
+        for(int i=0;i<3;++i)advance(w);
+        w.links[0][1].brokered=true;
+        w.links[0][3].war=w.links[3][0].war=true;
+        advance(w);assert(!c.concordTurns);
+        for(int i=0;i<3;++i)advance(w);
+        w.links[0][3]=w.links[3][0]={};advance(w);assert(c.concordTurns==1);
+        for(int i=0;i<3;++i)advance(w);
+        w.links[0][2].open=w.links[2][0].open=0;
+        advance(w);assert(c.concordTurns==1);
     }
     {
         World w=opening();auto& c=w.civ[0];
@@ -1641,19 +1753,28 @@ void victories(){
         for(int id=Station;id<=Colony;++id){
             if(id==Colony){
                 c.ore=39;blocked(w,Build,home,Colony);
-                c.ore=40;order(w,Build,home,Colony);assert(c.ore==0);
+                c.ore=40;order(w,Build,home,id);assert(c.ore==0);
                 order(w,Build,home,Farm);assert(c.ore==40);
             }
             order(w,Build,home,id);order(w,Rush,home);
-            assert(c.stage==id-Station+1);
+            assert(c.stage==id-Station+1&&w.winner<0);
         }
-        ended(w,0,Space);
+        advance(w);assert(c.voyage==1);advance(w);
+        settlements(w,2);
+        w.tiles[home].owner=1;w.tiles[other].owner=0;
+        advance(w);assert(c.voyage==1);advance(w);
+        w.tiles[home].owner=0;w.tiles[other].owner=1;c.tech|=1<<Stars;
+        advance(w);assert(c.voyage==3);advance(w);
+        advance(w);assert(c.voyage==5&&w.winner<0);advance(w);
+        advance(w);ended(w,0,Space);
     }
     {
         World w=opening(4,true);
         w.round=Limit;w.active=3;
-        w.civ[1].culture=1000;w.civ[0].culture=1000;w.civ[3].culture=1100;
-        advance(w);ended(w,0,Legacy);
+        w.civ[1].culture=1000;w.civ[0].money=30000;w.civ[3].tech=(1<<TechCount)-1;
+        advance(w);assert(w.winner==w.players&&w.ending==Draw);
+        advance(w);assert(w.round==Limit&&w.ending==Draw);
+        blocked(w,Build,home,Fort);
     }
 }
 
@@ -1968,7 +2089,7 @@ void persistence(){
     assert(load(copy,one.wstring())&&save(copy,two.wstring())&&bytes(two)==pristine);
     // A matching save checksum still requires a valid late tile record.
     World bad=source;
-    bad.tiles.back().owner=bad.players;
+    bad.tiles[(bad.rows-1)*Cols+bad.cols-1].owner=bad.players;
     assert(save(bad,one.wstring()));
     for(const auto& blob:{bytes(one),pristine.substr(0,pristine.size()-5),pristine+"!",std::string("EMPIRES-0\n"),std::string(384*1024+1,'x')}){
         std::ofstream(one,std::ios::binary)<<blob;
@@ -1991,30 +2112,56 @@ void persistence(){
 #include "borders_test.inl"
 #include "storage7_test.inl"
 #include "storage8_test.inl"
+#include "storage12_test.inl"
+#include "storage13_test.inl"
+#include "storage14_test.inl"
+#include "origins_test.inl"
+#include "contact_test.inl"
+#include "siege_test.inl"
 #include "disaster_test.inl"
 #include "graduate_test.inl"
 #include "naval_test.inl"
+#include "naval12_test.inl"
 #include "ranged_test.inl"
 #include "sorties_test.inl"
+#include "air12_test.inl"
 #include "tiers_test.inl"
+#include "roster_test.inl"
 #include "worker_coverage_test.inl"
+#include "desert_test.inl"
 #include "supply_test.inl"
+#include "trade_access_test.inl"
 #include "settlement.inl"
 #include "settlement_test.inl"
 int main(int argc,char** argv){
+    if(argc>1&&std::string(argv[1])=="--roster-saves"){
+        campaignSaveChecks(argc,argv);
+        return 0;
+    }
     tacticsChecks();
     explorationTests();
     raceTests();
     borderTests();
     storage7Tests();
     storage8Tests();
+    storage12Tests();
+    storage13Tests();
+    storage14Tests();
+    originsTests();
+    contactTests();
+    siegeTests();eliteTests();mobilizationTests();
     disasterTests();
     graduateTests();
     navalTests();
+    naval12Tests();
     rangedTests();
     sortieTests();
+    air12Tests();
     tierTests();
+    tradeAccessTests();
+    rosterTests();
     workerCoverageTests();
+    desertTests();
     if(argc>=8){
         World imported;
         assert(load(imported,fs::path(argv[7]).wstring()));
@@ -2110,5 +2257,5 @@ int main(int argc,char** argv){
         assert(game.tiles[home+2].owner==-1&&game.tiles[home+2].side()==0&&game.civ[0].money==money);
     }
     openMarches();unitTurns();fortifiedGroups();workerTurns();workerAutomation();groupOrders();neutralGround();cityQueues();researchQueues();roadNetwork();maps();armyProgression();armyCapacity();fieldArmies();settlers();coastalWorks();terrainBenefits();expansion();cities();relations();veteranRewards();wartimeDiplomacy();battles();victories();persistence();
-    std::cout<<"Passed 720 worlds, individual moves and holds, automatic workers, improvements, production, military academies and limits, mixed formations, counters, orders, research, diplomacy, tactical outcomes, seven endings and save recovery.\n";
+    std::cout<<"Passed 1200 worlds, individual moves and holds, automatic workers, improvements, production, military academies and limits, mixed formations, counters, orders, research, diplomacy, tactical outcomes, five victories, round-limit draws and save recovery.\n";
 }

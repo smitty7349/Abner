@@ -4,6 +4,42 @@
 #include "living_sim.h"
 
 namespace riven {
+// A friendly mobile focus persists after arrival. Pickup and deck reservations
+// also carry an allied ID but must never count as escort orders.
+Entity* Game::following(const Entity& unit){
+    if(unit.escort)return get(unit.partner);
+    if(!unit.mobile()||unit.orders.empty()||unit.boarding()||unit.inbound())return nullptr;
+    auto* leader=get(unit.orders.front().focus);
+    return leader&&leader->side==unit.side&&leader->mobile()?leader:nullptr;
+}
+bool Game::followLoop(Entity& leader,const vector<int>& ids){
+    size_t remaining=all.size();
+    for(auto* u=following(leader);u;u=following(*u)){
+        if(!remaining--||std::find(ids.begin(),ids.end(),u->id)!=ids.end())return true;
+    }
+    return false;
+}
+BatchResult Game::followGroup(int side,int leaderId,const vector<int>& ids){
+    if(winner>=0)return {0,"Battle complete"};
+    auto* leader=get(leaderId);
+    if(!leader||leader->side!=side||!leader->mobile()||!leader->up()||leader->reboot)
+        return {0,"Choose your own active mobile leader"};
+    if(followLoop(*leader,ids))return {0,"That would create a follow loop"};
+    int count=0;
+    for(int id:ids){
+        auto* e=get(id);
+        if(!e||e==leader||e->side!=side||!e->mobile()||!e->up()||e->reboot||
+           e->disabledUntil>ticks||e->loading||e->boarding()||e->inbound())continue;
+        // Bypass click-to-board, landing and rally shortcuts. The native focus
+        // tracks the leader and snaps to each follower's legal terrain.
+        if(command(*e,leader->p,false,leaderId)){
+            takeCommand(*this,*e);
+            ++count;
+        }
+    }
+    if(!count)return {0,"Select available followers besides the leader"};
+    return {count,{}};
+}
 string Game::pairUnits(Entity& lead,Entity& escort){
     if(lead.id==escort.id||lead.side!=escort.side)return "Select two different allied units";
     for(auto* unit:{&lead,&escort}){

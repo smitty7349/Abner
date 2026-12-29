@@ -1,33 +1,41 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "world.h"
+#ifdef _WIN32
 #include "atlas.h"
+#include <wrl/client.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <utility>
-#include <wrl/client.h>
 
 namespace empire {
 namespace {
+#ifdef _WIN32
 constexpr float wide=1.732050807568877f;
 using Point=D2D1_POINT_2F;
+#endif
 constexpr int indexOf(int col,int row){
     return col>=0&&col<Cols&&row>=0&&row<Rows ? row*Cols+col : -1;
 }
 // The edge numbered zero starts at the north vertex, then clockwise.
-constexpr int neighbor(int i,int edge){
+int neighbor(const World& w,int i,int edge){
     constexpr int x[]={0,1,0,-1,-1,-1},y[]={-1,0,1,1,0,-1};
-    return indexOf(i%Cols+x[edge]+((i/Cols)&1)*(y[edge]!=0),i/Cols+y[edge]);
+    return w.index(i%Cols+x[edge]+((i/Cols)&1)*(y[edge]!=0),i/Cols+y[edge]);
 }
 uint32_t hash32(uint32_t a){
     a^=a>>16; a*=0x7feb352du; a^=a>>15; a*=0x846ca68bu; return a^(a>>16);
 }
 float lerp(float a,float b,float t){return a+(b-a)*t;}
-float noise(int x,int y,int span,uint32_t seed){
+float noise(int x,int y,int span,uint32_t seed,int period=0){
     int cx=x/span,cy=y/span;
     float u=float(x%span)/span,v=float(y%span)/span;
     u*=u*(3-2*u); v*=v*(3-2*v);
-    auto sample=[&](int a,int b){return float(hash32(seed+uint32_t(a+b*65537))&65535)/32768-1;};
+    auto sample=[&](int a,int b){
+        if(period)a%=period/span;
+        return float(hash32(seed+uint32_t(a+b*65537))&65535)/32768-1;
+    };
     return lerp(lerp(sample(cx,cy),sample(cx+1,cy),u),lerp(sample(cx,cy+1),sample(cx+1,cy+1),u),v);
 }
 struct Dice {
@@ -36,80 +44,218 @@ struct Dice {
     float unit(){return roll(65536)*(1.f/65536);}
     float vary(float s){return (2*unit()-1)*s;}
 };
+
+// Reserve four separated starting regions before carving their paths to the
+// interior and inlets to the sea. Shuffle all four even with two players, so
+// picking a nation never selects a location, coastline or neighboring rival.
+void placeCapitals(World& w){
+    Dice sites{uint32_t(w.seed)^0x6915b323u};
+    // The polar strait can meander six hexes either side of its meridian.
+    const int edge=w.wraps()?w.cols/8+8:std::max(2,w.cols/10);
+    const int pole=std::max(2,w.rows/7);
+    const int innerX=w.cols/2-std::max(3,w.rows/4);
+    const int innerY=w.rows/2-std::max(3,pole);
+    for(int n=0;n<Players;++n){
+        const int x=edge+sites.roll(innerX-edge+1);
+        const int y=pole+sites.roll(innerY-pole+1);
+        w.origins[n]=w.index(n&1?w.cols-1-x:x,n&2?w.rows-1-y:y);
+    }
+    for(int n=Players;n>1;--n)std::swap(w.origins[n-1],w.origins[sites.roll(n)]);
+}
+
+// Use an independent stream after placing the starting regions. The same
+// world seed keeps its terrain, grain, iron and other existing resources.
+void desertSites(World& w){
+    Dice dice{uint32_t(w.seed)^0x56d2b1a9u};
+    std::vector<int> sites;
+    for(int i=0;i<N;++i){
+        const auto& t=w.tiles[i];
+        if(!w.inside(i)||t.terrain!=3||t.resource)continue;
+        bool starting=false;
+        for(int side=0;side<Players;++side)starting|=w.distance(i,w.home(side))<=1;
+        if(!starting)sites.push_back(i);
+    }
+    const int count=int(sites.size());
+    for(int n=count;n>1;--n)std::swap(sites[n-1],sites[dice.roll(n)]);
+    const int target=std::max(1,(count*15+50)/100)*2;
+    int placed=0,first=dice.roll(2);
+    // Leave space between discoveries where possible. On a tiny patch,
+    // let two neighboring dunes hold the only gold and oasis on the map.
+    for(int pass=0;pass<2;++pass)for(int i:sites){
+        if(placed>=target)return;
+        if(w.tiles[i].resource)continue;
+        if(pass==0){
+            bool adjacent=false;
+            for(int e=0;e<6;++e){
+                int n=neighbor(w,i,e);
+                if(n>=0&&w.tiles[n].resource>=DuneGold)adjacent=true;
+            }
+            if(adjacent)continue;
+        }
+        w.tiles[i].resource=(placed+first)%2?DuneGold:DuneOasis;
+        ++placed;
+    }
+}
+}
+#ifdef _WIN32
+float adjacentX(const World& w,float r,float from,float to){
+    if(!w.wraps())return to;
+    float span=r*wide*w.cols;
+    return to+std::round((from-to)/span)*span;
 }
 Point center(const Camera& cam,int i){
-    return {cam.x+cam.r*wide*(i%Cols+.5f*((i/Cols)&1)),cam.y+cam.r*(1.5f*(i/Cols))};
+    float x=cam.x+cam.r*wide*(i%Cols+.5f*((i/Cols)&1));
+    if(cam.period){
+        float span=cam.period*wide*cam.r;
+        x+=std::round((cam.pivot-x)/span)*span;
+    }
+    return {x,cam.y+cam.r*(1.5f*(i/Cols))};
 }
 int pick(const Camera& cam,float x,float y){
     if(!(cam.r>0))return -1;
     const int row=int(std::floor((y-cam.y)/(1.5f*cam.r)+.5f));
     for(int j=row-1;j<=row+1;++j){
         int col=int(std::floor((x-cam.x)/(wide*cam.r)-.5f*(j&1)+.5f));
-        int i=indexOf(col,j);
+        int i=indexOf(cam.period?(col%cam.period+cam.period)%cam.period:col,j);
         if(i<0)continue;
-        Point p=center(cam,i);
+        Point p={cam.x+wide*cam.r*(col+.5f*(j&1)),cam.y+1.5f*cam.r*j};
         float dx=std::abs(x-p.x);
         if(2*dx<=wide*cam.r&&std::abs(y-p.y)+dx/wide<=cam.r)return i;
     }
     return -1;
 }
 
+#endif
+
 void generate(World& w){
     // Generate broad climates first. A network of starting regions and a
     // central saddle always connects the capitals even in the wettest seed.
+    if(w.uncharted)placeCapitals(w);
     Dice rng{uint32_t(w.seed)};
     bool solid[N]{},reachable[N]{};
     int height[N]{},humidity[N]{};
     // Skip stride padding in the RNG stream so Classic worlds reproduce 1.0.
     const bool expanded=w.cols>widths[0];
+    const int period=w.wraps()?w.cols:0;
+    std::vector<int> elevation(period?w.endIndex():0);
+    int totalElevation=0;
     for(int i=0;i<N;++i)if(w.inside(i)){
         height[i]=rng.roll(200)-100;
         humidity[i]=rng.roll(200)-100;
     }
     for(int i=0;i<N;++i)if(w.inside(i)){
         int x=i%Cols,y=i/Cols;
-        int rim=std::min({x,w.cols-1-x,y,w.rows-1-y});
+        int rim=std::min(y,w.rows-1-y);
+        if(!period)rim=std::min({rim,x,w.cols-1-x});
         int level=height[i]*2;
         for(int e=0;e<6;++e){
-            int n=neighbor(i,e);
+            int n=neighbor(w,i,e);
             if(n>=0)level+=height[n];
         }
-        // A second frequency cuts bays and inland seas into the larger maps.
+        // Grand and Epic share elevation samples on either side of the date line.
+        // Broad regions are broken up by a finer layer of coves and headlands.
+        if(period){
+            elevation[i]=level/2+int(390*noise(x,y,12,w.seed^0x715fu,period)
+                                    +185*noise(x,y,4,w.seed^0x1237u,period))
+                                    +std::min(195,rim*136-218);
+            totalElevation+=elevation[i];
+            continue;
+        }
         if(expanded)level+=int(330*noise(x,y,5,w.seed^0x715fu))-50;
         solid[i]=rim>0 && level+std::min(195,rim*136-218)+(w.climate==1?42:0)>0;
     }
+    if(period){
+        // Adjust sea level to the seed rather than stranding the capitals
+        // on narrow causeways. Leave room to expand around all four seats.
+        int seaLevel=totalElevation/(w.cols*w.rows)-5-(w.climate==1?38:0);
+        for(int y=1;y<w.rows-1;++y)for(int i=y*Cols;i<y*Cols+w.cols;++i){
+            int d=6;
+            for(int side=0;side<Players;++side)d=std::min(d,w.distance(i,w.home(side)));
+            solid[i]=d<=2||elevation[i]+(6-d)*85>seaLevel;
+        }
+    }
     int nexus=indexOf(w.cols/2-1+rng.roll(3),w.rows/2-1+rng.roll(3));
-    solid[nexus]=true;
-    for(int side=0;side<Players;++side){
-        int home=w.home(side);
-        int here=home;
-        while(here!=nexus){
+    auto connect=[&](int here,int goal){
+        solid[goal]=true;
+        while(here!=goal){
             solid[here]=true;
+            if(period&&rng.roll(4))for(int e=0;e<6;++e){
+                int n=neighbor(w,here,e);
+                if(n>=0)solid[n]=true;
+            }
             int candidates[6],count=0;
             for(int k=0;k<6;++k){
-                int n=neighbor(here,k);
-                if(n>=0&&distance(n,nexus)<distance(here,nexus))candidates[count++]=n;
+                int n=neighbor(w,here,k);
+                if(n<0)continue;
+                // Keep new land links between their two latitudes. A detour
+                // toward a pole can be cut off by a later starting inlet.
+                if(w.uncharted&&(n/Cols<std::min(here/Cols,goal/Cols)||
+                                 n/Cols>std::max(here/Cols,goal/Cols)))continue;
+                if(w.distance(n,goal)<w.distance(here,goal))candidates[count++]=n;
             }
             if(!count)break;
             here=candidates[rng.roll(count)];
         }
-        for(int e=0;e<6;++e)solid[neighbor(home,e)]=true;
+    };
+    for(int side=0;side<Players;++side){
+        int home=w.home(side);
+        connect(home,nexus);
+        for(int e=0;e<6;++e)solid[neighbor(w,home,e)]=true;
         int out=(home%Cols<w.cols/2)?-1:1;
-        for(int x=home%Cols+2*out;x>0&&x<w.cols-1;x+=out)solid[indexOf(x,home/Cols)]=false;
+        if(!period)for(int x=home%Cols+2*out;x>0&&x<w.cols-1;x+=out)solid[indexOf(x,home/Cols)]=false;
         // No seat on a large world can be boxed in behind one narrow pass.
         if(expanded)for(int k:{2,3}){
             solid[home-k*out]=true;
             solid[home+k*Cols*(home/Cols<w.rows/2?1:-1)]=true;
         }
     }
-    int queue[N]={nexus},tail=1;
-    reachable[nexus]=true;
-    for(int j=0;j<tail;++j)for(int e=0;e<6;++e){
-        int n=neighbor(queue[j],e);
-        if(n>=0&&solid[n]&&!reachable[n]){
-            queue[tail++]=n;
-            reachable[n]=true;
+    if(period){
+        // One flank extends across the date line. On the opposite flank
+        // a strait joins both polar seas, so ships can circle the world.
+        int head=w.home(rng.roll(Players));
+        int lat=w.rows/2+rng.roll(w.rows/5)-w.rows/10;
+        connect(head+3*Cols*(head/Cols<lat?1:-1),w.index(0,lat));
+        solid[w.index(-1,lat)]=true;
+        int meridian=head%Cols<w.cols/2?7*w.cols/8:w.cols/8;
+        int x=meridian;
+        for(int y=0;y<w.rows;++y){
+            x=std::clamp(x+rng.roll(3)-1,meridian-3,meridian+3);
+            int r=1+rng.roll(3);
+            for(int k=-r;k<=r;++k)solid[w.index(x+k,y)]=false;
         }
+        // Carve an inlet from the coast just outside each starting ring.
+        for(int side=0;side<Players;++side){
+            int home=w.home(side),out=home%Cols<w.cols/2?-1:1;
+            int pole=home/Cols<w.rows/2?-1:1;
+            int offset=2;
+            for(int y=home/Cols;y>=0&&y<w.rows;y+=pole){
+                int r=1+rng.roll(2);
+                for(int k=std::max(2,offset-r);k<=offset+r;++k)
+                    solid[w.index(home%Cols+k*out,y)]=false;
+                offset=std::clamp(offset+rng.roll(3)-1,2,6);
+            }
+        }
+    }
+    // Keep a single walkable continent. On round worlds convert enclosed
+    // lakes into valleys so no new port can strand a fleet.
+    int queue[N];
+    auto flood=[&](int first,const bool* mask,bool* visited,bool land){
+        int tail=1;
+        queue[0]=first;
+        visited[first]=true;
+        for(int j=0;j<tail;++j)for(int e=0;e<6;++e){
+            int n=neighbor(w,queue[j],e);
+            if(n>=0&&mask[n]==land&&!visited[n]){
+                queue[tail++]=n;
+                visited[n]=true;
+            }
+        }
+    };
+    flood(nexus,solid,reachable,true);
+    if(period){
+        std::fill_n(solid,N,false);
+        flood(0,reachable,solid,false);
+        for(int i=0;i<N;++i)reachable[i]=w.inside(i)&&!solid[i];
     }
     for(int i=0;i<N;++i){
         Tile& t=w.tiles[i]; t.resource=0;
@@ -117,15 +263,15 @@ void generate(World& w){
         int latitude=std::abs(i/Cols-w.rows/2)*294/(w.rows/2);
         int wet=humidity[i]*2,sea=0;
         for(int e=0;e<6;++e){
-            int n=neighbor(i,e);
+            int n=neighbor(w,i,e);
             if(n<0||!reachable[n])++sea;
             if(n>=0)wet+=humidity[n];
         }
         int choice=rng.roll(100);
         int ridge=height[i];
         if(expanded){
-            ridge+=int(44*noise(i%Cols,i/Cols,4,w.seed^0x8723u));
-            wet+=int(156*noise(i%Cols,i/Cols,6,w.seed^0x65d1u));
+            ridge+=int(44*noise(i%Cols,i/Cols,4,w.seed^0x8723u,period));
+            wet+=int(156*noise(i%Cols,i/Cols,6,w.seed^0x65d1u,period));
         }
         if(sea&&choice<45+7*sea)t.terrain=4;
         else if(ridge>53)t.terrain=2;
@@ -143,14 +289,15 @@ void generate(World& w){
         int home=w.home(side),out=(home%Cols<w.cols/2)?-1:1;
         auto& h=w.tiles[home];
         h.terrain=0; h.resource=0;
-        for(int e=0;e<6;++e)w.tiles[neighbor(home,e)].resource=0;
+        for(int e=0;e<6;++e)w.tiles[neighbor(w,home,e)].resource=0;
         w.tiles[home+out].terrain=4;
         w.tiles[home-out].terrain=0;
         w.tiles[home-out].resource=1;
-        int quarry=neighbor(home,home/Cols<w.rows/2?3:0);
+        int quarry=neighbor(w,home,home/Cols<w.rows/2?3:0);
         w.tiles[quarry].terrain=2;w.tiles[quarry].resource=2;
     }
     w.tiles[nexus].resource=4;
+    desertSites(w);
 }
 
 #ifndef EMPIRES_HEADLESS
@@ -297,7 +444,7 @@ std::vector<Hue> seaAndLand(const World& w,const Camera& paper,int width,int hei
             float glint=noise(x,y*5,14,seed^53u);
             c=mix(c,0x96efdf,.026f*grit+.045f*glint+.02f*s+.024f*n+.014f);
         }
-        int margin=std::min({x,y,width-1-x,height-1-y});
+        int margin=w.wraps()?std::min(y,height-1-y):std::min({x,y,width-1-x,height-1-y});
         if(margin<40)c=mix(water,c,margin*.025f);
         pixels[y*width+x]=0xff000000|c;
     }
@@ -404,6 +551,44 @@ void landscape(Brush& b,int terrain,Dice d){
         }
     }
 }
+void goldSeam(Brush& b,Dice d){
+    b.oval(1,13,26,8,0x6b4630,.45f);
+    b.poly(0x534046,{{-27,11},{-21,-1},{-5,-9},{12,-6},{25,10},{12,17},{-13,17}});
+    b.poly(0x886348,{{-27,11},{-21,-1},{-5,-9},{12,-6},{0,1},{-1,12}});
+    b.poly(0xffb625,{{-20,13},{-10,5},{0,7},{5,0},{15,-1},{9,4},{2,10},{-10,8}});
+    auto nugget=[&](float x,float y,float s){
+        b.poly(0x794121,{{x-1.2f*s,y},{x-.6f*s,y-s},{x+.6f*s,y-s},{x+s,y},{x+.3f*s,y+.5f*s},{x-s,y+.5f*s}});
+        b.poly(0xffba09,{{x-s,y},{x-.5f*s,y-.9f*s},{x+.5f*s,y-.9f*s},{x+s,y},{x,y+.34f*s}});
+        b.poly(0xfff690,{{x-s,y},{x-.5f*s,y-.9f*s},{x+.5f*s,y-.9f*s},{x,y-.2f*s}});
+    };
+    nugget(-12,2,6+d.unit()*2);nugget(0,-3,8);nugget(15,10,6);
+    nugget(3,14,4);nugget(-19,11,3);nugget(22,15,3);
+    b.poly(0xffffe8,{{-2,-17},{-1,-11},{4,-10},{-1,-9},{-2,-4},{-3,-9},{-8,-10},{-3,-11}});
+}
+void oasis(Brush& b,Dice d){
+    b.oval(0,10,31,14,0xaf8539);
+    b.oval(-1,9,30,14,0x729546);
+    b.oval(13,6,21,10,0x71963a);
+    b.oval(-3,10,25,11,0xf4dc83);
+    b.oval(-3,10,23,10,0x56d4c0);
+    b.oval(-4,9,19,8,0x218f9c);
+    b.oval(9,6,14,5,0x218f9c);
+    b.line(-15,9,-4,9,0xaefafa,1.2f);
+    b.line(-10,12,-3,12,0xf6faca,.9f);
+    b.line(3,7,12,7,0xc2f7e4,1.1f);
+    auto palm=[&](float x,float y,float h){
+        b.oval(x+3,y,7,2,ink,.32f);
+        float top=y-h;
+        b.poly(0x734422,{{x-2,y},{x-4,top+8},{x,top-2},{x-1,top+8},{x+2,y}});
+        b.line(x-1,y,x-3,top+8,0xe9b448,1);
+        for(float dir:{-1.f,1.f}){
+            b.poly(0x24553c,{{x,top},{x+dir*8,top-2},{x+dir*11,top+8},{x+dir*6,top+4},{x,top+2}});
+            b.poly(0x4c8b38,{{x,top+1},{x+dir*6,top-6},{x+dir*14,top+1},{x+dir*6,top-1}});
+            b.line(x,top,x+dir*6,top-5,0xb2c64d,1.5f);
+        }
+    };
+    palm(-20,5,12+d.unit()*3);palm(19,3,19+d.unit()*4);
+}
 void features(Brush& b,int resource,Dice d){
     if(resource==1){
         b.poly(0xb89035,{{-35,-7},{-6,-12},{13,7},{-16,13}},.9f);
@@ -432,11 +617,12 @@ void features(Brush& b,int resource,Dice d){
             b.poly(0x594e83,{{x-5,10},{x,9-h},{x+4,4},{x+2,13},{x,14}});
             b.poly(0xd6cafa,{{x-5,10},{x,9-h},{x-1,8}});
         }
-    }
+    }else if(resource==DuneGold)goldSeam(b,d);
+    else if(resource==DuneOasis)oasis(b,d);
 }
 // Cache only reusable scenery at atlas zoom. Detail zoom redraws the same
 // silhouettes from vector paths, so trees and rocks stay sharp up close.
-constexpr int cell=168, motifs=10, variations=8;
+constexpr int cell=168, motifs=DuneOasis+6, variations=8;
 void motif(Brush& b,int id,int variation){
     Dice dice{hash32(uint32_t(id*variations+variation))};
     if(id<=6)landscape(b,id,dice);
@@ -475,7 +661,8 @@ void surface(Brush& b,const Pigment& cache,Point p,const Tile& t,int i,float r){
         }
     };
     draw(t.terrain);
-    if(t.resource==1||t.resource>=3)draw(t.resource==1?7:t.resource+5);
+    if(t.resource==1)draw(7);
+    else if(t.resource>=3&&t.resource<=DuneOasis)draw(t.resource+5);
 }
 void bake(Pigment& cache,Brush& b,IDWriteFactory* fonts,const World& w){
     if(cache.key.Get()!=b.rt){
@@ -497,11 +684,26 @@ void bake(Pigment& cache,Brush& b,IDWriteFactory* fonts,const World& w){
     // A bounded seafloor/shore texture, independent of changing resources,
     // avoids allocating a full high-resolution rendering of the vast world.
     float span=std::min(3200.f,float(b.rt->GetMaximumBitmapSize()));
-    float r=std::min(radius,span/((w.cols-.5f)*wide+3.1f));
-    cache.paper={1.55f*r,1.55f*r,r};
+    // Bake a collar of repeated terrain so coast smoothing crosses the date line.
+    float margin=w.wraps()?3.5f:1.55f;
+    float r=std::min(radius,span/((w.cols-.5f)*wide+2*margin));
+    const int periodPixels=int(std::floor(w.cols*wide*r));
+    if(w.wraps())r=periodPixels/(w.cols*wide);
+    cache.paper={margin*r,1.55f*r,r,w.wraps()?w.cols:0};
     UINT width=UINT((w.cols-.5f)*wide*r+2*cache.paper.x);
     UINT height=UINT((w.rows-1)*1.5f*r+2*cache.paper.y);
     auto pixels=seaAndLand(w,cache.paper,width,height);
+    if(w.wraps()){
+        // Relief and grain are sampled in bitmap coordinates. Blend the two
+        // copies of the collar so they match even at maximum magnification.
+        int overlap=int(width)-periodPixels;
+        for(UINT y=0;y<height;++y)for(int x=0;x<overlap;++x){
+            float k=float(x)/(overlap-1);
+            auto& a=pixels[y*width+x];
+            auto& z=pixels[y*width+x+periodPixels];
+            a=z=0xff000000|mix(z,a,k*k*(3-2*k));
+        }
+    }
     auto format=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
     cache.plate.Reset();
     b.rt->CreateBitmap({width,height},pixels.data(),width*4,format,&cache.plate);
@@ -529,6 +731,16 @@ void deposit(Brush& b,Point at,int kind,float zoom){
         b.poly(0xf5e5b6,{{0,-6},{6,0},{0,6},{-6,0}});
         b.poly(0xa57743,{{0,-6},{6,0},{0,6}});
         b.poly(ink,{{0,-3},{3,0},{0,3},{-3,0}});
+    }else if(kind==DuneGold){
+        for(Point p:{Point{0,-4},Point{-3,1},Point{3,1}}){
+            float x=p.x,y=p.y;
+            b.poly(0xffbc16,{{x-2,y},{x+2,y},{x+3,y+3.5f},{x-3,y+3.5f}});
+            b.line(x-2,y,x+2,y,0xfff8ab,1.5f);
+        }
+    }else if(kind==DuneOasis){
+        b.poly(0x45e2df,{{-4.5f,1},{0,-7},{4.5f,1}});
+        b.oval(0,1.5f,4.5f,4.5f,0x45e2df);
+        b.oval(-1.6f,.6f,1.2f,1.9f,0xe1ffea);
     }else{
         b.poly(0xb997ff,{{-6,0},{-4,-3},{-1,1},{1,-7},{4,-3},{1,5},{-3,5}});
         b.poly(0xefccff,{{-2,3},{1,-7},{1,-2}});
@@ -641,6 +853,17 @@ void town(Brush& b,Point p,const Tile& t,int era,float zoom,float time){
         b.line(-8,10,10,10,0xf1dfb3,2);
         b.line(10,10,26,4,0xf1dfb3,2);
         for(float x:{-24.f,22.f})tower(b,x,10,8,14,0xcccbb1,tile);
+        // A tower pair per upgrade and a lit panel for each intact layer.
+        int tier=wallTier(t);
+        for(int j=1;j<tier;++j)for(int sign:{-1,1}){
+            float x=sign*(17.f-7.f*(j-1));
+            tower(b,x,14,6,j==1?11.f:15.f,0xb7bcae,tile);
+        }
+        for(int j=0;j<tier;++j){
+            float x=7.f*(j-(tier-1)*.5f);
+            b.rect(x-3.5f,17,7,4,ink);
+            b.rect(x-2.5f,18,5,2,j<wallLayers(t)?0x70f4d0:0xe56546);
+        }
         b.rect(-4,10,8,7,ink);
         if(zoom>1.3f){
             for(int j=-2;j<=2;++j)b.line(1.35f*j,11,1.35f*j,17,0x97866b,.58f);
@@ -701,9 +924,12 @@ void roads(Brush& b,const World& w,const Point* pos,const bool* current,const bo
         if(!current[i]||(!w.tiles[i].road()&&!w.tiles[i].pop))continue;
         if(onScreen[i]&&w.tiles[i].road())junctions.push_back(gate(i));
         for(int e=0;e<3;++e){
-            int j=neighbor(i,e);
+            int j=neighbor(w,i,e);
             if(j<0||!current[j]||(!onScreen[i]&&!onScreen[j])||!roadLink(w,i,j))continue;
-            links.push_back({gate(i),gate(j)});
+            Point a=gate(i),z=gate(j);
+            float next=adjacentX(w,r,a.x,z.x);
+            links.push_back({a,{next,z.y}});
+            if(next!=z.x)links.push_back({{a.x+z.x-next,a.y},z});
         }
     }
     if(links.empty()&&junctions.empty())return;
@@ -741,11 +967,12 @@ void tradeLine(Brush& b,const World& w,const Camera& cam,int s,int a,int z,float
     if(!partner&&(!visible(w,s,f)||!visible(w,s,t)))return;
     if(partner&&(!(w.tiles[f].seen&(1<<s))||!(w.tiles[t].seen&(1<<s))))return;
     Point p=center(cam,f),q=center(cam,t);
-    float dx=q.x-p.x,dy=q.y-p.y;
+    float dx=adjacentX(w,cam.r,p.x,q.x)-p.x,dy=q.y-p.y;
     int n=std::max(1,int(std::hypot(dx,dy)/10));
     for(int i=0;i<n;++i){
         float k=(i+std::fmod(time*1.4f,1.f))/n;
         Point at={p.x+dx*k-dy*k*(1-k)*.34f,p.y+dy*k+dx*k*(1-k)*.34f};
+        at.x=adjacentX(w,cam.r,cam.period?cam.pivot:cam.x+cam.r*wide*(w.cols*.5f-.25f),at.x);
         int tile=pick(cam,at.x,at.y);
         if(!w.inside(tile)||(!partner&&!visible(w,s,tile)))continue;
         b.rt->FillEllipse({at,2.8f,2.8f},b.pen(ink,.76f));
@@ -772,7 +999,22 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
     if(cache.plate){
         float ratio=r/cache.paper.r,left=cam.x-cache.paper.x*ratio,top=cam.y-cache.paper.y*ratio;
         auto extent=cache.plate->GetSize();
-        rt->DrawBitmap(cache.plate.Get(),{left,top,left+ratio*extent.width,top+ratio*extent.height});
+        if(cam.period){
+            // Use exactly one longitude cycle per strip, with filtering inside
+            // the baked collar. The same projection is used by pick and center.
+            float span=r*wide*cam.period;
+            float src=cache.paper.x-.25f*wide*cache.paper.r;
+            D2D1_RECT_F clip{src,0,src+span/ratio,extent.height};
+            float start=cam.x-.25f*wide*r;
+            start-=std::ceil(start/span)*span;
+            for(float x=start;x<1440;x+=span)
+                rt->DrawBitmap(cache.plate.Get(),{x,top,x+span,top+ratio*extent.height},1,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,clip);
+        }else if(w.wraps()){
+            float src=cache.paper.x-.8660254f*cache.paper.r;
+            float width=(w.cols+.5f)*wide*cache.paper.r;
+            left+=src*ratio;
+            rt->DrawBitmap(cache.plate.Get(),{left,top,left+width*ratio,top+ratio*extent.height},1,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,{src,0,src+width,extent.height});
+        }else rt->DrawBitmap(cache.plate.Get(),{left,top,left+ratio*extent.width,top+ratio*extent.height});
     }
     D2D1_MATRIX_3X2_F transform{};
     rt->GetTransform(&transform);
@@ -836,7 +1078,7 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
         else if(current[i]&&t.owner>=0)hex(p,r,colors[t.owner],.34f,1);
         if(!current[i]||t.owner<0)continue;
         for(int e=0;e<6;++e){
-            int n=neighbor(i,e);
+            int n=neighbor(w,i,e);
             if(n>=0&&current[n]&&w.tiles[n].owner==t.owner)continue;
             bool disputed=n>=0&&current[n]&&w.tiles[n].owner>=0;
             float size=r-(disputed?2.7f:0);
@@ -871,13 +1113,16 @@ void drawAtlas(ID2D1RenderTarget* rt,IDWriteFactory* fonts,const World& w,
         if(current[i]&&t.pop>0){
             town(b,p+Point{0,-.18f*r},t,t.owner<0?0:w.civ[t.owner].era,scale*.86f,time);
         }
-        if(t.resource>0){
+        if((current[i]||!w.uncharted)&&t.resource>0&&t.resource<=DuneOasis){
             Point at=p+Point{-.48f,-.39f}*r;
             if(r>=29)deposit(b,at,t.resource,unit);
             else{
-                constexpr Hue material[]={0,0xffcf63,0xf49669,0xffecbd,0xc8a3ff};
+                constexpr Hue material[]={0,0xffcf63,0xf49669,0xffecbd,0xc8a3ff,0xffef12,0x45e2df};
                 rt->FillEllipse({at,unit*12,unit*12},b.pen(ink));
-                rt->FillEllipse({at,unit*8,unit*8},b.pen(material[t.resource]));
+                // Even at map fit, a gold bar differs from a round grain dot.
+                if(t.resource==DuneGold)
+                    rt->FillRectangle({at.x-9*unit,at.y-5*unit,at.x+9*unit,at.y+5*unit},b.pen(material[t.resource]));
+                else rt->FillEllipse({at,unit*8,unit*8},b.pen(material[t.resource]));
             }
             if(!current[i])rt->FillEllipse({at,unit*11,unit*11},b.pen(ink,.39f));
         }

@@ -35,6 +35,10 @@
     selected={tank.id};commandKey('2',true,false);
     selected={other.id};commandKey('2',true,true);ensure(groupSize(2)==2);
     key('2');ensure(selected.size()==2);
+    mouse=v.screen(tank.p,game.nav.height(tank.p)+tank.type().size*.53f);
+    ensure(commandKey('F',false,true)&&!regiments&&selected.size()==1&&first()==&tank);
+    ensure(game.following(other)==&tank);
+    key('2');ensure(selected.size()==2);
     key('F');ensure(regiments);key(VK_RIGHT);draw();
     click(GroupRefill+2);ensure(quota(2)==2&&game.officer.formation==1);
     record="build/army-screen.bmp";draw();

@@ -184,6 +184,7 @@ void App::roomKey(int key){
     if(key==VK_F4&&d.ally.hosting&&d.ally.allowSpectator)roomAction(RoomInvite+4);
     if(key=='H')roomSelect(HQ);
     if(key=='E')roomSelect(Engineer);
+    if(key=='F'&&held(VK_SHIFT)&&d.placing<0&&!d.pan&&!d.box)followLeader();
     if(key=='X')roomOrder(3);
     if(key=='U')roomOrder(4);
     if(key==VK_BACK)roomOrder(5);

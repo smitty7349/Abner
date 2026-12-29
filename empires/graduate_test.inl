@@ -46,7 +46,7 @@ static void graduateTests(){
         assert(base.graduates[Infantry]==1&&readyCount(line,Infantry)==1);
         // Only the original guard is free to attack or march back this turn.
         auto& target=march.tiles[field+1];target={};target.owner=1;target.army=1;target.seen=17;
-        assert(forecast(march,field,field+1,Infantry).attack==unitAttack[Infantry]);
+        assert(forecast(march,field,field+1,Infantry).attack==unitAttack[Infantry]+1);
         assert(act(march,MarchOne,field,home,Infantry).empty());
         assert(line.army==1&&line.graduates[Infantry]==1&&base.movedGrads==none);
         for(int k:{Infantry,Scout})assert(act(march,MarchOne,home,field,k).empty());

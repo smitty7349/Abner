@@ -1,0 +1,192 @@
+.empires {
+  --egold:#f7c26a;
+  --emint:#80e6c4;
+  --emuted:#b0c8c8;
+  --eline:#315056;
+  --epanel:#0d272d;
+  --epaper:#fff4dd;
+  width:100%;
+  height:100%;
+  min-height:0;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  background:#091c23;
+  isolation:isolate;
+  color:var(--epaper);
+  line-height:1.3;
+  font-family:system-ui,-apple-system,sans-serif;
+  font-size:14px;
+  text-align:left;
+  overflow:hidden;
+  user-select:none;
+}
+.empires *, .empires *::before, .empires *::after { box-sizing:border-box }
+.empires [hidden] { display:none!important }
+.empires button {
+  font:inherit;
+  font-weight:600;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  background:#19383e;
+  color:var(--epaper);
+  padding:8px 15px;
+  min-height:42px;
+  border:1px solid #37595e;
+  border-radius:7px;
+  box-shadow:none;
+  touch-action:manipulation;
+  white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;
+}
+.empires button:hover:enabled { border-color:var(--emint);background:#244951 }
+.empires button:focus-visible, .empires canvas:focus-visible { outline:2px solid var(--egold);outline-offset:-2px }
+.empires button:active:enabled { transform:translateY(1px) }
+.empires button:disabled { cursor:default;opacity:.5 }
+.empires svg { flex-shrink:0 }
+.empires small { display:block;font:600 10px/1.4 system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--emuted) }
+.empires .emp-head, .empires .emp-foot {
+  background:linear-gradient(100deg,#102f32,var(--epanel) 30%,#0b2028);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px clamp(10px,1.6vw,30px);
+  gap:12px;
+  position:relative;
+  z-index:1;
+  font-variant-numeric:tabular-nums;
+}
+.empires .emp-head { border-bottom:1px solid #486162 }
+.empires .emp-banner,.empires .emp-stat,.empires .emp-turn,.empires .emp-stats,
+.empires .emp-nav,.empires .emp-options,.empires .emp-tabs {
+  display:flex;align-items:center;gap:9px
+}
+.empires .emp-banner svg { width:36px;height:36px;padding:6px;color:var(--team);background:#061d22;border:1px solid var(--team);border-radius:11px 11px 45% 45% }
+.empires .emp-banner strong,.empires .emp-choice strong { font:normal 23px/1.2 Georgia,serif;display:block }
+.empires .emp-banner small { color:var(--team) }
+.empires .emp-stats { flex:1;justify-content:space-evenly;max-width:880px }
+.empires .emp-stat { gap:8px }
+.empires .emp-stat svg { color:#75ddc6 }
+.empires .emp-coin svg { color:#ffd172 }
+.empires .emp-ore svg { color:#f89d71 }
+.empires .emp-research svg { color:#8fceff }
+.empires .emp-culture svg { color:#c0a3fb }
+.empires .emp-stat b { font-size:16px;font-weight:600 }
+.empires .emp-stat em { font:600 11px system-ui;margin-left:4px;color:var(--emint) }
+.empires em.emp-loss { color:#ff9579 }
+.empires .emp-turn { gap:16px;text-align:right }
+.empires .emp-turn strong { display:block;max-width:170px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--emint) }
+.empires .emp-primary,.empires .emp-primary:hover:enabled { border-color:var(--egold);background:var(--egold);color:#1d2826;font-weight:700 }
+.empires .emp-primary:hover:enabled { background:#ffda8f }
+.empires .emp-primary:focus-visible { outline-color:#0b2026 }
+.empires .emp-primary:disabled { color:#cedbda;background:#1d3b42;border-color:var(--eline);opacity:.86 }
+.empires .emp-viewport { position:relative;overflow:hidden;min-height:0;background:radial-gradient(ellipse at center,#14383f,#081b20) }
+.empires canvas { display:block;position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;overscroll-behavior:contain }
+.empires canvas:active { cursor:grabbing }
+.empires.emp-target canvas { cursor:crosshair }
+.empires .emp-tools {
+  display:flex;flex-direction:column;gap:4px;
+  position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  background:#081b20e8;
+  border:1px solid var(--eline);padding:3px;border-radius:10px;
+  box-shadow:0 3px 16px #00101944;
+}
+.empires .emp-tools button { padding:0;width:40px;min-height:40px;color:#e2e5ce;display:grid;border-color:transparent;background:transparent }
+.empires .emp-foot { border-top:1px solid #486162;gap:10px;padding-block:12px }
+.empires .emp-choice { min-width:0;flex:1 1 150px;border-left:3px solid var(--team);padding-left:12px }
+.empires .emp-choice strong,.empires .emp-choice span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.empires .emp-choice span { display:block;font-size:12px;color:var(--emuted) }
+.empires .emp-options,.empires .emp-nav { gap:6px }
+.empires .emp-nav { border-left:1px solid var(--eline);padding-left:12px }
+.empires .emp-nav button { background:transparent;border-color:transparent;padding-inline:9px }
+.empires .emp-nav svg { color:var(--egold) }
+.empires .emp-active { background:#174943;color:var(--emint);border-color:#3e8d7e }
+.empires.emp-target .emp-choice { color:var(--egold);border-color:var(--egold) }
+.empires .emp-sheet {
+  position:absolute;right:0;top:0;bottom:0;width:min(420px,100%);
+  display:flex;flex-direction:column;background:var(--epanel);
+  border-left:1px solid var(--eline);
+  box-shadow:-12px 0 38px #06191d59;
+}
+.empires .emp-sheet header { display:flex;align-items:center;gap:10px;flex:none;padding:10px 16px;border-bottom:1px solid var(--eline);background:#0e2329 }
+.empires .emp-sheet header button { width:40px;padding:0;min-height:40px }
+.empires .emp-sheet h2 { margin:0;flex:1;font:normal 25px/1.1 Georgia,serif;color:var(--epaper) }
+.empires .emp-body { flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-color:#446366 #0e242b;padding:14px }
+.empires .emp-detail { font-size:14px;line-height:1.5;margin:0 0 14px;color:#ccdbd7 }
+.empires .emp-detail:empty,.empires .emp-tabs:empty { display:none }
+.empires .emp-tabs { gap:4px;margin-bottom:12px }
+.empires .emp-tabs button { flex:1;padding-inline:3px;min-width:0 }
+.empires .emp-list { display:grid;gap:6px }
+.empires .emp-list .emp-row {
+  display:flex;justify-content:space-between;align-items:center;text-align:left;
+  white-space:normal;
+  width:100%;padding:12px 14px;gap:12px;
+}
+.empires .emp-row strong { font-size:15px;font-weight:650 }
+.empires .emp-row i { color:var(--emint);display:flex }
+.empires .emp-row span { display:block;font-weight:400;font-size:13px;color:#bad0ce;margin-top:3px;line-height:1.45 }
+.empires .emp-list div.emp-row { border-bottom:1px solid #2d4d51;padding-inline:4px }
+.empires .emp-queued { color:var(--egold) }
+.empires .emp-queued i { color:#ffb386 }
+.empires .emp-list button:disabled { opacity:1;color:#b7c7c4;background:#0b2027;border-color:transparent }
+.empires .emp-list button:disabled span,.empires .emp-list button:disabled i { color:#9eb5b5 }
+.empires .emp-rule { color:var(--egold);margin:16px 0 4px }
+.empires[aria-busy="true"] .emp-row { cursor:progress }
+@media(max-width:1000px) {
+  .empires .emp-stat svg,.empires .emp-nav svg { display:none }
+  .empires .emp-nav button { padding-inline:6px }
+  .empires .emp-options button { padding-inline:10px }
+  .empires .emp-turn { gap:8px }
+  .empires .emp-turn strong { max-width:100px }
+}
+@media(max-width:760px) {
+  .empires .emp-head,.empires .emp-foot { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:7px 10px }
+  .empires .emp-banner strong,.empires .emp-choice strong { font-size:19px }
+  .empires .emp-banner svg { width:30px;height:30px }
+  .empires .emp-banner small,.empires .emp-primary svg { display:none }
+  .empires .emp-stats { grid-area:2/1/3/-1;justify-content:space-between;max-width:none;gap:4px }
+  .empires .emp-stat b { font-size:14px }
+  .empires .emp-stat em { font-size:10px }
+  .empires .emp-turn { font-size:12px }
+  .empires .emp-turn strong { max-width:106px }
+  .empires .emp-turn button { min-height:38px;padding:7px 10px;font-size:13px }
+  .empires .emp-choice { padding-left:7px }
+  .empires .emp-choice span { font-size:11px }
+  .empires .emp-nav { grid-column:1/-1;padding:0;border:0;justify-content:space-between }
+  .empires .emp-nav button { padding-inline:4px;flex:1;background:#102f35;border-color:#24454c }
+  .empires .emp-options button,.empires .emp-nav button { min-height:39px;font-size:13px }
+  .empires .emp-tools { right:5px;gap:1px;padding:1px }
+  .empires .emp-tools button { width:36px;min-height:36px }
+  .empires .emp-sheet h2 { font-size:22px }
+  .empires .emp-sheet header { padding:6px 12px }
+  .empires .emp-nav,.empires .emp-options { gap:4px }
+  .empires .emp-sheet { width:min(400px,100%) }
+}
+@media(max-width:389px) {
+  .empires .emp-stat small {font-size:9px}
+  .empires .emp-turn strong {max-width:90px}
+  .empires .emp-banner {gap:5px}
+  .empires .emp-banner strong {font-size:16px}
+  .empires .emp-options button {padding-inline:7px}
+  .empires .emp-choice strong {font-size:17px}
+}
+@media(max-height:510px) and (min-width:575px) {
+  .empires .emp-head,.empires .emp-foot {display:flex;gap:6px;padding:4px 7px}
+  .empires .emp-stats {flex:1;justify-content:space-evenly}
+  .empires .emp-turn strong {max-width:75px}
+  .empires .emp-head svg,.empires .emp-foot svg,.empires .emp-banner small {display:none}
+  .empires .emp-head button,.empires .emp-foot button {padding-inline:6px;font-size:12px;min-height:38px}
+  .empires .emp-banner strong,.empires .emp-choice strong {font-size:17px}
+  .empires .emp-stat b {font-size:13px}
+  .empires small {font-size:9px}
+  .empires .emp-nav {padding-left:3px;gap:2px;flex:0}
+  .empires .emp-tools {gap:0}
+  .empires .emp-tools button {width:34px;min-height:34px}
+  .empires .emp-sheet header {padding:5px 12px}
+  .empires .emp-sheet h2 {font-size:20px}
+}
+@media(max-height:370px) {
+  .empires .emp-tools {flex-direction:row;top:4px;transform:none}
+}

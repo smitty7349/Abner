@@ -1,0 +1,9 @@
+<resources>
+    <style name="Empires" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#081923</item>
+        <item name="android:colorAccent">#79E6C4</item>
+        <item name="android:navigationBarColor">#081923</item>
+        <item name="android:statusBarColor">#081923</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

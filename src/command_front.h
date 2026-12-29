@@ -164,6 +164,32 @@ void App::sendToPost(int index,bool append){
     order(point,point,false,true);
     queueMode=prior;
 }
+void App::followLeader(){
+    const bool network=strategy.commanding();
+    auto* leader=pick(mouse,true,network?strategy.ally.seat():0);
+    if(!leader||selected.empty()||(selected.size()==1&&chosen(leader->id))){
+        string helpText="Select escorts, hover a friendly mobile leader and press Shift+F";
+        if(network){strategy.ally.feedback=helpText;strategy.room.feedbackTime=3;}
+        else notify(helpText);
+        return;
+    }
+    if(network){
+        roomOrder(partnerFollow,leader->p,leader->id);
+        if(strategy.ally.hosting&&!strategy.ally.lastOrder)return;
+        strategy.room.page=0;
+    }else{
+        const auto result=game.followGroup(0,leader->id,selected);
+        if(!result.added){notify(result.error);return;}
+        for(int id:selected)if(auto* u=game.get(id);u&&game.following(*u)==leader)completed.erase(id);
+        ping=leader->p;pingTime=1;
+        message=std::to_string(result.added)+" following "+leader->title()+"    /    Move the leader";
+        notice=3;audio(1);
+        if(game.practice)practicedOrders=true;
+    }
+    // Only the leader takes the next move. Sending that order to everybody
+    // would replace all the escorts we just established.
+    freshSelection();selected={leader->id};quickTrain=0;idleOpen=false;
+}
 bool App::commandKey(int code,bool ctrl,bool shift){
     if(battalion.open){battalionKey(code);return true;}
     if(ctrl&&shift&&code=='G'&&!worksOpen&&!objectiveKey){action(BattalionOpen);return true;}
@@ -182,6 +208,8 @@ bool App::commandKey(int code,bool ctrl,bool shift){
         return true;
     }
     if(n&&ctrl){quickTrain=0;return groupAction((shift?GroupAdd:GroupSave)+n);}
+    if(code=='F'&&!ctrl&&shift&&!regiments&&!build&&!planner.open()&&!relocating&&
+       !aimingNuke()&&!aimingSatellite()&&!drag){followLeader();return true;}
     if(code=='F'&&!ctrl){action(Armies);return true;}
     if(regiments){
         if(n)selectGroup(n,shift);

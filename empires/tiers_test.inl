@@ -6,6 +6,7 @@ static void tierTests(){
         auto& nation=w.civ[0];
         nation.tech=(1<<TechCount)-1;nation.research=-1;nation.money=12000;
         auto& city=w.tiles[town];
+        city.pop=3; // Exercise all three tiers in a self-sufficient town.
         const auto original=city;
         const auto base=output(w,town);
         auto rush=[&](int site){
@@ -76,26 +77,32 @@ static void tierTests(){
 
     for(int size=0;size<3;++size){
         World w;start(w,51703,0,4,4,false,1,size);
-        const int seat=w.home(0),cities=prosperityCities(w),banks=prosperityBanks(w),credits=prosperityCredits(w);
-        assert(cities==4+size&&banks==cities-2&&credits==(size==2?8600:size==1?6200:4050));
+        const int seat=w.home(0),cities=prosperityCities(w);
+        assert(cities==4+size);
         settlements(w,cities);
         std::vector<int> sites{seat};
         for(int i=0;i<N;++i)if(i!=seat&&w.tiles[i].owner==0&&w.tiles[i].pop)sites.push_back(i);
         assert(int(sites.size())==cities&&capitalsHeld(w,0)==1&&goal(w,0,Domination)==25);
         {
             auto rich=w;
-            rich.civ[0].money=credits;
-            assert(!goal(rich,0,Wealth));
-            for(int i=0;i<banks;++i)rich.tiles[sites[i]].built=buildingBit(Market)|buildingBit(Bank);
+            rich.civ[0].money=50000;
+            assert(!thrivingCities(rich,0));
+            for(int i:sites){
+                auto& t=rich.tiles[i];t.pop=4;t.loyalty=60;
+                t.built=buildingBit(Market)|buildingBit(Bank);
+            }
+            assert(thrivingCities(rich,0)==cities);
             rich.tiles[seat].damage=1;
-            assert(goal(rich,0,Wealth)==100*(banks-1)/banks);
+            assert(thrivingCities(rich,0)==cities-1);
             rich.tiles[seat].damage=0;
+            --rich.tiles[seat].loyalty;
+            assert(thrivingCities(rich,0)==cities-1);
+            ++rich.tiles[seat].loyalty;
             rich.tiles[sites.back()].owner=1;
-            assert(goal(rich,0,Wealth)==100*(cities-1)/cities);
+            assert(thrivingCities(rich,0)==cities-1);
             rich.tiles[sites.back()].owner=0;
-            --rich.civ[0].money;assert(goal(rich,0,Wealth)==99);
-            ++rich.civ[0].money;assert(goal(rich,0,Wealth)==100);
-            order(rich,Workforce,seat,1);ended(rich,0,Wealth);
+            order(rich,Workforce,seat,1);
+            assert(goal(rich,0,Wealth)<100&&rich.winner<0);
         }
         auto team=w;team.teams=true;
         team.tiles[team.home(2)].owner=1;

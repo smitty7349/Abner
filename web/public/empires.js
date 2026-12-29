@@ -297,7 +297,7 @@ export function mount(root, ctx){
         page(state.winner>=0?'Campaign complete':'Eliminated',state.result||'Your last city fell.')
         row('Read the journal','Review events from your campaign',()=>open('journal'))
         row('View the map','',close)
-        row('Leave room','',()=>ctx.leave())
+        row(ctx.practice?'Back to lobby':'Leave room','',()=>ctx.leave())
         return
       case 'journal':
         page('Journal','Most recent reports first')

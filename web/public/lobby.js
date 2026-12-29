@@ -71,6 +71,17 @@ async function post(action,data={},signal){
   if(value.error)throw new Error(value.error);
   return value;
 }
+// Bind each control to the room and match that rendered it. The same invite
+// can become a new match while a confirmation dialog or request is open.
+function roomControls(){
+  const login=ticket,serial=room.serial;
+  const current=()=>ticket===login&&room?.serial===serial;
+  async function send(op,data={}){
+    if(!current())return;
+    await post(op,cloud?{...data,serial}:data);
+  }
+  return {current,send,reset:()=>send('reset').catch(e=>toast(e.message))};
+}
 function display(title,body){
   dialog.innerHTML='<button type="button" class="x" aria-label="Close">×</button><h2>'+title+'</h2>'+body;
   dialog.querySelector('.x').onclick=()=>dialog.close();
@@ -172,6 +183,7 @@ async function copy(){
 }
 function lobby(){
   const {settings:s,players,seat}=room;
+  const control=roomControls();
   if(cloud&&s.game==='abner')cloud.roster().catch(()=>{});
   const host=seat===0,p=players[seat],canStart=(!s.humansOnly||players.length===s.slots)&&players.every((v,i)=>v.online&&(!i||v.ready));
   const ready=p.ready;
@@ -190,7 +202,7 @@ function lobby(){
     '<div class="seats">'+seats+'</div>'+
     (cloud&&host&&players.length===1&&room.phase==='lobby'?
       '<div class="practice-row"><button class="button outline" id="practice">Practice vs AI</button><span class="hint">Your invite stays open. When a player joins, practice ends and everyone starts fresh. No stats or XP.</span></div>':'')+
-    '<div class="lobby-actions"><button class="subtle exit">'+(host?'Close room':'Leave room')+'</button>'+
+    '<div class="lobby-actions"><button class="subtle exit">'+(room.practice?'Back to lobby':host?'Close room':'Leave room')+'</button>'+
     '<button class="button primary" id="launch">'+(room.phase==='starting'?'Starting…':host?(!canStart?'Waiting for players':players.length<s.slots?'Start with AI':'Start game'):ready?'Not ready':'Ready')+'</button></div></div></div>';
   wait.querySelector('canvas').getContext('2d').drawImage($('.cover[data-game="'+s.game+'"] canvas'),0,0);
   wait.querySelectorAll('.seat b').forEach((v,i)=>v.textContent=players[i]?players[i].name+(seat===i?' (you)':''):'Open seat');
@@ -202,19 +214,19 @@ function lobby(){
   $('#invite').onclick=copy;
   wait.querySelectorAll('[data-remove]').forEach(v=>{
     const index=Number(v.dataset.remove);
-    v.onclick=()=>post('remove',{seat:index,...(cloud?{guest:players[index].guest}:{})}).catch(e=>toast(e.message));
+    v.onclick=()=>control.send('remove',{seat:index,...(cloud?{guest:players[index].guest}:{})}).catch(e=>toast(e.message));
   });
-  wait.querySelector('.exit').onclick=leave;
+  wait.querySelector('.exit').onclick=room.practice?control.reset:leave;
   const begin=$('#launch'),practice=$('#practice');
   if(practice)practice.onclick=async()=>{
     practice.disabled=true;
-    try{await post('practice');}
+    try{await control.send('practice');}
     catch(e){toast(e.message);practice.disabled=false;}
   };
   begin.disabled=room.phase!=='lobby'||host&&!canStart;
   begin.onclick=async()=>{
     begin.disabled=true;
-    try{await post(host?'start':'ready',{ready:!ready});}
+    try{await control.send(host?'start':'ready',{ready:!ready});}
     catch(e){toast(e.message);begin.disabled=false;}
   };
 }
@@ -235,21 +247,23 @@ function disconnect(message){
 }
 function leave(){
   if(!room)return;
+  const control=roomControls();
   const host=room.seat===0,live=room.phase!=='lobby'&&!(cloud&&(room.phase==='finished'||room.players[room.seat].eliminated));
   const abandon=cloud&&!host&&live&&room.settings.game==='empires'&&room.phase==='running'&&
     room.players.some((p,i)=>!p.online&&!p.eliminated&&i!==room.seat);
-  const serial=room.serial;
   display(host?'Close this room?':live?'Disconnect?':'Leave the room?',
     '<p>'+(host?(cloud?(room.phase==='finished'?'The room will close for everyone. Completed results stay in player records.':'This closes the room for everyone. Unfinished games do not count toward your record.'):'This ends the game for everyone. The match is stored only while the room is running.'):
     live?(cloud?'Sign in again to resume. Live battles wait up to three minutes.':'Play will pause until you return. Use Resume on this browser to reconnect.'):'Your seat will be available again.')+'</p>'+
     '<button id="confirmLeave" class="button primary">'+(host?'Close room':live?'Disconnect':'Leave room')+'</button>'+
     (abandon?'<p>If the player whose turn it is has been away for three minutes, you can end this campaign for everyone. No one earns stats or XP.</p><button class="button outline" id="abandon">End campaign and leave</button>':''));
   if(abandon)$('#abandon').onclick=async()=>{
+    if(!control.current())return;
     dialog.close();
-    try{await post('abandon',{serial});if(ticket)disconnect();}
+    try{await control.send('abandon');if(control.current())disconnect();}
     catch(e){toast(e.message);}
   };
   $('#confirmLeave').onclick=async()=>{
+    if(!control.current())return;
     dialog.close();
     if(!host&&live){
       activeController.abort();
@@ -257,8 +271,8 @@ function leave(){
       location.replace('/');
       return;
     }
-    try{await post(host?'close':'leave');}catch(e){toast(e.message);return;}
-    if(ticket)disconnect();
+    try{await control.send(host?'close':'leave');}catch(e){toast(e.message);return;}
+    if(control.current())disconnect();
   };
 }
 function interruption(text){
@@ -266,6 +280,7 @@ function interruption(text){
 }
 function HUD(){
   const {settings:{game},players,seat,phase}=room;
+  const control=roomControls();
   bar.innerHTML='<b>'+titles[game]+'</b><button class="copycode" title="Copy invite link">'+ticket.code+'</button><button class="teams" title="Players"></button>'+
     (seat===0&&!room.practice&&phase==='finished'?'<button id="rematch">Rematch</button>':'')+
     '<button class="exit">'+(seat===0?'Close room':'Leave')+'</button>';
@@ -289,14 +304,14 @@ function HUD(){
   bar.querySelector('.copycode').onclick=copy;
   if(room.practice){
     const back=document.createElement('button');
-    back.id='backToRoom';back.textContent='End practice';
+    back.id='backToRoom';back.textContent=phase==='finished'?'Back to lobby':'End practice';
     back.title='Return to the lobby and keep the invite open';
-    back.onclick=()=>post('reset',{serial:room.serial}).catch(e=>toast(e.message));
+    back.onclick=control.reset;
     const exit=bar.querySelector('.exit');
     exit.replaceWith(back);
     bar.querySelector('.copycode').textContent='Practice · '+ticket.code;
   }
-  if($('#rematch'))$('#rematch').onclick=()=>post('reset',{serial:room.serial}).catch(e=>toast(e.message));
+  if($('#rematch'))$('#rematch').onclick=control.reset;
   interruption(room.paused?'Paused · Waiting for '+players.filter(p=>!p.online&&!p.eliminated).map(p=>p.name).join(', ')+' to reconnect':'');
 }
 
@@ -315,7 +330,9 @@ async function mount(){
   try{
     const [{mount}]=await Promise.all([import('/'+game+'.js'),style(game)]);
     if(loading!==stamp)return;
-    const current=context={seat:room.seat,players:room.players,toast,leave,
+    const control=roomControls();
+    const current=context={seat:room.seat,players:room.players,toast,settings:room.settings,
+      practice:!!room.practice,leave:room.practice?control.reset:leave,
       send:(op,...args)=>{
         if(context!==current)return Promise.reject(Error('Match ended.'));
         return post('order',{op,args,serial:room.serial,round:latest?.round});

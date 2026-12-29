@@ -21,11 +21,11 @@ export default defineSchema({
     xp:v.optional(v.number()),skills:v.optional(skills),lastPractice:v.optional(v.number()),
     lastStart:v.optional(v.number()),window:v.optional(v.number()),requests:v.optional(v.number())}).index('account',['subject']),
   results:defineTable({player:v.id('players'),...result}).index('history',['player','finishedAt']),
-  rooms:defineTable({code:v.string(),settings,phase,practice:v.optional(v.boolean()),serial:v.number(),seats:v.array(seat),
+  rooms:defineTable({code:v.string(),settings,phase,practice:v.optional(v.boolean()),runner:v.optional(v.number()),serial:v.number(),seats:v.array(seat),
     expires:v.number(),seed:v.number(),round:v.number(),active:v.number(),paused:v.boolean(),busy:v.boolean(),
     fault:v.optional(v.string()),wake:v.optional(v.number())}).index('code',['code']).index('expiry',['expires']).index('phase',['phase'])
       .index('activeGame',['settings.game','phase','expires']),
   frames:defineTable({room:v.id('rooms'),seat:v.number(),frame:v.bytes()}).index('view',['room','seat']),
   orders:defineTable({room:v.id('rooms'),seat:v.number(),line:v.string(),owner:v.id('players'),pending:v.boolean(),reply:v.optional(v.string())})
-    .index('pending',['room','pending']).index('owner',['owner','pending']),
+    .index('pending',['room','pending']).index('bySender',['room','pending','owner']).index('owner',['owner','pending']),
 });

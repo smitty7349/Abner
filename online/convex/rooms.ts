@@ -96,7 +96,7 @@ export const enter=mutation({args:{code:v.optional(v.string()),setup:v.optional(
 
 async function resetRoom(ctx:MutationCtx,r:Doc<'rooms'>,seats:Doc<'rooms'>['seats']){
   await clear(ctx,r);
-  await ctx.db.patch(r._id,{phase:'lobby',practice:false,serial:r.serial+1,seed:0,round:0,active:0,
+  await ctx.db.patch(r._id,{phase:'lobby',practice:false,runner:0,serial:r.serial+1,seed:0,round:0,active:0,
     expires:Date.now()+1800000,fault:undefined,paused:false,busy:false,wake:undefined,
     seats:seats.filter(s=>s.seen!==-1).map(s=>({...s,ready:false,eliminated:false}))});
 }
@@ -107,6 +107,10 @@ export const control=mutation({args:{code:v.string(),op:v.string(),ready:v.optio
  returns:v.null(),handler:async(ctx,{code,op,index,ready,guest,hidden,serial:expected})=>{
   const {r,p,seat}=await membership(ctx,code);
   const host=seat===0;
+  // Bind destructive controls to the board the user actually confirmed.
+  // Older clients remain compatible in rooms created before custom rules.
+  if(op!=='ping'&&(expected!==undefined||r.settings.rules)&&expected!==r.serial)
+    fail('This match has changed. Check the current room.');
   if(host&&op==='close'){await drop(ctx,r);return null;}
   if(op==='ping'){
     r.seats[seat].seen=Date.now();
@@ -119,6 +123,7 @@ export const control=mutation({args:{code:v.string(),op:v.string(),ready:v.optio
   // abandon a stalled campaign once the active player has been away 3 min.
   if(!host&&op==='abandon'&&r.phase==='running'&&r.settings.game==='empires'){
     const next=r.seats[r.active];
+    if(r.seats[seat].eliminated)fail('You can leave your seat without ending this campaign.');
     if(expected!==r.serial||r.active===seat||!next||Date.now()-next.seen<180000)
       fail('The current player must be away for three minutes.');
     r.seats[seat].seen=-1;
@@ -135,7 +140,6 @@ export const control=mutation({args:{code:v.string(),op:v.string(),ready:v.optio
     return null;
   }
   if(host&&op==='reset'&&(r.phase==='finished'||r.practice)){
-    if((r.practice||expected!==undefined)&&expected!==r.serial)fail('This match has changed.');
     await resetRoom(ctx,r,r.seats);
     return null;
   }
@@ -165,7 +169,7 @@ export const control=mutation({args:{code:v.string(),op:v.string(),ready:v.optio
     }
     const serial=r.serial+1;
     await ctx.db.patch(p._id,practice?{lastPractice:Date.now()}:{lastStart:Date.now()});
-    await ctx.db.patch(r._id,{phase:'starting',practice,seats:r.seats,serial,seed:1+Math.floor(Math.random()*999999),wake:Date.now(),expires:Date.now()+120000});
+    await ctx.db.patch(r._id,{phase:'starting',practice,runner:0,seats:r.seats,serial,seed:1+Math.floor(Math.random()*999999),wake:Date.now(),expires:Date.now()+120000});
     const start=r.settings.game==='abner'?internal.battle.run:internal.campaign.start;
     await ctx.scheduler.runAfter(0,start,{id:r._id,serial});
   }else fail('Only the owner can do that.');

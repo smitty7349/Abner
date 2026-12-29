@@ -89,7 +89,7 @@ async function lobby(t,game='abner',humansOnly=true) {
   const id=(await players.player(host)).room;
   const room=()=>db.get(id);
   const join=ctx=>rooms.enter._handler(ctx,{code});
-  const control=(ctx,op,options={})=>rooms.control._handler(ctx,{code,op,...options});
+  const control=async(ctx,op,options={})=>rooms.control._handler(ctx,{code,op,serial:(await room())?.serial,...options});
   const watch=ctx=>rooms.watch._handler(ctx,{code});
   const advance=ms=>{now+=ms};
   async function publish(winner=-1) {
@@ -113,7 +113,13 @@ test('a guest can end a stalled campaign only after the active player is away fo
   advance(179999);
   await assert.rejects(control(guest,'abandon',{serial}),/three minutes/);
   advance(1);
-  await assert.rejects(control(guest,'abandon',{serial:serial-1}),/three minutes/);
+  await assert.rejects(control(guest,'abandon',{serial:serial-1}),/changed/);
+  const {seats}=await room();
+  seats[1].eliminated=true;
+  await host.db.patch((await room())._id,{seats});
+  await assert.rejects(control(guest,'abandon',{serial}),/leave your seat/);
+  seats[1].eliminated=false;
+  await host.db.patch((await room())._id,{seats});
   await control(guest,'abandon',{serial});
   assert.equal((await watch(host)).room.phase,'finished');
   assert.equal(await watch(guest),null);
@@ -179,20 +185,49 @@ test('expired battles do not reserve live capacity or fill a new order queue',as
   for(let i=0;i<7;i++) {
     const other=await account('Trainee '+i);
     const invite=await rooms.enter._handler(other,{setup});
-    await rooms.control._handler(other,{code:invite,op:'start'});
+    await rooms.control._handler(other,{code:invite,op:'start',serial:0});
   }
   const waiting=await account('Waiting');
   const invite=await rooms.enter._handler(waiting,{setup});
-  await assert.rejects(rooms.control._handler(waiting,{code:invite,op:'start'}),/slots are busy/i);
+  await assert.rejects(rooms.control._handler(waiting,{code:invite,op:'start',serial:0}),/slots are busy/i);
   advance(121000);
   const fresh=await rooms.enter._handler(host,{setup});
-  await rooms.control._handler(host,{code:fresh,op:'start'});
+  await rooms.control._handler(host,{code:fresh,op:'start',serial:0});
   const match=scheduled.at(-1);
   await battle.commit._handler(host,{...match,views:[JSON.stringify({winner:-1})],acks:[]});
   const id=await battle.send._handler(host,{...order,code:fresh,serial:match.serial});
   await battle.commit._handler(host,{...match,views:[],acks:[],abort:true});
   assert.ok(JSON.parse(await battle.reply._handler(host,{id})).error);
   assert.deepEqual((await profile(host)).recent,[]);
+});
+
+test('live battle keeps publishing until an atomic handoff and rejects stale runners',async t=>{
+  const {host,control,room,scheduled,publish,watch,guest,join,code}=await lobby(t);
+  await control(host,'practice');
+  const current=scheduled[0];
+  await publish();
+  const commit=(ref,extra={})=>battle.commit._handler(host,{...ref,views:[],acks:[],...extra});
+  const tick=n=>new Uint8Array([n]).buffer;
+  const state=n=>[JSON.stringify({winner:-1,time:n})];
+  assert.equal((await commit(current,{history:tick(1),tail:tick(2),views:state(195)})).stop,false);
+  const next=scheduled[1];
+  assert.equal(next.runner,1);
+  assert.deepEqual((await battle.load._handler(host,next)).history,tick(1));
+  const order=await battle.send._handler(host,{code,serial:current.serial,op:'stop',args:[1]});
+  const before=await commit(current,{tail:tick(3),views:state(198)});
+  assert.equal(before.stop,false);
+  assert.equal(before.jobs[0].id,order);
+  assert.deepEqual(await battle.takeOver._handler(host,next),tick(3));
+  assert.equal(await battle.takeOver._handler(host,next),null);
+  assert.equal((await commit(current,{acks:[{id:order,text:'{}'}],abort:true})).stop,true);
+  assert.equal((await room()).phase,'running');
+  assert.equal((await commit(next,{views:state(198)})).jobs[0].id,order);
+  await commit(next,{acks:[{id:order,text:'{"ok":true}'}],views:state(199)});
+  assert.equal(await battle.reply._handler(host,{id:order}),'{"ok":true}');
+  await join(guest);
+  assert.equal((await watch(host)).data,undefined);
+  assert.equal((await commit(next,{views:state(200)})).stop,true);
+  assert.equal((await room()).phase,'lobby');
 });
 
 test('S2 an old remove click cannot kick a replacement guest or bypass a human-only start',async t=>{
@@ -267,7 +302,7 @@ for (const game of ['abner','empires']) {
       const n=Number(career);
       const ranks=game==='abner'?[n,0,0,0]:[n,n,0,0,0,0,0,0];
       assert.deepEqual(engine.init(r).split(' ').slice(-ranks.length).map(Number),ranks);
-      await rooms.control._handler(host,{code,op:'close'});
+      await rooms.control._handler(host,{code,op:'close',serial:r.serial});
     }
   });
 
@@ -289,6 +324,7 @@ for (const game of ['abner','empires']) {
       assert.equal((await room()).phase,phase);
       if (phase!=='starting') assert.ok((await watch(host)).data);
       assert.equal(await join(guest),code);
+      await assert.rejects(control(host,'close',{serial:practice.serial}),/changed/);
       const fresh=await watch(guest);
       assert.equal(fresh.room.phase,'lobby');
       assert.equal(fresh.room.seat,1);

@@ -37,6 +37,8 @@ const square=(op,title,icon)=>button(op,title,icon,'','ar-square');
 
 export function mount(root,ctx){
     const seat=ctx.seat, players=ctx.players;
+    const pace=ctx.settings?.rules?.pace??100;
+    const baseTime=seconds=>Math.round(seconds*1000/pace)/10+'s base';
     const wrap=document.createElement('section');
     wrap.className='abner';
     wrap.style.setProperty('--team',colors[seat]);
@@ -365,7 +367,7 @@ export function mount(root,ctx){
             const finish=$('.ar-finish');finish.hidden=false;
             finish.innerHTML='<h2>'+(state.winner===seat?'Victory':state.winner>=players.length?'Draw':'Defeat')+'</h2><p>'+escape(state.reason)+'</p>'+
                 state.scores.map((n,i)=>'<p style="color:'+colors[i]+'">'+escape(players[i]?.name||'AI')+' · '+Math.floor(n)+'</p>').join('')+
-                btn('review','Review map')+btn('leave','Leave room','','ar-primary');
+                btn('review','Review map')+btn('leave',ctx.practice?'Back to lobby':'Leave room','','ar-primary');
         }
         const group=list(),u=group[0],k=u?.k,kind=u&&info(k);
         let header='',sub='',actions='',detail='';
@@ -440,14 +442,14 @@ export function mount(root,ctx){
                     square('back','Back','close')+'</div><div class="ar-options">'+items.map(i=>{
                         const t=info(i),title=escape(t.name);
                         let option='<button type="button" data-op="choose-'+i+'" title="'+escape(t.hint)+'">'+
-                            '<b>'+title+'</b><span>'+Math.ceil(t.cost)+' metal · '+t.seconds+'s'+
+                            '<b>'+title+'</b><span>'+Math.ceil(t.cost)+' metal · '+baseTime(t.seconds)+
                             (t.supply?' · +'+t.supply+' P':t.power?' · '+t.power+' P':'')+'</span></button>';
                         if(page==='train'&&((k===19&&i===9)||(k===18&&i===48))){
                             // The host's default load carries equal numbers of tanks and flak trucks.
                             const perType=i===9?2:4;
                             const total=key=>t[key]+perType*(info(1)[key]+info(2)[key]);
                             option+='<button type="button" data-op="loaded-'+i+'"><b>Loaded '+(i===9?'dropship':'carrier')+
-                                '</b><span>'+perType+' tanks + '+perType+' flak trucks</span><span>'+total('cost')+' metal · '+total('seconds')+'s · '+total('power')+' P</span></button>';
+                                '</b><span>'+perType+' tanks + '+perType+' flak trucks</span><span>'+total('cost')+' metal · '+baseTime(total('seconds'))+' · '+total('power')+' P</span></button>';
                         }
                         return option;
                     }).join('')+'</div>';

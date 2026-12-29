@@ -7,7 +7,7 @@
 Build the modules and the LAN host as described in [Worlds](../features/worlds.md).
 
 ```powershell
-node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/rooms.test.mjs online/assets.test.mjs web/test.mjs
+node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/rooms.test.mjs online/signin.test.mjs online/assets.test.mjs web/test.mjs
 Set-Location online
 pnpm typecheck
 ```
@@ -41,9 +41,15 @@ Local Chrome stress tests on Windows measured Abner at 26.4 FPS before and 60 FP
 
 Two separate signed-in Chrome sessions loaded the 0.3.0 candidate against development Convex. In Empires, practice progressed before the second browser joined. The same invitation returned both players to the lobby. Both took turns in a new 60-round campaign with 500 credits and 100 ore. In Abner, the guest replaced AI practice with a lobby, then both started a new 15-minute, 8,000-point match with five outposts, 2,000 metal and 125% pace. The host trained an engineer. The guest saw both sets of settings without horizontal overflow at 395 pixels. The closed matches and practices earned no XP. Both sessions signed out. The development test inbox was removed and the standard transport restored.
 
-Offline tests exercise the registered room handlers with simulated storage, authentication and scheduling. They cover guest admission in all three practice phases, stale commands, game presets, expiration, departure and stale guest removal. They verify that wins, draws and losses grant XP only in completed multiplayer matches, and that career ranks only affect opted-in rooms. Browser checks of earning and spending points used mock profile updates.
+Offline tests exercise the registered room handlers with simulated storage, authentication and scheduling. They cover guest admission in all three practice phases, stale commands, game presets, expiration, departure and stale guest removal. They verify that wins, draws and losses grant XP only in completed multiplayer matches, and that career ranks only affect opted-in rooms. The live development check then completed two 60-round draws. The second account saw 150 XP and successfully trained Logistics. It retained 150 XP after an abandoned Abner game. Both browsers signed out. Separate local Chrome layout checks at 320, 768 and 1,400 pixels found no horizontal overflow in either custom form or waiting room.
 
 Three local Epic Empires simulations with three Hard AI nations reached outcomes at rounds 49, 57 and 68. Maximum local restore, end-turn, save and view time was 364 ms across those runs. This does not measure hosted execution time.
+
+## Long games and session safety
+
+One 30-minute local Abner stress match on Starfall with three Hard opponents, 20 outposts and 150% pace reached the same final state using both step sizes. Rebuilding at 28 minutes took nearly 12 seconds locally. The replacement now does that work while the previous runner still owns the game. An isolated Convex development test launched a replacement from that late journal and a short final interval. The first test stopped at 32 seconds, before confirming frames. A longer test saw the replacement publish at 1,680.9 and 1,684.5 seconds of game time. The room tests separately check the atomic transition and delayed orders. This is a synthetic late handoff, not a timed network test of an entire 30-minute match.
+
+The desktop scenario suite passed with a mixed human/AI payout test. Five sign-out tests with the installed cross-domain plugin covered retries after a 503, offline behavior, missing credentials and concurrent tab changes.
 
 ## Limits
 

@@ -8,6 +8,8 @@ import { portal } from './portal.js';
 const unavailable = 'Email sign-in is offline. The host needs to enable email delivery before players can join.';
 const connection = 'Could not reach the account service. Check your connection and try again.';
 const sessionChange = 'abner.account.changed';
+const cookieKey = 'abner_cookie';
+const signOutFailed = 'Sign-out failed. Check the connection and try again.';
 
 // Keep provider errors and request details out of the game UI.
 async function send(request, fallback) {
@@ -25,6 +27,19 @@ async function send(request, fallback) {
 
 export async function boot(start) {
   let auth, client, unsubscribe, closed = false, signedIn = false;
+  // The cross-domain plugin clears storage before sending /sign-out, then
+  // writes the response cookie too. Freeze its view for this request only.
+  // A failed request leaves the original in place without any backup key.
+  let signingOut;
+  const storage = {
+    getItem(key) {
+      if (key === cookieKey && signingOut !== undefined) return signingOut;
+      return localStorage.getItem(key);
+    },
+    setItem(key, value) {
+      if (!closed && signingOut === undefined) localStorage.setItem(key, value);
+    },
+  };
   const view = portal({
     start: profile => start(client, profile),
     async requestCode(email) {
@@ -49,8 +64,21 @@ export async function boot(start) {
       }
     },
     async signOut() {
+      if (closed || signingOut !== undefined) return;
+      signingOut = localStorage.getItem(cookieKey);
+      try {
+        // Better Auth also returns success for an anonymous request.
+        if (!/\.session_token=[^;]+/.test(auth.getCookie())) throw Error('Your session changed. Reload and try again.');
+        const result = await send(() => auth.signOut(), signOutFailed);
+        if (result?.success !== true) throw Error(signOutFailed);
+      } finally {
+        const replaced = localStorage.getItem(cookieKey) !== signingOut;
+        signingOut = undefined;
+        if (replaced) changed(); // Another tab owns the newer session.
+      }
       if (closed) return;
-      await send(() => auth.signOut(), 'Sign-out failed. Check the connection and try again.');
+      localStorage.removeItem(cookieKey);
+      localStorage.removeItem('abner_session_data');
       closed = true;
       unsubscribe?.();
       notifyTabs();
@@ -120,7 +148,7 @@ export async function boot(start) {
     client = new ConvexClient(process.env.CONVEX_URL);
     auth = createAuthClient({
       baseURL: process.env.CONVEX_SITE_URL,
-      plugins: [convexClient(), crossDomainClient({storagePrefix: 'abner', disableCache: true}), emailOTPClient()],
+      plugins: [convexClient(), crossDomainClient({storage, storagePrefix: 'abner', disableCache: true}), emailOTPClient()],
       fetchOptions: {timeout: 15000},
     });
     window.addEventListener('storage', event => {

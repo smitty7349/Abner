@@ -1,10 +1,11 @@
 #include "game.h"
 
 namespace riven {
-// Keep the common economy symmetric. Only the human facing a tougher AI
-// receives a difficulty bonus, never a player recycling their own losses.
+// Every human earns the same difficulty bonus against an AI opponent.
+// Human losses and bots' own recoveries always use the base payout.
 int Game::rewardPercent(int side,int enemy)const{
-    if(!combatRewards||practice||side!=0||bots[0]||enemy<=0||enemy>=players||!bots[enemy])return 100;
+    if(!combatRewards||practice||side<0||side>=players||bots[side]||
+       enemy<0||enemy>=players||!bots[enemy])return 100;
     return difficulty==Difficulty::Hard?125:difficulty==Difficulty::Medium?110:100;
 }
 int Game::scrapValue(const Entity& worker,const Wreck& wreck)const{

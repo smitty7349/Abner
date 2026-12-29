@@ -9,7 +9,8 @@ import {inflateSync} from 'fflate';
 import {engine,init} from './engine';
 import battleModule from './abner.wasm';
 
-const JOURNAL=-4;
+const JOURNAL=-4,TAIL=-5;
+const runnerArg={runner:v.optional(v.number())};
 const match={id:v.id('rooms'),serial:v.number()};
 const actions=new Set(['train','loaded','build','move','patrol','hold','follow','stop','upgrade','cancel','stance']);
 const ack=v.object({id:v.id('orders'),text:v.string()});
@@ -28,8 +29,7 @@ export const send=mutation({args:{code:v.string(),serial:v.number(),op:v.string(
   const now=Date.now(),fresh=!p.window||now-p.window>1000;
   const requests=fresh?1:(p.requests??0)+1;
   if(requests>10)fail('Too many orders. Give it a moment.');
-  const queued=await ctx.db.query('orders').withIndex('pending',q=>q.eq('room',r._id).eq('pending',true))
-    .filter(q=>q.eq(q.field('owner'),p._id)).take(32);
+  const queued=await ctx.db.query('orders').withIndex('bySender',q=>q.eq('room',r._id).eq('pending',true).eq('owner',p._id)).take(32);
   if(queued.length>=32)fail('Please wait for your previous orders.');
   await ctx.db.patch(p._id,{window:fresh?now:p.window,requests});
   const recent=await ctx.db.query('orders').withIndex('owner',q=>q.eq('owner',p._id).eq('pending',false)).take(20);
@@ -45,11 +45,25 @@ export const reply=query({args:{id:v.id('orders')},returns:v.union(v.string(),v.
 }});
 
 /** The game runner loads a server-owned map seed and compact replay for its time slice. */
-export const load=internalQuery({args:match,returns:v.union(v.null(),v.object({line:v.string(),seats:v.number(),history:v.optional(v.bytes())})),
- handler:async(ctx,{id,serial})=>{
+export const load=internalQuery({args:{...match,...runnerArg},returns:v.union(v.null(),v.object({line:v.string(),seats:v.number(),history:v.optional(v.bytes())})),
+ handler:async(ctx,{id,serial,runner=0})=>{
   const r=await ctx.db.get(id);
   if(!r||expired(r)||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return null;
+  if(runner>0?runner!==(r.runner??0)+1:(r.runner??0)!==0)return null;
   return {line:init(r),seats:r.seats.length,history:(await frame(ctx,id,JOURNAL))?.frame};
+}});
+
+// The old runner publishes until this transaction. Its next commit must
+// fail the runner check, so any requests still pending go to the successor.
+export const takeOver=internalMutation({args:{...match,runner:v.number()},returns:v.union(v.null(),v.bytes()),
+ handler:async(ctx,{id,serial,runner})=>{
+  const r=await ctx.db.get(id);
+  if(!r||expired(r)||r.serial!==serial||r.phase!=='running'||r.settings.game!=='abner'||
+      runner!==(r.runner??0)+1)return null;
+  const tail=await frame(ctx,id,TAIL);
+  if(!tail)throw Error('Battle handoff unavailable');
+  await ctx.db.patch(id,{runner});
+  return tail.frame;
 }});
 
 async function pending(ctx:MutationCtx,id:Id<'rooms'>){
@@ -63,12 +77,12 @@ async function drain(ctx:MutationCtx,id:Id<'rooms'>){
 }
 
 /** One internal transaction publishes each player's view, receipts and final stats. */
-export const commit=internalMutation({args:{...match,views:v.array(v.string()),acks:v.array(ack),
+export const commit=internalMutation({args:{...match,...runnerArg,tail:v.optional(v.bytes()),views:v.array(v.string()),acks:v.array(ack),
   map:v.optional(v.bytes()),catalog:v.optional(v.bytes()),history:v.optional(v.bytes()),abort:v.optional(v.boolean())},
  returns:v.object({stop:v.boolean(),paused:v.boolean(),jobs:v.array(job)}),
- handler:async(ctx,{id,serial,views,acks,map,catalog,history,abort})=>{
+ handler:async(ctx,{id,serial,runner=0,views,acks,map,catalog,history,tail,abort})=>{
   const r=await ctx.db.get(id),stop={stop:true,paused:false,jobs:[]};
-  if(!r||expired(r)||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return stop;
+  if(!r||expired(r)||r.serial!==serial||(r.runner??0)!==runner||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return stop;
   if(abort){
     await drain(ctx,id);
     await ctx.db.patch(id,{phase:'finished',paused:false,expires:Date.now()+1800000,fault:'Battle interrupted. No result was recorded. The room owner can start a rematch.'});
@@ -85,19 +99,20 @@ export const commit=internalMutation({args:{...match,views:v.array(v.string()),a
     await ctx.db.patch(id,{wake:Date.now(),expires:Date.now()+120000});
   }
   if(paused!==r.paused||(paused&&views.length))await ctx.db.patch(id,{paused});
+  if(tail)await put(ctx,r,TAIL,tail);
   if(history){
     await put(ctx,r,JOURNAL,history);
-    await ctx.scheduler.runAfter(0,internal.battle.run,{id,serial});
-    return stop;
+    await ctx.scheduler.runAfter(0,internal.battle.run,{id,serial,runner:runner+1});
   }
   return {stop:false,paused,jobs:paused?[]:await pending(ctx,id)};
 }});
 
-// Bounded action slices keep the simulation in RAM. Between slices, replay
-// only accepted orders at the same tick on the server's original seeded map.
+// Start the next action early. It reconstructs the journal while the current
+// action continues to handle live orders and publish frames. Only orders and
+// ticks since the journal snapshot need to be replayed after the swap.
 /** Run a real-time match. Only the scheduler invokes this action. */
-export const run=internalAction({args:match,returns:v.null(),handler:async(ctx,{id,serial}):Promise<null>=>{
-  const ref={id,serial};
+export const run=internalAction({args:{...match,...runnerArg},returns:v.null(),handler:async(ctx,{id,serial,runner=0}):Promise<null>=>{
+  const ref={id,serial,runner};
   try{
     const state=await ctx.runQuery(internal.battle.load,ref);
     if(!state)return null;
@@ -111,14 +126,25 @@ export const run=internalAction({args:match,returns:v.null(),handler:async(ctx,{
         sim.run('-1 step '+n);tick+=n;
       }
     }
-    if(state.history){
-      const old=JSON.parse(new TextDecoder().decode(inflateSync(new Uint8Array(state.history))));
-      for(const [when,line] of old.events){advance(when);sim.run(line);events.push([when,line]);}
-      advance(old.tick);
+    function replay(data:ArrayBuffer){
+      const saved:{events:Event[];tick:number}=JSON.parse(new TextDecoder().decode(inflateSync(new Uint8Array(data))));
+      for(const [when,line] of saved.events){
+        advance(when);
+        if(!JSON.parse(sim.run(line)).ok)throw Error('Battle replay diverged');
+        events.push([when,line]);
+      }
+      advance(saved.tick);
+    }
+    if(state.history)replay(state.history);
+    if(runner>0){
+      if(!state.history)throw Error('Missing battle journal');
+      const tail=await ctx.runMutation(internal.battle.takeOver,ref);
+      if(!tail)return null;
+      replay(tail);
     }
     const snapshot=()=>Array.from({length:state.seats},(_,i)=>sim.run(i+' state'));
     const start=Date.now();
-    let latest=start,pausedAt=0;
+    let latest=start,pausedAt=0,split=-1,handoffAt=0;
     let data:{stop:boolean;paused:boolean;jobs:Job[]}=await ctx.runMutation(internal.battle.commit,{
       ...ref,views:snapshot(),acks:[],...(!state.history?{map:bytes(sim.run('0 map')),catalog:bytes(sim.run('0 catalog'))}:{})
     });
@@ -141,9 +167,14 @@ export const run=internalAction({args:match,returns:v.null(),handler:async(ctx,{
         advance(tick+steps);
         latest=Math.max(now-49,latest+steps*50);
       }
-      const boundary=now-start>210000&&!data.paused;
+      // Leave ample time for a slow successor to catch up before the
+      // action deadline. Each publisher can schedule only one successor.
+      const handoff=split<0&&now-start>=195000&&!data.paused;
+      if(handoff){split=events.length;handoffAt=now;}
+      if(split>=0&&now-handoffAt>120000)throw Error('Battle handoff timed out');
       data=await ctx.runMutation(internal.battle.commit,{...ref,acks,views:data.paused?[]:snapshot(),
-        ...(boundary?{history:bytes(JSON.stringify({events,tick}))}:{})});
+        ...(handoff?{history:bytes(JSON.stringify({events,tick}))}:{}),
+        ...(split>=0?{tail:bytes(JSON.stringify({events:events.slice(split),tick}))}:{})});
     }
   }catch(error){
     await ctx.runMutation(internal.battle.commit,{...ref,views:[],acks:[],abort:true});

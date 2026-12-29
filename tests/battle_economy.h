@@ -100,5 +100,14 @@ static void battleEconomyTests(){
         auto& helper=g.add(0,Salvager,spot);
         assert(g.bountyFor(0,target).metal+g.scrapValue(helper,debris)<spec[i].cost);
     }
+    g.lineup(1);
+    g.configureDuel(3); // Host and guest against a third, computer-controlled army.
+    for(auto level:{Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}){
+        g.difficulty=level;
+        const int expected=level==Difficulty::Hard?125:level==Difficulty::Medium?110:100;
+        assert(g.rewardPercent(0,2)==expected&&g.rewardPercent(1,2)==expected);
+        assert(g.rewardPercent(0,1)==100&&g.rewardPercent(1,0)==100);
+        assert(g.rewardPercent(2,0)==100&&g.rewardPercent(2,2)==100);
+    }
     std::cout<<"Combat payouts, indirect attribution, XP cap and salvage limits passed\n";
 }

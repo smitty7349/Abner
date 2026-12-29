@@ -48,7 +48,7 @@ Use Windows x64, Node 24, pnpm 12.16.1 and the repository's MSVC and Sculta prer
 Set-Location online
 pnpm install --frozen-lockfile
 pnpm assets
-node --test abner.test.mjs empires.test.mjs email.test.mjs rooms.test.mjs ../web/test.mjs
+node --test abner.test.mjs empires.test.mjs email.test.mjs rooms.test.mjs signin.test.mjs ../web/test.mjs
 ```
 
 The PowerShell scripts verify the pinned WASI SDK archive before extraction. The package uses the existing Convex project `abner-worlds` in Corporate Synergy Solutions. Confirm the target in the CLI before deploying. Configure `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `SENDER_EMAIL` and `SITE_URL` in Convex for each environment separately. Use a verified sender and the exact web origin. Keep secrets out of the browser assets, logs and source tree.

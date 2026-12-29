@@ -1,4 +1,4 @@
-# Worlds 0.2.0 public preview and 0.2.1 candidate validation
+# Worlds 0.2.0 public preview and 0.3.0 candidate validation
 
 2026-12-28 · Windows x64 · Node 24 · Chrome · Corporate Synergy Solutions
 
@@ -7,12 +7,12 @@
 Build the modules and the LAN host as described in [Worlds](../features/worlds.md).
 
 ```powershell
-node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/assets.test.mjs web/test.mjs
+node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/rooms.test.mjs online/assets.test.mjs web/test.mjs
 Set-Location online
 pnpm typecheck
 ```
 
-- All six WebAssembly tests passed. Abner covered 12 maps, team visibility, escort orders, cross-seat rejection, two accepted-order replays and a ten-minute simulation. Empires covered the five world sizes, production, restore integrity, private views, alternating turns and the 120-round result.
+- Both WebAssembly suites passed. Abner covered 12 maps, team visibility, escort orders, cross-seat rejection, two accepted-order replays and a ten-minute simulation. Empires covered the five world sizes, production, restore integrity, private views, alternating turns and the 120-round result.
 - Both LAN regression scenarios passed. The optional cloud transport leaves the private server available.
 - The Convex package passed TypeScript checks and production schema validation.
 
@@ -36,6 +36,14 @@ The Abner match completed ten minutes including both server handoffs. Both accou
 The compressed roster is 751,783 bytes, down from 6,628,964. A test compares the decompressed file with the original mesh data. The hash in its URL changes when the file changes. The game only preloads it for Abner.
 
 Local Chrome stress tests on Windows measured Abner at 26.4 FPS before and 60 FPS after caching scenery at overview scale on Starfall with 200 moving tanks. Tactical panning rose from 33 to 60 FPS. Distant objects use a resampled layer. On a fully revealed 96 × 61 Empires world at 1440 × 710, average CPU paint time went from 114.6 to 4.1 ms for a pan and 82.9 to 3.5 ms for zoom. A separate 1920 × 950 test with unusually dense coastal detail still took about 55 ms at some scales. These are local rendering tests and do not measure network latency.
+
+## Practice, rule selection and progression
+
+Two separate signed-in Chrome sessions loaded the 0.3.0 candidate against development Convex. In Empires, practice progressed before the second browser joined. The same invitation returned both players to the lobby. Both took turns in a new 60-round campaign with 500 credits and 100 ore. In Abner, the guest replaced AI practice with a lobby, then both started a new 15-minute, 8,000-point match with five outposts, 2,000 metal and 125% pace. The host trained an engineer. The guest saw both sets of settings without horizontal overflow at 395 pixels. The closed matches and practices earned no XP. Both sessions signed out. The development test inbox was removed and the standard transport restored.
+
+Offline tests exercise the registered room handlers with simulated storage, authentication and scheduling. They cover guest admission in all three practice phases, stale commands, game presets, expiration, departure and stale guest removal. They verify that wins, draws and losses grant XP only in completed multiplayer matches, and that career ranks only affect opted-in rooms. Browser checks of earning and spending points used mock profile updates.
+
+Three local Epic Empires simulations with three Hard AI nations reached outcomes at rounds 49, 57 and 68. Maximum local restore, end-turn, save and view time was 364 ms across those runs. This does not measure hosted execution time.
 
 ## Limits
 

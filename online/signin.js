@@ -42,16 +42,20 @@ export async function boot(start) {
         throw Error(typeof err.data === 'string' ? err.data : 'Could not save that name. Try a different one.');
       }
     },
+    async trainSkill(key) {
+      try { await client.mutation(api.players.trainSkill, {key}); }
+      catch (err) {
+        throw Error(typeof err.data === 'string' ? err.data : 'Could not train this skill. Try again.');
+      }
+    },
     async signOut() {
       if (closed) return;
+      await send(() => auth.signOut(), 'Sign-out failed. Check the connection and try again.');
       closed = true;
       unsubscribe?.();
-      try { await auth.signOut(); }
-      finally {
-        notifyTabs();
-        await client.close();
-        location.reload();
-      }
+      notifyTabs();
+      await client.close();
+      location.reload();
     },
   });
 
@@ -67,10 +71,17 @@ export async function boot(start) {
   };
 
   async function fetchToken() {
-    try {
-      const res = await auth.convex.token({fetchOptions: {throw: false}});
-      return res.data?.token ?? null;
-    } catch { return null; }
+    // A null token tells Convex to clear the session. Preserve the match
+    // across Wi-Fi loss and retry until the service can confirm its status.
+    for (let delay=750; !closed; delay=Math.min(delay*2,10000)) {
+      try {
+        const res = await auth.convex.token({fetchOptions: {throw: false}});
+        if (res.data?.token) return res.data.token;
+        if (!res.error || [401,403].includes(res.error.status)) return null;
+      } catch { /* transient network error */ }
+      await new Promise(resolve=>setTimeout(resolve,delay));
+    }
+    return null;
   }
 
   // Subscribe only after Convex has confirmed the token. No account key or

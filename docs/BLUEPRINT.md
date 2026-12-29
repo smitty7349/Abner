@@ -1,6 +1,6 @@
 # Abner | Breakwater
 
-Blueprint v50 | Windows x64, Android and browsers | 2026-12-28 | Abner v3.7.1, Empires v1.18.0, Android v1.19.0 preview, LAN v0.1.0 and Worlds v0.2.0
+Blueprint v50 | Windows x64, Android and browsers | 2026-12-28 | Abner v3.7.1, Empires v1.18.0, Android v1.19.0 preview, LAN v0.1.0 and Worlds v0.3.0 candidate
 
 ## 1. Overview
 

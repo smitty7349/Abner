@@ -132,6 +132,8 @@
 }
 .account-toggle:hover {border-color: var(--mint)}
 .account-toggle svg {color: var(--mint); flex: none}
+.account-career {color: var(--mint)}
+.account-career:not([hidden]) + svg {display: none}
 .account-name {
   overflow: hidden;
   white-space: nowrap;
@@ -161,9 +163,97 @@
   overscroll-behavior: contain;
 }
 .player-record::backdrop {background: #010b11c4; backdrop-filter: blur(6px)}
+.record-head {
+  position: sticky;
+  top: -17px;
+  background: #0c2229;
+  z-index: 1;
+}
+.player-record {scroll-padding-top: 54px}
 .record-close {width: 44px; height: 44px; margin-right: -9px; font-size: 26px}
 .player-record h2 {font-size: 39px}
 .player-record h3 {font: normal 24px/1.2 var(--serif)}
+.record-career {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.career-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.career-total, .career-points {color: var(--gold)}
+.record-career progress {
+  display: block;
+  width: 100%;
+  appearance: none;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #2b454c;
+  margin: 11px 0 6px;
+}
+.record-career progress::-webkit-progress-bar {background: #2b454c}
+.record-career progress::-webkit-progress-value {background: var(--gold)}
+.record-career progress::-moz-progress-bar {background: var(--gold)}
+.record-career summary {
+  width: fit-content;
+  color: var(--mint);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 44px;
+  cursor: pointer;
+}
+.record-career summary:focus-visible {outline: 3px solid var(--gold)}
+.record-career summary:hover {text-decoration: underline}
+.record-career details p {margin: -2px 0 12px}
+.career-skills {
+  padding: 0 16px;
+  background: #081b22;
+  border-radius: 11px;
+  margin-bottom: 10px;
+}
+.career-skill {
+  --accent: var(--mint);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 24px;
+  padding: 13px 0;
+}
+.career-skill[data-game="empires"] {--accent: var(--gold)}
+.career-skill + .career-skill {border-top: 1px solid var(--line)}
+.career-label {
+  display: flex;
+  align-items: baseline;
+  gap: 1px 10px;
+  flex-wrap: wrap;
+}
+.career-rank {font-size: 13px; color: var(--accent)}
+.career-meter {display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px}
+.career-meter span {height: 5px; border-radius: 1px; background: #345059}
+.career-meter .earned {background: var(--accent)}
+.career-train {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  min-height: 44px;
+  width: 94px;
+  font-size: 14px;
+  font-weight: 680;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--accent);
+}
+.career-train:enabled:hover {filter: brightness(1.12)}
+.career-train:disabled {opacity: 1; color: var(--muted); background: #183139}
+.career-status {font-size: 14px; font-weight: 600; color: var(--mint)}
+.career-status:not(:empty) {margin-bottom: 8px}
+.career-status.failed {color: #ffb199}
 .record-games {
   display: grid;
   grid-template-columns: repeat(2, minmax(0,1fr));
@@ -214,6 +304,11 @@
   .mast .brand {flex: none}
   .account-toggle {gap: 6px; padding-right: 9px}
   .player-record {padding: 11px 18px 20px}
+  .record-head {top: -11px}
+  .record-career {margin-top: 14px; padding-top: 14px}
+  .career-skills {padding: 0 12px}
+  .career-skill {column-gap: 13px}
+  .career-train {width: 80px}
   .record-games {margin: 17px 0; gap: 9px}
   .record-card {padding: 10px}
   .record-totals {gap: 5px; margin: 10px 0}
@@ -222,6 +317,7 @@
   .record-title {font-size: 14px}
 }
 @media(max-width: 490px) {
+  .account-toggle:has(.account-career:not([hidden])) .account-name {display: none}
   .player-record h2 {font-size: clamp(23px, 6.7vw, 32px)}
   .record-games {grid-template-columns: minmax(0, 1fr)}
   .record-card {padding: 13px}
@@ -231,4 +327,10 @@
 }
 @media(max-width: 375px) {
   .account-name {display: none}
+}
+@media(max-width: 355px) {
+  .account-toggle:has(.account-career:not([hidden])) {padding-inline: 11px}
+  .account-toggle:has(.account-career:not([hidden])) .account-badge {display: none}
+  .record-career h3 {font-size: 21px}
+  .career-total {font-size: 14px}
 }

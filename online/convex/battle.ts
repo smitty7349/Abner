@@ -3,7 +3,7 @@ import {internal} from './_generated/api';
 import {internalAction,internalMutation,internalQuery,mutation,query,type MutationCtx} from './_generated/server';
 import type {Id} from './_generated/dataModel';
 import {player,fail} from './players';
-import {membership,present} from './rooms';
+import {expired,membership,present} from './rooms';
 import {MAP,CAT,frame,put,publish,bytes} from './frames';
 import {inflateSync} from 'fflate';
 import {engine,init} from './engine';
@@ -28,7 +28,8 @@ export const send=mutation({args:{code:v.string(),serial:v.number(),op:v.string(
   const now=Date.now(),fresh=!p.window||now-p.window>1000;
   const requests=fresh?1:(p.requests??0)+1;
   if(requests>10)fail('Too many orders. Give it a moment.');
-  const queued=await ctx.db.query('orders').withIndex('owner',q=>q.eq('owner',p._id).eq('pending',true)).take(32);
+  const queued=await ctx.db.query('orders').withIndex('pending',q=>q.eq('room',r._id).eq('pending',true))
+    .filter(q=>q.eq(q.field('owner'),p._id)).take(32);
   if(queued.length>=32)fail('Please wait for your previous orders.');
   await ctx.db.patch(p._id,{window:fresh?now:p.window,requests});
   const recent=await ctx.db.query('orders').withIndex('owner',q=>q.eq('owner',p._id).eq('pending',false)).take(20);
@@ -47,7 +48,7 @@ export const reply=query({args:{id:v.id('orders')},returns:v.union(v.string(),v.
 export const load=internalQuery({args:match,returns:v.union(v.null(),v.object({line:v.string(),seats:v.number(),history:v.optional(v.bytes())})),
  handler:async(ctx,{id,serial})=>{
   const r=await ctx.db.get(id);
-  if(!r||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return null;
+  if(!r||expired(r)||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return null;
   return {line:init(r),seats:r.seats.length,history:(await frame(ctx,id,JOURNAL))?.frame};
 }});
 
@@ -56,14 +57,20 @@ async function pending(ctx:MutationCtx,id:Id<'rooms'>){
   return rows.map(o=>({id:o._id,line:o.line}));
 }
 
+async function drain(ctx:MutationCtx,id:Id<'rooms'>){
+  const rest=await ctx.db.query('orders').withIndex('pending',q=>q.eq('room',id).eq('pending',true)).take(128);
+  for(const order of rest)await ctx.db.patch(order._id,{pending:false,reply:JSON.stringify({error:'This battle ended before the order was executed.'})});
+}
+
 /** One internal transaction publishes each player's view, receipts and final stats. */
 export const commit=internalMutation({args:{...match,views:v.array(v.string()),acks:v.array(ack),
   map:v.optional(v.bytes()),catalog:v.optional(v.bytes()),history:v.optional(v.bytes()),abort:v.optional(v.boolean())},
  returns:v.object({stop:v.boolean(),paused:v.boolean(),jobs:v.array(job)}),
  handler:async(ctx,{id,serial,views,acks,map,catalog,history,abort})=>{
   const r=await ctx.db.get(id),stop={stop:true,paused:false,jobs:[]};
-  if(!r||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return stop;
+  if(!r||expired(r)||r.serial!==serial||!['running','starting'].includes(r.phase)||r.settings.game!=='abner')return stop;
   if(abort){
+    await drain(ctx,id);
     await ctx.db.patch(id,{phase:'finished',paused:false,expires:Date.now()+1800000,fault:'Battle interrupted. No result was recorded. The room owner can start a rematch.'});
     return stop;
   }
@@ -71,7 +78,7 @@ export const commit=internalMutation({args:{...match,views:v.array(v.string()),a
   for(const a of acks)await ctx.db.patch(a.id,{pending:false,reply:a.text});
   if(views.length){
     await publish(ctx,r,views);
-    if(JSON.parse(views[0]).winner>=0)return stop;
+    if(JSON.parse(views[0]).winner>=0){await drain(ctx,id);return stop;}
   }
   const paused=r.seats.some(p=>!present(p));
   if(Date.now()-(r.wake??0)>30000||r.phase==='starting'||r.paused){

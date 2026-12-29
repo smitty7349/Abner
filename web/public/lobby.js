@@ -77,12 +77,45 @@ function display(title,body){
   if(!dialog.open)dialog.showModal();
 }
 function options(items){return items.map((text,i)=>'<option value="'+i+'">'+text+'</option>').join('');}
+const difficulties=['Easy','Medium','Hard'];
+function presets(key,label,values,selected=values[0],format=String){
+  return '<label>'+label+'<select name="'+key+'" data-rule>'+values.map(n=>
+    '<option value="'+n+'"'+(n===selected?' selected':'')+'>'+format(n)+'</option>').join('')+'</select></label>';
+}
+function matchSettings(game){
+  const battle=game==='abner';
+  const main=battle?
+    presets('minutes','Time limit',[10,15,20,30],10,n=>n+' min')+presets('metal','Starting metal',[500,700,1000,2000],700):
+    presets('rounds','Round limit',[60,120,180,240],120)+presets('credits','Starting credits',[115,250,500,1000]);
+  const extra=battle?
+    presets('outposts','Outposts',[5,10,20],10)+presets('points','Score target',[0,2000,4000,8000],0,n=>n||'Timer only')+
+    presets('pace','Build pace',[75,100,125,150],100,n=>n+'%'):
+    presets('ore','Starting ore',[16,50,100,200]);
+  return '<div class="rule-grid">'+main+'</div><details class="match-settings"><summary>More match settings</summary>'+
+    '<div class="rule-grid">'+extra+presets('difficulty','AI difficulty',[0,1,2],1,n=>difficulties[n])+'</div>'+
+    (battle?'<p>Pace affects income, production, construction and outpost capture.</p><p role="status" class="limit-note"></p>':'')+
+    '<label class="career-option"><input type="checkbox" name="career"> Career bonuses</label>'+
+    '<p>Apply each player’s earned starting '+(battle?'metal':'credits and ore')+' bonuses. Leave off for equal starts.</p></details>';
+}
+function readRules(form){
+  const rules={career:form.career.checked};
+  for(const field of form.querySelectorAll('[data-rule]'))rules[field.name]=Number(field.value);
+  return rules;
+}
+function recap(s){
+  const r=s.rules;
+  if(!r)return '';
+  const list=s.game==='abner'?[r.metal+' metal',r.outposts+' outposts',r.points?r.points+' points':'Timer only',r.pace+'% pace']:
+    [r.rounds+' rounds',r.credits+' credits',r.ore+' ore'];
+  list.push(difficulties[r.difficulty]+' AI',r.career?'Career bonuses on':'Equal starts');
+  return '<p class="rule-list">'+list.map(text=>'<span>'+text+'</span>').join('')+'</p>';
+}
 function enter(game,code=''){
   const setup=game?
     '<label>Seats<select name="slots"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option></select></label>'+
     '<label>'+(game==='abner'?'Battlefield':'World size')+'<select name="map">'+options(maps[game])+'</select></label>'+
     (game==='empires'?'<label>Climate<select name="climate">'+options(climates)+'</select></label>':'')+
-    (cloud?'<label>Opponents<select name="opponents"><option value="friends">Human players only</option><option value="open">Fill open seats with AI</option></select></label>':
+    (cloud?'<label>Opponents<select name="opponents"><option value="friends">Human players only</option><option value="open">Fill open seats with AI</option></select></label>'+matchSettings(game):
     '<p>Invite friends before you start. The computer takes any open seats when you begin.</p>'):
     '<label>Room code<input name="code" placeholder="7 letters or numbers" maxlength="7" minlength="7" required autocapitalize="characters" autocomplete="off"></label>'+
     (cloud?'<p>Enter the seven-character code from your invitation.</p>':'<p>Use the host’s address on the same network. A room code works only on that host.</p>');
@@ -92,6 +125,16 @@ function enter(game,code=''){
   form.player.value=savedName();
   form.player.readOnly=!!cloud;
   if(game==='empires')form.map.value='1';
+  if(cloud&&game==='abner'){
+    const limit=()=>{
+      const capped=form.minutes.value==='10'&&form.outposts.value==='5';
+      form.points.querySelector('[value="8000"]').disabled=capped;
+      if(capped&&form.points.value==='8000')form.points.value='4000';
+      form.querySelector('.limit-note').textContent=capped?'For 8,000 points choose more outposts or a longer match.':'';
+    };
+    form.minutes.onchange=form.outposts.onchange=limit;
+    limit();
+  }
   if(!game){form.code.value=code;form.code.oninput=()=>form.code.value=form.code.value.toUpperCase().replace(/[^A-Z2-9]/g,'');}
   (!game&&form.player.value&&!code?form.code:form.player).focus();
   form.onsubmit=async e=>{
@@ -101,7 +144,7 @@ function enter(game,code=''){
       const name=form.player.value.trim();
       const login=await post(game?'create':'join',game?
         {name,game,slots:Number(form.slots.value),map:Number(form.map.value),climate:Number(form.climate?.value||0),
-          ...(cloud?{humansOnly:form.opponents.value==='friends'}:{})}:
+          ...(cloud?{humansOnly:form.opponents.value==='friends',rules:readRules(form)}:{})}:
         {name,code:form.code.value.toUpperCase()});
       if(!cloud)localStorage.setItem('abner.name',name);
       dialog.close();connect(login);
@@ -109,7 +152,7 @@ function enter(game,code=''){
   };
 }
 function showHelp(){
-  if(cloud)return display('Playing online','<p>Host a game, choose two to four seats and share your link. Players sign in, join and choose Ready. Human players only waits for everyone. Choose Fill open seats with AI to start alone or with fewer friends.</p><p><strong>Abner</strong> runs live. Train engineers at HQ and capture outposts. Select escorts, press F and click their leader. Reconnect within three minutes if you lose your signal.</p><p><strong>Empires</strong> saves the world after each order. Use Orders to command troops and End turn to pass play. Return within 24 hours.</p><p>Open your player name to review finished games. Closing a room early ends it without a result.</p>');
+  if(cloud)return display('Playing online','<p>Host a game, choose two to four seats and share your link. Players sign in, join and choose Ready. Human players only waits for everyone. Choose Fill open seats with AI to start alone or with fewer friends.</p><p>Set the match length and starting resources when hosting. More match settings includes AI difficulty and optional career bonuses. Practice vs AI keeps the invitation open. When someone joins, practice ends and you return to the lobby together.</p><p><strong>Abner</strong> runs live. Train engineers at HQ and capture outposts. Select escorts, press F and click their leader. Reconnect within three minutes if you lose your signal.</p><p><strong>Empires</strong> saves the world after each order. Use Orders to command troops and End turn to pass play. Return within 24 hours.</p><p>Open Career to review your record and spend XP rewards from finished multiplayer games. Closing a room early ends it without a result.</p>');
   display('Playing together','<p><strong>One PC hosts the room.</strong> Choose a game, set the seats and share the invite link with friends on the same private network. Guests enter a name, then choose Ready. Start to fill remaining seats with computer players.</p><p><strong>Abner</strong> plays in real time. Train a hover engineer at HQ, expand your base, then take outposts. Select escorts, choose Follow and tap a friendly leader.</p><p><strong>Empires</strong> uses alternating turns. Select a city to train forces and queue construction. Open Research, choose technology and send units to explore. End turn passes control.</p><p>Refresh the same tab to reconnect. Keep the host program running. Closing it ends every match.</p>');
 }
 function invite(){
@@ -139,12 +182,15 @@ function lobby(){
        (host&&i&&who?'<button type="button" aria-label="Remove player" data-remove="'+i+'">×</button>':'')+'</div>';
   }).join('');
   wait.innerHTML='<div class="room-card"><canvas width="1200" height="724"></canvas><div class="room-inner">'+
-    '<div class="room-head"><div><h1>'+titles[s.game]+'</h1><span class="copy">'+maps[s.game][s.map]+(s.game==='empires'?' · '+climates[s.climate]:' · 10 minutes')+'</span></div>'+
-    '<div><span class="type">Room code</span><span class="code">'+ticket.code+'</span></div></div>'+
+    '<div class="room-head"><div><h1>'+titles[s.game]+'</h1><span class="copy">'+maps[s.game][s.map]+(s.game==='empires'?' · '+climates[s.climate]:' · '+(s.rules?.minutes??10)+' minutes')+'</span></div>'+
+    '<div><span class="type">Room code</span><span class="code">'+ticket.code+'</span></div></div>'+recap(s)+
     '<p class="hint">'+(cloud?'Send this link to players anywhere. They’ll sign in to join.':links.length?'Share this invite on your private network.':'This host is local only. Open another browser profile to join on this PC.')+'</p>'+
     '<input readonly aria-label="Invite link" class="link">'+(links.length>1?'<select aria-label="Network address" class="link">'+options(links)+'</select>':'')+
     '<div class="lobby-actions"><button class="button outline" id="invite">Copy invite link</button><span class="copy">'+players.length+' of '+s.slots+' joined</span></div>'+
-    '<div class="seats">'+seats+'</div><div class="lobby-actions"><button class="subtle exit">'+(host?'Close room':'Leave room')+'</button>'+
+    '<div class="seats">'+seats+'</div>'+
+    (cloud&&host&&players.length===1&&room.phase==='lobby'?
+      '<div class="practice-row"><button class="button outline" id="practice">Practice vs AI</button><span class="hint">Your invite stays open. When a player joins, practice ends and everyone starts fresh. No stats or XP.</span></div>':'')+
+    '<div class="lobby-actions"><button class="subtle exit">'+(host?'Close room':'Leave room')+'</button>'+
     '<button class="button primary" id="launch">'+(room.phase==='starting'?'Starting…':host?(!canStart?'Waiting for players':players.length<s.slots?'Start with AI':'Start game'):ready?'Not ready':'Ready')+'</button></div></div></div>';
   wait.querySelector('canvas').getContext('2d').drawImage($('.cover[data-game="'+s.game+'"] canvas'),0,0);
   wait.querySelectorAll('.seat b').forEach((v,i)=>v.textContent=players[i]?players[i].name+(seat===i?' (you)':''):'Open seat');
@@ -154,9 +200,17 @@ function lobby(){
     address.onchange=()=>{inviteIndex=Number(address.value);link.value=invite();};
   }
   $('#invite').onclick=copy;
-  wait.querySelectorAll('[data-remove]').forEach(v=>v.onclick=()=>post('remove',{seat:Number(v.dataset.remove)}).catch(e=>toast(e.message)));
+  wait.querySelectorAll('[data-remove]').forEach(v=>{
+    const index=Number(v.dataset.remove);
+    v.onclick=()=>post('remove',{seat:index,...(cloud?{guest:players[index].guest}:{})}).catch(e=>toast(e.message));
+  });
   wait.querySelector('.exit').onclick=leave;
-  const begin=$('#launch');
+  const begin=$('#launch'),practice=$('#practice');
+  if(practice)practice.onclick=async()=>{
+    practice.disabled=true;
+    try{await post('practice');}
+    catch(e){toast(e.message);practice.disabled=false;}
+  };
   begin.disabled=room.phase!=='lobby'||host&&!canStart;
   begin.onclick=async()=>{
     begin.disabled=true;
@@ -181,11 +235,20 @@ function disconnect(message){
 }
 function leave(){
   if(!room)return;
-  const host=room.seat===0,live=room.phase!=='lobby'&&!(cloud&&room.phase==='finished');
+  const host=room.seat===0,live=room.phase!=='lobby'&&!(cloud&&(room.phase==='finished'||room.players[room.seat].eliminated));
+  const abandon=cloud&&!host&&live&&room.settings.game==='empires'&&room.phase==='running'&&
+    room.players.some((p,i)=>!p.online&&!p.eliminated&&i!==room.seat);
+  const serial=room.serial;
   display(host?'Close this room?':live?'Disconnect?':'Leave the room?',
     '<p>'+(host?(cloud?(room.phase==='finished'?'The room will close for everyone. Completed results stay in player records.':'This closes the room for everyone. Unfinished games do not count toward your record.'):'This ends the game for everyone. The match is stored only while the room is running.'):
     live?(cloud?'Sign in again to resume. Live battles wait up to three minutes.':'Play will pause until you return. Use Resume on this browser to reconnect.'):'Your seat will be available again.')+'</p>'+
-    '<button id="confirmLeave" class="button primary">'+(host?'Close room':live?'Disconnect':'Leave room')+'</button>');
+    '<button id="confirmLeave" class="button primary">'+(host?'Close room':live?'Disconnect':'Leave room')+'</button>'+
+    (abandon?'<p>If the player whose turn it is has been away for three minutes, you can end this campaign for everyone. No one earns stats or XP.</p><button class="button outline" id="abandon">End campaign and leave</button>':''));
+  if(abandon)$('#abandon').onclick=async()=>{
+    dialog.close();
+    try{await post('abandon',{serial});if(ticket)disconnect();}
+    catch(e){toast(e.message);}
+  };
   $('#confirmLeave').onclick=async()=>{
     dialog.close();
     if(!host&&live){
@@ -194,7 +257,7 @@ function leave(){
       location.replace('/');
       return;
     }
-    try{await post(host?'close':'leave');}catch(e){toast(e.message);}
+    try{await post(host?'close':'leave');}catch(e){toast(e.message);return;}
     if(ticket)disconnect();
   };
 }
@@ -204,7 +267,7 @@ function interruption(text){
 function HUD(){
   const {settings:{game},players,seat,phase}=room;
   bar.innerHTML='<b>'+titles[game]+'</b><button class="copycode" title="Copy invite link">'+ticket.code+'</button><button class="teams" title="Players"></button>'+
-    (seat===0&&phase==='finished'?'<button id="rematch">Rematch</button>':'')+
+    (seat===0&&!room.practice&&phase==='finished'?'<button id="rematch">Rematch</button>':'')+
     '<button class="exit">'+(seat===0?'Close room':'Leave')+'</button>';
   players.forEach((p,i)=>{
     const v=document.createElement('span');
@@ -224,7 +287,16 @@ function HUD(){
   };
   bar.querySelector('.exit').onclick=leave;
   bar.querySelector('.copycode').onclick=copy;
-  if($('#rematch'))$('#rematch').onclick=()=>post('reset').catch(e=>toast(e.message));
+  if(room.practice){
+    const back=document.createElement('button');
+    back.id='backToRoom';back.textContent='End practice';
+    back.title='Return to the lobby and keep the invite open';
+    back.onclick=()=>post('reset',{serial:room.serial}).catch(e=>toast(e.message));
+    const exit=bar.querySelector('.exit');
+    exit.replaceWith(back);
+    bar.querySelector('.copycode').textContent='Practice · '+ticket.code;
+  }
+  if($('#rematch'))$('#rematch').onclick=()=>post('reset',{serial:room.serial}).catch(e=>toast(e.message));
   interruption(room.paused?'Paused · Waiting for '+players.filter(p=>!p.online&&!p.eliminated).map(p=>p.name).join(', ')+' to reconnect':'');
 }
 
@@ -268,6 +340,11 @@ function receive(msg){
     return;
   }
   if(msg.type!=='room')return;
+  if(room&&msg.serial!==room.serial){
+    const joined=room.practice&&!msg.practice&&msg.players.length>1;
+    dialog.close();dispose();interruption('');
+    if(joined)toast('A player joined. Practice cleared. Start a fresh match when everyone is ready.');
+  }
   room=msg;
   home.hidden=true;
   const live=room.phase==='running'||room.phase==='finished';

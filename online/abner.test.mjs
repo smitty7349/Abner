@@ -9,13 +9,70 @@ import {engine, init} from './convex/engine.ts';
 const bytes = readFileSync(new URL('./convex/abner.wasm', import.meta.url));
 const module = new WebAssembly.Module(bytes);
 
-function game(map, humans) {
-  const room = {settings:{game:'abner', slots:4, map}, seats:Array(humans), seed:42};
+function commander() {
   const reactor = engine(module);
-  const run = line => JSON.parse(reactor.run(line));
-  assert.deepEqual(run(init(room)), {ok:true, ticks:0, winner:-1});
+  return line => JSON.parse(reactor.run(line));
+}
+
+function setup(command) {
+  const run = commander();
+  assert.deepEqual(run(command), {ok:true, ticks:0, winner:-1});
   return run;
 }
+
+function game(map, humans) {
+  const room = {settings:{game:'abner', slots:4, map}, seats:Array(humans), seed:42};
+  return setup(init(room));
+}
+
+test('short init retains the original Frontier settings and rejects partial or invalid rule blocks', () => {
+  const header = '-1 init 2 2 0 42';
+  const legacy = setup(header);
+  const run = commander();
+  for (const options of [
+    '1 10', '1 10 700 0 10 100 3', '1 10 700 0 10 100 0 0 0 0 0',
+    '3 10 700 0 10 100', '1 11 700 0 10 100', '1 10 750 0 10 100',
+    '1 10 700 100 10 100', '1 10 700 8000 5 100', '1 10 700 0 6 100',
+    '1 10 700 0 10 101', '1 10 700 0 10 100 -1 0 0 0', '1 10 700 0 10 100 0 0 0 11'
+  ]) assert.ok(run(header+' '+options).error,options);
+  assert.ok(run(header+' 1 10 700 0 10 100').ok);
+  const initial = run('0 state');
+  assert.deepEqual(initial,legacy('0 state'));
+  assert.deepEqual([initial.limit,initial.goal,initial.metal,initial.posts.length,initial.income],[600,0,700,10,2]);
+});
+
+test('custom pace, starting economy and timer apply at all five outposts', () => {
+  const run = setup('-1 init 2 2 0 92 0 15 500 0 5 75');
+  assert.equal(run('0 map').starts.length,2);
+  const initial = run('0 state');
+  assert.deepEqual([initial.limit,initial.goal,initial.metal,initial.posts.length,initial.income],[900,0,500,5,1.5]);
+  for (let i=0;i<900;++i) run('-1 step 20');
+  const end = run('1 state');
+  assert.equal(end.time,900);
+  assert.ok(end.winner>=2);
+  assert.deepEqual(end.scores,[0,0]);
+  assert.match(end.reason,/time limit/i);
+});
+
+test('career ranks apply once per human seat and cannot boost AI opponents', () => {
+  const people = setup('-1 init 4 4 6 20 1 20 1000 8000 10 125 0 1 6 10');
+  assert.deepEqual([0,1,2,3].map(s=>people(s+' state').metal),[1000,1010,1060,1100]);
+  assert.equal(people('0 state').income,2.5);
+  const header = '-1 init 4 1 11 52 2 30 2000 2000 20 150';
+  const ranked = setup(header+' 10 10 10 10');
+  const baseline = setup(header+' 10 0 0 0');
+  const initial = ranked('0 state');
+  assert.deepEqual([initial.limit,initial.goal,initial.metal,initial.posts.length,initial.income],[1800,2000,2200,20,3]);
+  for (let i=0;i<1800;++i) {
+    const status = ranked('-1 step 20');
+    assert.deepEqual(status,baseline('-1 step 20'));
+    if (status.winner>=0) break;
+  }
+  const end = ranked('0 state');
+  assert.deepEqual(end,baseline('0 state'));
+  assert.ok(end.time<end.limit && end.scores[end.winner]>=end.goal);
+  assert.match(end.reason,/point target/i);
+});
 
 test('every Frontier map fits one compressed frame and exposes four separate starting armies', () => {
   const names = new Set();

@@ -8,15 +8,53 @@
 #endif
 #include <sstream>
 
+namespace {
+bool validRounds(int limit){
+    return limit==60||limit==120||limit==180||limit==240;
+}
+
+struct CampaignSettings {
+    int difficulty=1,credits=115,ore=16,rounds=empire::Limit;
+    std::array<int,empire::Players*2> ranks{};
+
+    bool read(std::istream& args){
+        // LAN sends only the original five fields. Online rooms can append
+        // match settings and, if enabled, a credit/ore rank pair for each seat.
+        if((args>>std::ws).eof())return true;
+        if(!(args>>difficulty>>credits>>ore>>rounds)||difficulty<0||difficulty>2||
+           (credits!=115&&credits!=250&&credits!=500&&credits!=1000)||
+           (ore!=16&&ore!=50&&ore!=100&&ore!=200)||!validRounds(rounds))return false;
+        if((args>>std::ws).eof())return true;
+        for(auto& rank:ranks)if(!(args>>rank)||rank<0||rank>10)return false;
+        return (args>>std::ws).eof();
+    }
+    void apply(empire::World& w)const{
+        w.roundLimit=rounds;
+        const auto balance=[](int base,int rank){return base+(base*rank+99)/100;};
+        for(int side=0;side<w.players;++side){
+            const int i=2*w.seat(side);
+            w.civ[side].money=balance(credits,w.human(side)?ranks[i]:0);
+            w.civ[side].ore=balance(ore,w.human(side)?ranks[i+1]:0);
+        }
+    }
+};
+}
+
 namespace mobile {
 using namespace empire;
-std::string Engine::roomCommand(int seat,const std::string& op,int a,int b,int c,int d,int e){
+std::string Engine::roomCommand(const std::string& line){
     static const std::string invalid=R"({"error":"Invalid campaign order."})";
+    std::istringstream args(line);
+    int seat=-2,a=0,b=0,c=0,d=0,e=0;
+    std::string op;
+    args>>seat>>op>>a>>b>>c>>d>>e;
     auto& w=world;
     if(!ready){
-        if(seat!=-1||op!="init"||a<2||a>4||b<1||b>a||c<0||c>=MapSizes||
-                d<1||d>999999||e<0||e>2)return invalid;
-        start(w,d,e,a,b,false,1,c,true);
+        CampaignSettings settings;
+        if(!args||seat!=-1||op!="init"||a<2||a>4||b<1||b>a||c<0||c>=MapSizes||
+                d<1||d>999999||e<0||e>2||!settings.read(args))return invalid;
+        start(w,d,e,a,b,false,settings.difficulty,c,true);
+        settings.apply(w);
         ready=true;
         return "{}";
     }
@@ -50,16 +88,6 @@ std::string Engine::roomCommand(int seat,const std::string& op,int a,int b,int c
     if(op=="move"&&d!=0&&d!=1)return invalid;
     if(op=="act"&&c!=Special&&d!=-1)return invalid;
     return request(op,a,b,c,d,e,"");
-}
-}
-
-namespace {
-std::string command(mobile::Engine& engine,const std::string& line){
-    std::istringstream input(line);
-    int seat=-2,a=0,b=0,c=0,d=0,e=0;
-    std::string op;
-    input>>seat>>op>>a>>b>>c>>d>>e;
-    return engine.roomCommand(seat,op,a,b,c,d,e);
 }
 }
 
@@ -135,13 +163,20 @@ template<bool reading> struct Archive {
         if(tag)ok=false;
     }
     bool transfer(empire::World& w){
-        uint32_t version=0x454d5001;
+        // Standard campaigns retain the original wire format. A custom limit
+        // needs one more field. Initial resources and ranks already took effect
+        // in the nation balances, so restoring must never award them again.
+        constexpr uint32_t standard=0x454d5001,custom=0x454d5002;
+        uint32_t version=w.roundLimit==empire::Limit?standard:custom;
         field(version);
-        if(!ok||version!=0x454d5001)return false;
+        if(!ok||(version!=standard&&version!=custom))return false;
+        if(version==custom)field(w.roundLimit);
+        else w.roundLimit=empire::Limit;
         pack(w.seed,w.climate,w.players,w.humans,w.difficulty,w.round,w.active,w.ap,
              w.winner,w.ending,w.teams,w.first,w.uncharted,w.origins,w.contacts,w.rng,w.cols,w.rows);
         const int size=w.sizeIndex();
         if(!ok||w.cols!=empire::widths[size]||w.rows!=empire::heights[size]||
+           !validRounds(w.roundLimit)||w.round<1||w.round>w.roundLimit||w.difficulty<0||w.difficulty>2||
            w.players<2||w.players>empire::Players||w.humans<1||w.humans>w.players||
            w.active<0||w.active>=w.players||w.first!=0)return false;
         for(auto& c:w.civ)
@@ -184,7 +219,7 @@ bool mobile::Engine::restoreRoom(uint32_t size){
 extern "C" char* input(){return message;}
 extern "C" const char* run(){
     message[sizeof(message)-1]=0;
-    response=command(engine,message);
+    response=engine.roomCommand(message);
     return response.c_str();
 }
 extern "C" uint8_t* buffer(){return checkpoint;}
@@ -197,6 +232,6 @@ int main(){
     mobile::Engine engine;
     std::string line;
     while(std::getline(std::cin,line))
-        std::cout<<command(engine,line)<<'\n'<<std::flush;
+        std::cout<<engine.roomCommand(line)<<'\n'<<std::flush;
 }
 #endif

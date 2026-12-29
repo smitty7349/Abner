@@ -38,5 +38,16 @@ export function engine(mod:WebAssembly.Module){
 }
 export function init(r:Doc<'rooms'>){
   const s=r.settings;
-  return ['-1 init',s.slots,r.seats.length,s.map,r.seed,...(s.game==='empires'?[s.climate]:[])].join(' ');
+  const line=['-1 init',s.slots,r.seats.length,s.map,r.seed,...(s.game==='empires'?[s.climate]:[])];
+  const rules=s.rules;
+  if(!rules)return line.join(' '); // Resume pre-0.3.0 rooms with the original engine defaults.
+  const ranks=Array.from({length:4},(_,i)=>rules.career?r.seats[i]?.skills:undefined);
+  if('minutes' in rules){
+    line.push(rules.difficulty,rules.minutes,rules.metal,rules.points,rules.outposts,rules.pace,
+      ...ranks.map(s=>s?.logistics??0));
+  }else{
+    line.push(rules.difficulty,rules.credits,rules.ore,rules.rounds,
+      ...ranks.flatMap(s=>[s?.commerce??0,s?.industry??0]));
+  }
+  return line.join(' ');
 }

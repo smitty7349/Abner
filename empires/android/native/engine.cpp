@@ -126,6 +126,7 @@ string snapshot(const World& w,int s,bool room=false){
     }
     string research=civ.research>=0?techs[civ.research].name:"None";
     return "{\"cols\":"+to_string(w.cols)+",\"rows\":"+to_string(w.rows)+",\"active\":"+to_string(room?w.active:s)+
+        ",\"roundLimit\":"+to_string(w.roundLimit)+",\"difficulty\":"+to_string(w.difficulty)+
         ",\"eliminated\":"+boolean(!towns(w,s))+
         ",\"nation\":"+quotedText(nations[s])+",\"round\":"+to_string(w.round)+",\"ap\":"+to_string(w.active==s?w.ap:0)+
         ",\"money\":"+to_string(civ.money)+",\"ore\":"+to_string(civ.ore)+",\"culture\":"+to_string(civ.culture)+
@@ -341,7 +342,7 @@ string policy(const World& w){
     return m.json();
 }
 string victoryMenu(const World& w){
-    Menu m("Paths to victory","Achieve one outcome before the end of round 120. Otherwise the campaign ends in a draw.");
+    Menu m("Paths to victory","Achieve one outcome by the end of round "+to_string(w.roundLimit)+". Otherwise the campaign ends in a draw.");
     string goalText[]={
         "Hold all "+to_string(w.players)+" original capitals.",
         "For three turns, sustain "+to_string(prosperityCities(w))+" thriving cities and "+to_string(prosperityIncome(w))+" net credits per turn.",

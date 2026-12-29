@@ -1805,7 +1805,7 @@ void advance(World& w){
     for(int k=0;k<w.players;++k){
         w.active=(w.active+1)%w.players;
         if(w.active==w.first){
-            if(w.round>=Limit){
+            if(w.round>=w.roundLimit){
                 w.winner=w.players;w.ending=Draw;
                 return;
             }

@@ -71,7 +71,7 @@ export function mount(root,ctx){
     let W=0,H=0,scale=1,map,bitmap,kinds,state,roster,initialized=false,closed=false;
     let selected=[], page='',pending=null,box=false,targetMode='',overview=false,previous=null;
     let drag=null,pinch=null,pointer=null,lastTap=null,miniDrag=false,ping=null;
-    let unitsById=new Map(),prior=new Map(),received=0,lastDeck='',lastQuick='',frame=0,lastFrame=0;
+    let unitsById=new Map(),prior=new Map(),received=0,frameGap=window.abnerOnline?200:100,lastDeck='',lastQuick='',frame=0,lastFrame=0;
     const pointers=new Map(), handlers=new AbortController();
     const on=(e,type,fn)=>e.addEventListener(type,fn,{signal:handlers.signal,passive:false});
     const tell=msg=>{if(!closed)ctx.toast(msg);};
@@ -197,7 +197,9 @@ export function mount(root,ctx){
         prior=unitsById;
         state=snapshot;
         unitsById=new Map(state.units.map(u=>[u.id,u]));
-        received=performance.now();
+        const arrival=performance.now();
+        if(received&&arrival-received>40)frameGap=.7*frameGap+.3*clamp(arrival-received,80,350);
+        received=arrival;
         const count=selected.length;
         selected=selected.filter(id=>unitsById.get(id)?.side===seat);
         if(count&&!selected.length){page='';pending=null;targetMode='';}
@@ -345,7 +347,7 @@ export function mount(root,ctx){
         const board=$('.ar-scores');
         if(board.dataset.key!==html){board.innerHTML=html;board.dataset.key=html;}
         $('[data-clock]').textContent=clock(state.limit-state.time);
-        $('[data-metal]').textContent=Math.floor(state.metal)+'  +'+Math.round(state.income);
+        $('[data-metal]').textContent=Math.floor(state.metal)+'  +'+state.income;
         const power=$('[data-power]');power.textContent=state.power+' / '+state.capacity;
         power.style.color=state.power>=state.capacity?'#ffc65e':'';
     }
@@ -376,7 +378,7 @@ export function mount(root,ctx){
             sub=pending===15?'Choose a gold ore deposit.':info(pending).domain===1?'Choose open water.':'Tap a clear site. Drag to pan.';
             actions=btn('cancel','Cancel','close');
         }else if(!u){
-            header='Hold the outposts';sub='Capture A, B and C with ground forces. Select a unit or your HQ.';
+            header='Hold the outposts';sub='Capture A–'+letter(state.posts.length-1)+' with ground or naval units. Select a unit or your HQ.';
             actions=btn('hq','Go to HQ','hq','ar-primary');
         }else{
             const multi=group.length>1, available=u.progress>=1;
@@ -460,7 +462,7 @@ export function mount(root,ctx){
         popup.hidden=!popup.hidden;
         if(popup.hidden)return;
         popup.innerHTML='<div class="ar-name"><strong>'+escape(map.name)+'</strong>'+square('help','Close guide','close')+'</div>'+
-        '<p>Hold lettered outposts for points. Highest score when time runs out wins.'+(state.goal?' Reach '+state.goal+' points to win early.':'')+' Air units cannot capture.</p>'+
+        '<p>Each outpost earns 1 point per second. Hold all '+state.posts.length+' to double your rate. Highest score after '+state.limit/60+' minutes wins.'+(state.goal?' Reach '+state.goal+' points to win early.':'')+' Air units cannot capture.</p>'+
         '<p><b>Start with HQ</b> · Train a Hover engineer. Select the engineer and build extractors on gold diamonds, reactors for power, then factories to produce your army.</p>'+
         '<p><b>Orders</b> · Select troops, then tap ground or a visible enemy. Double-tap a troop to group that type. Use the dashed square or Shift-drag to select a squad. Cycle Balanced, Defense and Attack.</p>'+
         '<p><b>Production</b> · Tap repeatedly to queue. Shift-click trains five at once. Gold circles mark planned builds. Upgrade buildings and units with metal.</p>'+
@@ -625,8 +627,8 @@ export function mount(root,ctx){
             const a=toWorld(0,0),b=toWorld(W,H);
             for(let i=firstRow(ground,Math.floor(a.z));i<ground.length;i++){
                 const {x,z}=ground[i];
-                if(z>b.z)break;
-                if(z<a.z||x<a.x||x>b.x)continue;
+                if(Math.floor(z)>b.z)break;
+                if(z>b.z||z<a.z||x<a.x||x>b.x)continue;
                 const u=sx(x),v=sy(z),sz=q*.072;
                 line(u-sz,v,u+sz,v+sz*.25,'#22321144',1.5);
                 line(u,v,u-sz,v-sz*1.6,'#e7edb655',1);
@@ -668,7 +670,7 @@ export function mount(root,ctx){
             p.fillStyle=color;p.font='bold '+Math.round(r*1.18)+'px sans-serif';p.textAlign='center';p.textBaseline='middle';
             p.fillText(letter(i),x,y+1);
         });
-        const alpha=clamp((now-received)/120,0,1);
+        const alpha=clamp((now-received)/frameGap,0,1);
         const visible=[];
         for(const u of state.units){
             const old=prior.get(u.id)||u;

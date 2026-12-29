@@ -59,6 +59,93 @@ function resultRow(match) {
   return row;
 }
 
+const skills = [
+  {key: 'logistics', name: 'Logistics', game: 'abner', resource: 'metal'},
+  {key: 'industry', name: 'Industry', game: 'empires', resource: 'ore'},
+  {key: 'commerce', name: 'Commerce', game: 'empires', resource: 'credits'},
+];
+
+// Keep controls in place as the private profile subscription refreshes.
+// Only that subscription supplies XP, available points and skill ranks.
+function careerPanel(panel, adapter) {
+  panel.innerHTML = '<div class="career-line"><h3 id="career-title">Career</h3><strong class="career-total"></strong></div>' +
+    '<progress max="100" aria-label="Progress to the next level"></progress>' +
+    '<div class="career-line record-caption"><span class="career-next"></span>' +
+    '<strong class="career-points"></strong></div>' +
+    '<details><summary>How to earn XP</summary><p class="record-caption">' +
+    'Finish a match with another human for 50 XP. A win adds 50 XP and a draw adds 25 XP. ' +
+    'Solo and practice matches earn no XP. Every 100 XP earns a level and one skill point, up to 30 points.</p></details>' +
+    '<div class="career-skills"></div><p class="career-status" role="status"></p>' +
+    '<p class="record-caption">Each rank costs 1 point and adds 1%. Your ranks lock when you enter a room. ' +
+    'Upgrades apply in the next room with <strong>Career bonuses</strong> enabled. This setting is off by default.</p>';
+  const status = panel.querySelector('.career-status');
+  const progress = panel.querySelector('progress');
+  let career, pending;
+
+  const rows = skills.map(skill => {
+    const row = element('div', 'career-skill');
+    row.dataset.game = skill.game;
+    const label = element('div', 'career-label');
+    const rank = element('span', 'career-rank');
+    label.append(element('strong', '', skill.name), rank);
+    const meter = element('div', 'career-meter');
+    meter.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 10; i++) meter.append(element('span', ''));
+    const benefit = element('p', 'record-caption');
+    const train = element('button', 'career-train');
+    train.type = 'button';
+    train.onclick = () => upgrade(skill);
+    row.append(label, meter, benefit, train);
+    panel.querySelector('.career-skills').append(row);
+    return {skill, rank, meter, benefit, train};
+  });
+
+  function redraw() {
+    if (!career) return;
+    for (const {skill, rank, meter, benefit, train} of rows) {
+      const value = career.skills[skill.key];
+      rank.textContent = 'Rank ' + value + '/10';
+      for (const [i, tick] of Array.from(meter.children).entries()) tick.classList.toggle('earned', i < value);
+      benefit.textContent = games[skill.game].title + ' · +' + value + '% starting ' + skill.resource;
+      train.textContent = value >= 10 ? 'Max rank' : pending === skill.key ? 'Saving…' : 'Rank up';
+      train.setAttribute('aria-label', train.textContent + ' ' + skill.name +
+        (value < 10 ? ' to rank ' + (value + 1) + ' for 1 skill point' : ''));
+      train.disabled = value >= 10 || career.unspent < 1 || !!pending;
+    }
+  }
+
+  async function upgrade(skill) {
+    if (pending || !career || career.unspent < 1 || career.skills[skill.key] >= 10) return;
+    pending = skill.key;
+    status.textContent = '';
+    status.classList.remove('failed');
+    redraw();
+    try {
+      await adapter.trainSkill(skill.key);
+      status.textContent = skill.name + ' upgraded.';
+    } catch (err) {
+      status.classList.add('failed');
+      status.textContent = err.message || 'Could not save this upgrade. Try again.';
+    } finally {
+      pending = undefined;
+      redraw();
+    }
+  }
+
+  return next => {
+    career = next;
+    panel.hidden = !career;
+    if (!career) return;
+    const {level, xp, unspent} = career;
+    panel.querySelector('h3').textContent = 'Career · Level ' + number.format(level);
+    panel.querySelector('.career-total').textContent = number.format(xp) + ' XP';
+    progress.value = xp % 100;
+    panel.querySelector('.career-next').textContent = (100 - progress.value) + ' XP to level ' + number.format(level + 1);
+    panel.querySelector('.career-points').textContent = number.format(unspent) + (unspent === 1 ? ' skill point' : ' skill points') + ' available';
+    redraw();
+  };
+}
+
 function fillRecord(dialog, profile) {
   dialog.querySelector('h2').textContent = profile.name;
   const cards = Object.keys(games).map(key => recordCard(key, profile.stats.find(s => s.game === key)));
@@ -78,6 +165,7 @@ export function portal(adapter) {
   account.type = 'button';
   account.setAttribute('aria-haspopup', 'dialog');
   account.innerHTML = '<span class="account-badge" aria-hidden="true"></span><span class="account-name"></span>' +
+    '<span class="account-career" hidden>Career</span>' +
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
     '<path d="M3 21h18M6 17V9m6 8V3m6 14v-5"/></svg>';
   mast.append(account);
@@ -85,10 +173,12 @@ export function portal(adapter) {
   dialog.setAttribute('aria-labelledby', 'record-name');
   dialog.innerHTML = '<div class="record-head"><div class="type">Player record</div>' +
     '<button type="button" aria-label="Close player record" class="record-close">×</button></div>' +
-    '<h2 id="record-name"></h2><div class="record-games"></div><h3 class="record-recent">Recent matches</h3>' +
+    '<h2 id="record-name"></h2><section class="record-career" aria-labelledby="career-title" hidden></section>' +
+    '<div class="record-games"></div><h3 class="record-recent">Recent matches</h3>' +
     '<p class="record-empty">Finish a match in either game to see its result here.</p><ol></ol>' +
     '<p class="access-error" role="alert"></p><button class="button outline record-logout">Sign out</button>';
   document.body.append(dialog);
+  const showCareer = careerPanel(dialog.querySelector('.record-career'), adapter);
   const invitation = /^\/room\/([A-Z2-9]{7})$/.exec(location.pathname)?.[1];
   let profile, booted = false, stage, email = '', resendTimer, resendAt = 0;
 
@@ -137,6 +227,7 @@ export function portal(adapter) {
 
   account.onclick = () => {
     if (!profile?.name) return;
+    dialog.querySelector('.career-status').textContent = '';
     fillRecord(dialog, profile);
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -294,7 +385,9 @@ export function portal(adapter) {
     }
     account.querySelector('.account-name').textContent = next.name;
     account.querySelector('.account-badge').textContent = Array.from(next.name)[0]?.toUpperCase() || '';
-    account.setAttribute('aria-label', 'Player record for ' + next.name);
+    account.querySelector('.account-career').hidden = !next.career;
+    account.setAttribute('aria-label', (next.career ? 'Career and player record for ' : 'Player record for ') + next.name);
+    showCareer(next.career);
     if (dialog.open) fillRecord(dialog, next);
     if (booted) return;
     booted = true;

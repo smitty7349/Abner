@@ -196,6 +196,7 @@ constexpr int truceDelay=3,warFatigue=6,truceOpinion=-10,outrage=-30;
 constexpr int grievance(Action a){return a==Sanction?12:a==Sabotage?20:a==Convert?6:22;}
 struct World {
     int seed=1,climate=0,players=4,humans=1,difficulty=1,round=1,active=0,ap=4,winner=-1,ending=-1;
+    int roundLimit=Limit;
     bool teams=false; // A completed draw uses winner == players, outside the seat range.
     int first=0;
     // Older campaigns used fixed capitals and open diplomatic channels.

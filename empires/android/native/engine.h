@@ -11,7 +11,7 @@ public:
     std::string request(const std::string& op,int a,int b,int c,int d,int e,const std::string& file);
     std::string viewFor(int seat) const;
     // Defined only by the browser host. Seats are assigned by the room server.
-    std::string roomCommand(int seat,const std::string& op,int a,int b,int c,int d,int e);
+    std::string roomCommand(const std::string& line);
 #ifdef __wasi__
     // Only the trusted server may access these private campaign checkpoints.
     uint32_t saveRoom();

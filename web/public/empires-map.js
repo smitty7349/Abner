@@ -243,7 +243,7 @@ function paintCell(g,t,adj,r,selected,hover,sprites) {
   if(!zoom)sprites.overview(g,t,r)
   g.scale(r/50,r/50)
   if(zoom){
-    if(r<=42)sprites.landscape(g,t)
+    if(r<42)sprites.landscape(g,t)
     else{
       const [lo,hi]=ground[t.terrain]
       hex(g,50+.4*50/r)
@@ -351,7 +351,7 @@ function artwork(){
         g.restore()
       }
     }
-    const id=t.terrain*10+(t.live?5:0)+t.owner+1, half=r*32/radius
+    const id=t.terrain*10+(t.live?5:0)+(t.owner??-1)+1, half=r*32/radius
     out.drawImage(sheet,(id%side)*size,Math.floor(id/side)*size,size,size,-half,-half,half*2,half*2)
   }
   const variant=t=>((t.i*13+Math.floor(t.i/STRIDE)*7)%32)
@@ -422,7 +422,7 @@ export function atlas(canvas, choose, cancel) {
     if((cols<72)||fit){start=Math.max(start,0);end=Math.min(end,cols-1)}
     // Populate the backing sheet before sampling it, to avoid switching
     // rendering targets for each newly exposed tile during a drag.
-    if(scale>=21&&scale<=42){
+    if(scale>=21&&scale<42){
       for(let row=top;row<=bottom;row++)for(let col=start;col<=end;col++){
         const t=cells.get(index(col,row))
         if(t)sprites.prepare(t)

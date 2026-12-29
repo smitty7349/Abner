@@ -3,6 +3,7 @@
 #include "partner.h"
 #include <charconv>
 #include <iomanip>
+#include <initializer_list>
 #ifndef __wasi__
 #include <iostream>
 #endif
@@ -90,16 +91,36 @@ struct Battle {
     }
 
     string init(const vector<int>& a){
-        if(humans||a.size()!=4||a[0]<2||a[0]>4||a[1]<1||a[1]>a[0]||
+        // LAN clients and earlier match journals send only the first four
+        // fields. Match options and career ranks are complete optional blocks.
+        if(humans||(a.size()!=4&&a.size()!=10&&a.size()!=14)||
+           a[0]<2||a[0]>4||a[1]<1||a[1]>a[0]||
            a[2]<0||a[2]>=12||a[3]<0||a[3]>999999)return fail("Invalid battle setup");
+        MatchRules rules{10,0,0,700,100,10};
+        Difficulty difficulty=Difficulty::Medium;
+        if(a.size()>=10){
+            const auto allowed=[](int v,std::initializer_list<int> choices){
+                return std::find(choices.begin(),choices.end(),v)!=choices.end();
+            };
+            rules={a[5],a[7],0,a[6],a[9],a[8]};
+            if(a[4]<0||a[4]>2||!allowed(rules.minutes,{10,15,20,30})||
+               !allowed(rules.metal,{500,700,1000,2000})||!allowed(rules.points,{0,2000,4000,8000})||
+               !allowed(rules.pace,{75,100,125,150})||!validRules(MatchMode::Frontier,rules))
+                return fail("Invalid Frontier match settings");
+            difficulty=Difficulty(a[4]);
+            for(size_t i=10;i<a.size();++i)
+                if(a[i]<0||a[i]>10)return fail("Invalid career rank");
+        }
         const int players=a[0], mask=(1<<a[1])-1;
         const int index=a[2]<2?int(MapId::Badlands)+a[2]:int(MapId::Compass)+a[2]-2;
         g.nav.load(MapId(index),a[3],false);
         g.lineup(players-2);
         g.stationary=true;
-        g.difficulty=Difficulty::Medium;
-        g.reset(MatchMode::Frontier,{10,0,0,700,100,10});
+        g.difficulty=difficulty;
+        g.reset(MatchMode::Frontier,rules);
         g.configureDuel(mask);
+        if(a.size()==14)for(int seat=0;seat<a[1];++seat)
+            g.team[seat].metal=float((rules.metal*(100+a[10+seat])+50)/100);
         room.hosting=room.duel=true;
         room.seats=players;
         room.humans=room.connected=mask;

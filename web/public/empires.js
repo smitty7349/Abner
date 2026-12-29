@@ -100,7 +100,7 @@ export function mount(root, ctx){
     }
     res.replaceChildren(stat('coin','Credits',state.money,state.income),stat('ore','Ore',state.ore),
       stat('research','Science','+'+state.science),stat('culture','Culture',state.culture),stat('orders','Orders',state.ap))
-    $('turn small').textContent='Round '+state.round+' / 120'
+    $('turn small').textContent='Round '+state.round+' / '+(state.roundLimit??120)
     const active=myTurn()
     $('turn strong').textContent=state.winner>=0?'Campaign over':state.eliminated?'Eliminated':
       active?'Your turn':seatLabel(state.active)+'’s turn'
@@ -307,7 +307,7 @@ export function mount(root, ctx){
         }
         return
       case 'help':
-        page('Field guide','Explore, expand and pursue a victory by round 120.')
+        page('Field guide','Explore, expand and pursue a victory by round '+(state.roundLimit??120)+'.')
         row('Your first turn','Queue a building at your capital. Open Research and pick a technology, then select a scout and move it toward the fog.')
         row('Cities and workers','Build and Train share five slots. Select Orders and Civilians to improve land. Use Cities to automate workers. Only settlers found cities.')
         row('Explore and fight','Select troops, choose Move, then tap a destination. Orders also offers special skills. Attacks are resolved with your formation, training and terrain.')

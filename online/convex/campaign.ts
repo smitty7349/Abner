@@ -4,7 +4,7 @@ import type {Doc} from './_generated/dataModel';
 import module from './empires.wasm';
 import {engine,init} from './engine';
 import {frame,put,publish,SAVE} from './frames';
-import {membership} from './rooms';
+import {expired,membership} from './rooms';
 import {fail} from './players';
 
 const read=new Set(['inspect','study','build','train','cities','units','diplomacy','policy','victory']);
@@ -16,7 +16,7 @@ async function commit(ctx:MutationCtx,r:Doc<'rooms'>,world:ReturnType<typeof eng
 /** Only the scheduler can seed a new shared campaign. */
 export const start=internalMutation({args:{id:v.id('rooms'),serial:v.number()},returns:v.null(),handler:async(ctx,{id,serial})=>{
   const r=await ctx.db.get(id);
-  if(!r||r.serial!==serial||r.phase!=='starting'||r.settings.game!=='empires')return null;
+  if(!r||expired(r)||r.serial!==serial||r.phase!=='starting'||r.settings.game!=='empires')return null;
   const world=engine(module);
   if(JSON.parse(world.run(init(r))).error)throw Error('Invalid world setup');
   await commit(ctx,r,world);

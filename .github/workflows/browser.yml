@@ -24,7 +24,7 @@ jobs:
           SOURCE: ${{ github.head_ref }}
           FROM_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if ($env:FROM_REPO -ne $env:GITHUB_REPOSITORY -or $env:SOURCE -notmatch '^(development|hotfix/.+)$') {
+          if ($env:FROM_REPO -ne $env:GITHUB_REPOSITORY -or $env:SOURCE -cnotmatch '^(development|hotfix/.+)$') {
             throw 'Release via development or a hotfix branch in this repository'
           }
       - name: Install the pinned toolchain
@@ -43,7 +43,7 @@ jobs:
           .\online\build-abner.ps1
           .\online\build-empires.ps1
       - name: Check game engines, email and room isolation
-        run: node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs web/test.mjs
+        run: node --test online/abner.test.mjs online/empires.test.mjs online/email.test.mjs online/rooms.test.mjs web/test.mjs
       - name: Check Convex types
         working-directory: online
         run: pnpm typecheck

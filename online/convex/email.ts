@@ -82,10 +82,18 @@ export function signInEmail(otp: string) {
   });
 }
 
-export async function deliverEmail(recipient: string, mail: ReturnType<typeof gameEmail>) {
+function deliverySettings() {
   const key = process.env.RESEND_API_KEY?.trim();
   const sender = process.env.SENDER_EMAIL?.trim();
-  if (!key || !sender || /\s/.test(key) || /[\r\n]/.test(sender)) return false;
+  return key && sender && !/\s/.test(key) && !/[\r\n]/.test(sender) ? {key,sender} : null;
+}
+
+export function mailConfigured() { return !!deliverySettings(); }
+
+export async function deliverEmail(recipient: string, mail: ReturnType<typeof gameEmail>) {
+  const config = deliverySettings();
+  if (!config) return false;
+  const {key,sender} = config;
   const res = await fetch('https://api.resend.com/emails', {
     method:'POST', headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({from:brand+' <'+sender+'>',to:[recipient],...mail,
